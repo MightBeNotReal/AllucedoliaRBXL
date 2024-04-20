@@ -1,0 +1,572 @@
+-- Services and systems
+local uis =                game:GetService("UserInputService")
+local rns =                game:GetService("RunService")
+local rs =                 game:GetService("ReplicatedStorage")
+local ts =                 game:GetService("TweenService")
+
+local pl =                 game:GetService("Players").LocalPlayer
+
+local TextGlitcher =       require(rs.TextGlitchEffect)
+
+-- Inventory data
+local sounds =             rs.Sounds.Inventory
+
+local PDAOutState =        false
+local animated =           false
+local combatMode =         false
+local blocked =            false
+
+local orientirLol =        nil
+
+local debounces =          {}
+
+local Triggers =           {}
+
+-- Body data
+local character =          script.Parent
+local Humanoid:Humanoid =  character:WaitForChild("Humanoid")
+
+local mouse =              pl:GetMouse()
+local camera =             workspace.CurrentCamera
+
+local originCameraCFrame = nil
+local recordedPrimary =    nil
+local recordedSecondary =  nil
+
+-- PDA
+local PDA =                character:WaitForChild("InventoryPDA")
+local PDAScreen =          pl.PlayerGui.PDAUI
+
+local InventoryGUI =       PDAScreen.Inventory
+local DataFrame =          InventoryGUI.DataContainer.ActuallyData
+
+local animationTask =      nil
+
+local maxDegree = math.rad(15)
+
+local currentAnimTrack = nil
+
+-- Events
+local InventoryEvent =     rs.RemoteEvents.Inventory.InventoryEvent
+local PDAPullOutEvent =    rs.RemoteEvents.Inventory.PDAPullOutEvent
+local InventoryCleanup =   rs.RemoteEvents.Inventory.InventoryCleanupEvent
+
+local PDAPullOutClientEv = rs.RemoteEvents.Inventory.ClientBindables.PDAPullOut
+
+local SecondaryWeaponRec = rs.RemoteEvents.Weapons.ClientBindables.SecondaryWeaponSet
+
+-- Static effect
+local Textures = {
+	268592485,
+	268592462,
+	268592427,
+	268590007,
+}
+local Frames = {}
+
+local FramesToWait = 3
+
+for _, v in pairs(Textures) do
+	local ImageLabel = Instance.new("ImageLabel")
+	ImageLabel.Image = "268592485http://www.roblox.com/asset/?id="..v
+	ImageLabel.BackgroundTransparency = 1
+	ImageLabel.ImageTransparency = 0.14
+	ImageLabel.Visible = true
+	ImageLabel.Size = UDim2.new(0.98, 0, 1, 0)
+	ImageLabel.Parent =  pl.PlayerGui.PDAUI
+	Frames[#Frames+1] = ImageLabel
+end
+
+pl.PlayerGui.PDAUI.Adornee = character:WaitForChild("InventoryPDA").ScreenPart
+
+local function PlayCameraPullOutTween(cframe, speed, returnValue)
+	camera.CameraType = Enum.CameraType.Scriptable
+	
+	local tween = 
+		ts:Create(camera, TweenInfo.new(speed, Enum.EasingStyle.Quad), { CFrame = cframe })
+	
+	if returnValue then
+		animated = false
+	end
+	
+	orientirLol = cframe
+	tween:Play()
+	
+	tween.Completed:Wait()
+	
+	if returnValue then
+		Humanoid.AutoRotate = true
+		
+		PDAPullOutEvent:FireServer(character)
+		PDAPullOutClientEv:Fire(pl)
+		
+		camera.CameraType = Enum.CameraType.Custom
+		
+	else
+		animated = true
+	end
+end
+
+local function PlayPDAStartupAnim()
+	local decreaseValues = {}
+	
+	for _, v in pairs(PDAScreen:GetDescendants()) do
+		if v:IsA("UIStroke") then
+			decreaseValues[v] = (1 - v.Transparency) / 100
+			v.Transparency = 1
+		elseif v:IsA("Frame") or v:IsA("TextBox") and v.BackgroundTransparency ~= 1 then
+			decreaseValues[v] = (1 - v.BackgroundTransparency) / 100
+			v.BackgroundTransparency = 1
+		end
+	end
+	
+	PDA.PDAStartup1Sound:Play()
+	PDAScreen.Enabled = true
+	
+	for i = 1, 100 do
+		for v in decreaseValues do
+			if v:IsA("UIStroke") then
+				v.Transparency -= decreaseValues[v]
+			elseif v:IsA("Frame") or v:IsA("TextBox") then
+				v.BackgroundTransparency -= decreaseValues[v]
+			end
+		end
+		
+		task.wait(0.005)
+	end
+	
+	PDA.PDAStartup2Sound:Play()
+	task.wait(math.random(50, 80) / 100)
+	
+	pl.PlayerGui.PDAUI.TheIcon.Visible = true
+	
+	task.wait(math.random(150, 200) / 100)
+	
+	PDA.PDAStartup3Sound:Play()
+	pl.PlayerGui.PDAUI.TheIcon.Visible = false
+	
+	task.wait(math.random(50, 80) / 100)
+	
+	table.clear(decreaseValues)
+	for _, v in pairs(PDAScreen.Inventory:GetDescendants()) do
+		if v:IsA("UIStroke") then
+			decreaseValues[v] = (1 - v.Transparency) / 100
+			v.Transparency = 1
+		elseif v:IsA("Frame") and v.BackgroundTransparency ~= 1 then
+			decreaseValues[v] = (1 - v.BackgroundTransparency) / 100
+			v.BackgroundTransparency = 1
+		elseif (v:IsA("TextLabel") or v:IsA("TextButton")) and v.BackgroundTransparency ~= 1 then
+			decreaseValues[v] = (1 - v.BackgroundTransparency) / 100
+			v.BackgroundTransparency = 1
+			
+			decreaseValues[v.Name.. "Text"] = (1 - v.TextTransparency) / 100
+			v.TextTransparency = 1
+		elseif v:IsA("ViewportFrame") then
+			decreaseValues[v] = (1 - v.ImageTransparency) / 100
+			v.ImageTransparency = 1
+		end
+	end
+	
+	PDA.PDAWorking:Play()
+	
+	PDAScreen.Inventory.Visible = true
+	
+	for i = 1, 100 do
+		for v in decreaseValues do
+			if type(v) == "string" then continue end
+			
+			if v:IsA("UIStroke") then
+				v.Transparency -= decreaseValues[v]
+			elseif v:IsA("Frame") then
+				v.BackgroundTransparency -= decreaseValues[v]
+			elseif v:IsA("TextLabel") or v:IsA("TextButton") then
+				v.BackgroundTransparency -= decreaseValues[v]
+				v.TextTransparency -= decreaseValues[v.Name.. "Text"]
+			elseif v:IsA("ViewportFrame") then
+				v.ImageTransparency -= decreaseValues[v]
+ 			end
+		end
+
+		task.wait(0.005)
+	end
+end
+
+local function OnInput(input, Chat)
+	if Chat or blocked then return end
+	
+	local GetKeyCode = input.KeyCode
+	if GetKeyCode == Enum.KeyCode.Q then
+		if debounces[1] ~= nil or combatMode then return end
+		
+		if currentAnimTrack ~= nil then
+			currentAnimTrack:Stop(0.3)
+			currentAnimTrack:Destroy()
+		end
+		
+		local anim = nil
+		if PDAOutState then
+			anim = Humanoid.Animator:LoadAnimation(script.PDAPullBack)
+			anim.Priority = Enum.AnimationPriority.Action2
+			
+			currentAnimTrack = anim
+			
+		else
+			anim = Humanoid.Animator:LoadAnimation(script.PDAPullOut)
+			anim.Priority = Enum.AnimationPriority.Action2
+			
+			currentAnimTrack = anim
+			
+		end
+		
+		if anim == nil then return end
+		
+		anim:Play(0.3)
+		
+		PDAOutState = not PDAOutState
+		table.insert(debounces, 1.5)
+		
+		currentAnimTrack.Stopped:Once(function()
+			if PDAOutState then
+				PDAPullOutEvent:FireServer(character)
+				PDAPullOutClientEv:Fire(pl)
+				
+				recordedSecondary = script.Parent:WaitForChild("WeaponsClient"):GetAttribute("SecondaryWeapon")
+				SecondaryWeaponRec:Fire(pl, nil, true)
+				
+				currentAnimTrack:Play(0, 1, 0)
+				currentAnimTrack.TimePosition = currentAnimTrack.Length - 0.0001
+				
+				task.wait(math.random(30, 40) / 100)
+				
+				Humanoid.AutoRotate = false
+				
+				originCameraCFrame = camera.CFrame
+				PlayCameraPullOutTween(character.InventoryPDA.Camera.CFrame, 0.4, false)
+				
+				animationTask = task.spawn(PlayPDAStartupAnim)
+				
+			else
+				SecondaryWeaponRec:Fire(pl, recordedSecondary, true)
+				
+				PlayCameraPullOutTween(originCameraCFrame, 0.4, true)
+				
+				task.cancel(animationTask)
+				
+				PDAScreen.Enabled = false
+				PDAScreen.Inventory.Visible = false
+				
+				pl.PlayerGui.PDAUI.TheIcon.Visible = false
+
+				PDA.PDAStartup2Sound:Stop()
+				PDA.PDAStartup3Sound:Stop()
+
+				for i = 1, 50, 1 do
+					PDA.PDAWorking.Volume -= 0.01
+					PDA.PDAStartup1Sound.Volume -= 0.01
+					
+					task.wait(0.01)
+				end
+
+				PDA.PDAWorking:Stop()
+				PDA.PDAWorking.Volume = 0.5
+				
+				PDA.PDAStartup1Sound:Stop()
+				PDA.PDAStartup1Sound.Volume = 0.5
+			end
+		end)
+	end
+end
+
+local function LoadUpActions(Action, trigger, ItemName)
+	local actionEvent = Action:FindFirstChild("Action")
+
+	if actionEvent then
+		table.insert(Triggers, trigger:Once(function()
+			sounds:WaitForChild("ClickSound"):Play()
+			
+			if actionEvent.Value:IsA("RemoteEvent") then
+				actionEvent.Value:FireServer(ItemName)
+			elseif actionEvent.Value:IsA("BindableEvent") then
+				actionEvent.Value:Fire(pl, ItemName)
+			end
+			
+			local consume = Action:FindFirstChild("ConsumeItem")
+			if consume and consume.Value == true then
+				local itemToDestroy = pl.PlayerGui.PDAUI.Inventory.ItemFrame.ItemList:FindFirstChild(ItemName)
+				if itemToDestroy then itemToDestroy:Destroy() end
+
+				UpdateItemInfo("None")
+			end
+			
+			local disablePDA = Action:FindFirstChild("DisablesPDA")
+			if disablePDA and disablePDA.Value == true then
+				PDAOutState = not PDAOutState
+				table.insert(debounces, 1.5)
+				
+				local animation = character:FindFirstChild("PDAPullOut")
+				if not animation then
+					animation = Instance.new("Animation")
+					animation.Name = "PDAPullOut"
+					animation.Parent = character
+
+					animation.AnimationId = "rbxassetid://16345519656"
+				end
+
+				local anim = Humanoid:WaitForChild("Animator"):LoadAnimation(animation)
+				anim.Priority = Enum.AnimationPriority.Action
+				
+				for _, v in pairs(Humanoid.Animator:GetPlayingAnimationTracks()) do
+					v:Stop()
+				end
+
+				anim:Play(0, 1, -1)
+				
+				SecondaryWeaponRec:Fire(pl, recordedSecondary, true)
+				
+				PlayCameraPullOutTween(originCameraCFrame, 0.4, true)
+
+				task.cancel(animationTask)
+
+				PDAScreen.Enabled = false
+				PDAScreen.Inventory.Visible = false
+
+				pl.PlayerGui.PDAUI.TheIcon.Visible = false
+
+				for i = 1, 50, 1 do
+					PDA.PDAWorking.Volume -= 0.01
+					PDA.PDAStartup1Sound.Volume -= 0.01
+
+					task.wait(0.01)
+				end
+
+				PDA.PDAWorking:Stop()
+				PDA.PDAWorking.Volume = 0.5
+
+				PDA.PDAStartup1Sound:Stop()
+				PDA.PDAStartup1Sound.Volume = 0.5
+			end
+		end))
+	end
+end
+
+function UpdateItemInfo(ItemName, Item)
+	if ItemName == "None" then
+		task.spawn(function()
+			local ItemName = TextGlitcher.new("[UNKNOWN]", DataFrame.ItemName, {
+				TweenInfo = TweenInfo.new(1), Reversed = false, SingleGlitch = false, MaintainEndTextAfterGlitch = true, Suffix = "|" })
+			ItemName:GlitchText("Suffix")
+		end)
+
+		task.spawn(function()
+			local ItemDescription = TextGlitcher.new("NO OBJECT DATA RECORDED", DataFrame.ItemDesc, {
+				TweenInfo = TweenInfo.new(1), Reversed = false, SingleGlitch = false })
+			ItemDescription:GlitchText()
+		end)
+		
+		DataFrame.Action1.Visible = false
+		DataFrame.Action1.Text = ""
+		
+		DataFrame.Action2.Visible = false
+		DataFrame.Action2.Text = ""
+		
+		DataFrame.Action3.Visible = false
+		DataFrame.Action3.Text = ""
+		
+		DataFrame.Action4.Visible = false
+		DataFrame.Action4.Text = ""
+	else
+		task.spawn(function()
+			local ItemName = TextGlitcher.new(ItemName, DataFrame.ItemName, {
+				TweenInfo = TweenInfo.new(1.4), Reversed = false, SingleGlitch = false, MaintainEndTextAfterGlitch = true, Suffix = "|" })
+			ItemName:GlitchText("Suffix")
+		end)
+
+		task.spawn(function()
+			local ItemDescription = TextGlitcher.new(Item.Description.Value, DataFrame.ItemDesc, {
+				TweenInfo = TweenInfo.new(1.4), Reversed = false, SingleGlitch = false })
+			ItemDescription:GlitchText()
+		end)
+		
+		for i, v in Triggers do
+			v:Disconnect()
+			Triggers[i] = nil
+		end
+		
+		local Action1Item = Item:FindFirstChild("Action1")
+		if Action1Item then
+			DataFrame.Action1.Visible = true
+			DataFrame.Action1.Active = false
+
+			task.spawn(function()
+				TextGlitcher.new(Item.Action1.Value, DataFrame.Action1, {
+					TweenInfo = TweenInfo.new(0.8), Reversed = false, SingleGlitch = false }):GlitchText()
+				DataFrame.Action1.Active = true
+			end)
+
+			LoadUpActions(Action1Item, DataFrame.Action1.MouseButton1Click, ItemName)
+		end
+
+		local Action2Item = Item:FindFirstChild("Action2")
+		if Action2Item then
+			DataFrame.Action2.Visible = true
+			DataFrame.Action2.Active = false
+
+			task.spawn(function()
+				TextGlitcher.new(Item.Action2.Value, DataFrame.Action2, {
+					TweenInfo = TweenInfo.new(0.8), Reversed = false, SingleGlitch = false }):GlitchText()
+				DataFrame.Action2.Active = true
+			end)
+
+			LoadUpActions(Action2Item, DataFrame.Action2.MouseButton1Click, ItemName)
+		end
+
+		local Action3Item = Item:FindFirstChild("Action3")
+		if Action3Item then
+			DataFrame.Action3.Visible = true
+			DataFrame.Action3.Active = false
+
+			task.spawn(function()
+				TextGlitcher.new(Item.Action3.Value, DataFrame.Action3, {
+					TweenInfo = TweenInfo.new(0.8), Reversed = false, SingleGlitch = false }):GlitchText()
+				DataFrame.Action3.Active = true
+			end)
+
+			LoadUpActions(Action3Item, DataFrame.Action3.MouseButton1Click, ItemName)
+		end
+
+		local Action4Item = Item:FindFirstChild("Action4")
+		if Action4Item then
+			DataFrame.Action4.Visible = true
+			DataFrame.Action4.Active = false
+
+			task.spawn(function()
+				TextGlitcher.new(Item.Action4.Value, DataFrame.Action4, {
+					TweenInfo = TweenInfo.new(0.8), Reversed = false, SingleGlitch = false }):GlitchText()
+				DataFrame.Action4.Active = true
+			end)
+
+			LoadUpActions(Action4Item, DataFrame.Action4.MouseButton1Click, ItemName)
+		end
+	end
+end
+
+rns.Heartbeat:Connect(function(dt)
+	if debounces[1] ~= nil then
+		for i, v in pairs(debounces) do
+			debounces[i] = v - dt
+			
+			if v <= 0 then
+				table.remove(debounces, i)
+			end
+		end
+	end
+end)
+
+-- TODO: PRIMARY RECORDING
+
+rs.RemoteEvents.Weapons.ClientBindables.SecondaryWeaponSet.Event:Connect(function(player, itemName, recorded)
+	if player ~= pl or recorded == true then return end
+	
+	recordedSecondary = itemName
+end)
+
+InventoryEvent.OnClientEvent:Connect(function(ItemName) 
+	local ItemButton = pl.PlayerGui.PDAUI.Inventory.ItemFrame.ItemList:FindFirstChild("Sample"):Clone()
+	local ItemFrame = rs.InventoryFrames:FindFirstChild(ItemName):Clone()
+	local Item = rs.ItemInfo:FindFirstChild(ItemName)
+
+	ItemButton.Name = ItemName
+	ItemButton.ItemName.Text = ItemName
+	ItemButton.Parent = pl.PlayerGui.PDAUI.Inventory.ItemFrame.ItemList
+	ItemFrame.Parent = ItemButton.ViewportFrame
+	ItemButton.Visible = true
+
+	ItemButton.MouseEnter:Connect(function()
+		local tween = 
+			ts:Create(ItemButton.ItemName, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { TextTransparency = 0 })
+		tween:Play()
+	end)
+
+	ItemButton.MouseLeave:Connect(function()
+		local tween = 
+			ts:Create(ItemButton.ItemName, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { TextTransparency = 1 })
+		tween:Play()
+	end)
+
+	ItemButton.MouseButton1Click:Connect(function() 
+		sounds:WaitForChild("ClickSound"):Play()
+		UpdateItemInfo(ItemName, Item)
+	end)
+end)
+
+InventoryCleanup.OnClientEvent:Connect(function(itemName)
+	local item = pl.PlayerGui.PDAUI.Inventory.ItemFrame.ItemList:FindFirstChild(itemName)
+	if item then
+		item:Destroy()
+	end
+end)
+
+rs.RemoteEvents.Death.ClientBindables.PlayerLoading.Event:Connect(function(state)
+	blocked = state
+end)
+
+uis.InputBegan:Connect(OnInput)
+
+rns.RenderStepped:Connect(function()
+	if not animated then return end
+	
+	local mp = Vector2.new(mouse.X, mouse.Y)
+	local centre = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+	local difference = mp - centre
+	
+	local outcome = 
+		Vector2.new((difference.Y / centre.Y) * maxDegree, (difference.X / centre.X) * maxDegree)
+	
+	ts:Create(camera, TweenInfo.new(0.1), { CFrame = orientirLol * CFrame.Angles(-outcome.X, -outcome.Y, 0) }):Play()
+end)
+
+rs.RemoteEvents.Weapons.ClientBindables.CombatMode.Event:Connect(function(player, state)
+	if player.Name ~= pl.Name then return end
+	
+	combatMode = state
+end)
+
+Humanoid.Died:Connect(function()
+	PlayCameraPullOutTween(originCameraCFrame, 0.4, true)
+				
+	if animationTask ~= nil then task.cancel(animationTask) end
+	
+	PDAScreen.Enabled = false
+	PDAScreen.Inventory.Visible = false
+	
+	pl.PlayerGui.PDAUI.TheIcon.Visible = false
+
+	PDA.PDAStartup2Sound:Stop()
+	PDA.PDAStartup3Sound:Stop()
+
+	for i = 1, 50, 1 do
+		PDA.PDAWorking.Volume -= 0.01
+		PDA.PDAStartup1Sound.Volume -= 0.01
+		
+		task.wait(0.01)
+	end
+
+	PDA.PDAWorking:Stop()
+	PDA.PDAWorking.Volume = 0.5
+	
+	PDA.PDAStartup1Sound:Stop()
+	PDA.PDAStartup1Sound.Volume = 0.5
+end)
+
+while true do
+	local Last = nil
+	for i,v in pairs(Frames) do
+		if Last ~= nil then
+			Last.Visible = false
+		end
+		v.Visible = true
+		Last = v
+		for i = 1, FramesToWait do rns.RenderStepped:wait() end
+	end
+	Last.Visible = false
+end
