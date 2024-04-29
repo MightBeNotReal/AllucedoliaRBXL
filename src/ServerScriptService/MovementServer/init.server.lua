@@ -113,12 +113,14 @@ rs.RemoteEvents.Movement.StopPlayerFromMoving.OnServerEvent:Connect(function(pla
 		sss.ServerBindables.FootstepSoundUpdate:Fire(player.Name, false)
 		
 		UpdateStaminaRegen(player.Stamina, player)
+
+		rs.RemoteEvents.Movement.MessageClientAboutStopping:FireClient(player, state)
 	end
 end)
 
 rs.RemoteEvents.Movement.PlayerCameraUpdateEvent.OnServerEvent:Connect(function(_, neck, value)
 	if neck == nil or neck.C0 == nil then return end
-	neck.C0 = value
+	ts:Create(neck, TweenInfo.new(0.07), { C0 = value }):Play()
 end)
 
 rs.RemoteEvents.Movement.SprintEvent.OnServerEvent:Connect(function(player, state)

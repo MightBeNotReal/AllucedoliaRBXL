@@ -26,6 +26,8 @@ local sounds = rs.Sounds.Injuries
 -- [[ Player management
 local bleedDebounce = {}
 local altBleedDebounces = {}
+
+local storedPuddles = {}
 -- ]]
 
 local function WeldThing(partA, partB, offset)
@@ -47,6 +49,8 @@ local function SpawnSplatter(position)
 
     splatter.Parent = workspace
     ts:Create(splatter, TweenInfo.new(2.7, Enum.EasingStyle.Circular), { Size = Vector3.new(math.random(1080, 1640) / 1000, 0.07, math.random(780, 1320) / 1000) }):Play()
+
+    storedPuddles[splatter] = 25
 end
 
 local function GenerateBleedingEffect(cframe, velocity, rate, size, lifetime, collideable)
@@ -224,7 +228,11 @@ local function OnCharacterAdded(char)
                         if result.Instance.Name ~= "BloodPuddle" then
                             SpawnSplatter(result.Position + Vector3.new(math.random(-0.5, 0.5), 0, math.random(-0.5, 0.5)))
                         else
+                            if not table.find(storedPuddles, result.Instance) then return end
+
                             ts:Create(result.Instance, TweenInfo.new(2.5), { Size = result.Instance.Size + Vector3.new(0.4, 0, 0.45) }):Play()
+
+                            storedPuddles[result.Instance] = 25
                         end
 
                         bleedDebounce[player] = 12
@@ -249,6 +257,19 @@ rns.Heartbeat:Connect(function(deltaTime)
     for i, v in pairs(altBleedDebounces) do
         if v > 0 then
             altBleedDebounces[i] = v - deltaTime
+        end
+    end
+
+    for i, v in pairs(storedPuddles) do
+        if v > 0 then
+            storedPuddles[i] = v - deltaTime
+        elseif v <= 0 then
+            storedPuddles[i] = nil
+
+            ts:Create(i, TweenInfo.new(3), { Transparency = 1 }):Play()
+            task.wait(3.1)
+
+            i:Destroy()
         end
     end
 end)

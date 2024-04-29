@@ -15,6 +15,8 @@ local normalHpColor = Color3.fromRGB(70, 95, 222)
 local Gui = script.Information
 local healthGui = Gui.MainFrame.HealthBar
 
+local lastRecordedHp = 0
+
 local currentAnimations = {}
 
 local SHARPs8Death = false
@@ -49,10 +51,14 @@ end
 
 if player.Name == "EndTheTrueDemon" then
 	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "WLFR"
-elseif player.Name == "farmerjoe911" then
-	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "| CMS"
 elseif player.Name == "PlagueDoctorTVINK2" then
 	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "| 10H"
+elseif player.Name == "Besenfr" then
+	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "B.S.N."
+elseif player.Name == "jeanmiep" then
+	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "JEAN"
+elseif player.Name == "igiwar" then
+	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "KVASS "
 end
 
 Gui.MainFrame.DisplayName.DisplayNameLabel.Text = player.DisplayName
@@ -75,6 +81,10 @@ humanoid.Died:Connect(function()
 end)
 
 humanoid.HealthChanged:Connect(function(health)
+	if math.floor(health) == lastRecordedHp then return end
+
+	lastRecordedHp = math.floor(health)
+
 	if SHARPs8Death then
 		healthGui.Progress.BackgroundColor3 = normalHpColor:Lerp(lowHpColor, 1)
 		healthGui.Progress:TweenSize(
@@ -103,7 +113,5 @@ ris.RemoteEvents.CSNS.CSNSSystemDeathEvent.OnServerEvent:Connect(function(Player
 	
 	if System == "#s8" then
 		SHARPs8Death = true
-	else
-		return
-	end
+	else return end
 end)

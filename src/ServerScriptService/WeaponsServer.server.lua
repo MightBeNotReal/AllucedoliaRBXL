@@ -96,7 +96,7 @@ local function GenerateSparklesOnImpact(result: RaycastResult, velocity, rate, s
 
 		for i, v in pairs(effect:GetDescendants()) do
 			if v:IsA("ParticleEmitter") then
-				v:Emit(12)
+				v:Emit(40)
 			end
 		end
 
@@ -395,7 +395,6 @@ EquipSecondaryEvent.OnServerEvent:Connect(function(player, itemName)
 				if trigger ~= "Stopped" or pl ~= player then return end
 
 				PlayersCombatStates[player] = true
-				AnimUpdateEv:FireClient(player, "Stop", { transitionTime = 0.1})
 			end)
 		end)
 	end
@@ -689,20 +688,18 @@ ShootEvent.OnServerEvent:Connect(function(player, gun, mousePos, target, ready)
 
 	local bulletLifeTime = 0.3 * ((direction / range).Magnitude) / 75
 
-	local muzzleFlash = gun.Model.Barrel:FindFirstChild("MuzzleFlash")
-	if not muzzleFlash then
-		local source = itemInfo:FindFirstChildOfClass("Tool")
-		if source then
-			local flash = source.Model.Barrel.MuzzleFlash:Clone()
+	local source = itemInfo:FindFirstChildOfClass("Tool")
+	if source then
+		local flash = source.Model.Barrel.MuzzleFlash:Clone()
 
-			local weldPart = gun.Model:WaitForChild(flash.WeldPart.Value.Name)
+		local weldPart = gun.Model:WaitForChild(flash.WeldPart.Value.Name)
 
-			-- TODO: RANDOMISE THIS STUFF
-			WeldModel(flash, weldPart, flash.WeldPart.Value.CFrame:Inverse() * flash.PrimaryPart.CFrame)
-			flash.Parent = gun.Model.Barrel
+		flash:PivotTo(flash:GetPivot() * CFrame.Angles(0, 0, math.random(0, 15)))
 
-			flash.WeldPart:Destroy()
-		end
+		WeldModel(flash, weldPart, flash.WeldPart.Value.CFrame:Inverse() * flash.PrimaryPart.CFrame)
+		flash.Parent = gun.Model.Barrel
+
+		flash.WeldPart:Destroy()
 	end
 
 	for _, v in gun.Model.Barrel.MuzzleFlash:GetChildren() do
@@ -713,10 +710,10 @@ ShootEvent.OnServerEvent:Connect(function(player, gun, mousePos, target, ready)
 	end
 	gun.Model.Barrel.MuzzleFlash.FrontFace.ShootLight.Enabled = true
 
+	local gunSmoke = gun.Model.MovingFrame.BulletSmokeHere.SmokeEffect
+	gunSmoke:Emit(70)
+	
 	task.delay(0.2, function()
-		local gunSmoke = gun.Model.MovingFrame.BulletSmokeHere.SmokeEffect
-		gunSmoke:Emit(400)
-
 		for _, v in gun.Model.Barrel.MuzzleFlash:GetChildren() do
 			task.spawn(function()
 				ts:Create(v, TweenInfo.new(0.15), { Transparency = 1, Reflectance = 0.4 }):Play()
@@ -724,10 +721,7 @@ ShootEvent.OnServerEvent:Connect(function(player, gun, mousePos, target, ready)
 		end
 
 		ts:Create(gun.Model.Barrel.MuzzleFlash.FrontFace.ShootLight, TweenInfo.new(0.15), { Brightness = 0 }):Play()
-
-		task.wait(0.15)
-		gun.Model.Barrel.MuzzleFlash.FrontFace.ShootLight.Enabled = false
-		gun.Model.Barrel.MuzzleFlash.FrontFace.ShootLight.Brightness = 30
+		ts:Create(gun.Model.Barrel.MuzzleFlash.FrontFace.Funny, TweenInfo.new(0.15), { Brightness = 0 }):Play()
 	end)
 
 	sound1:Play()
@@ -838,6 +832,10 @@ ShootEvent.OnServerEvent:Connect(function(player, gun, mousePos, target, ready)
 		end)
 	end
 
+	task.delay(0.5, function()
+		gun.Model.Barrel.MuzzleFlash:Destroy()
+	end)
+	
 	if result == nil then return end
 	local humanoid = result.Instance.Parent:FindFirstChild("Humanoid")
 	if humanoid then

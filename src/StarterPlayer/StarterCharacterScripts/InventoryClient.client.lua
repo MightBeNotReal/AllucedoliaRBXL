@@ -92,13 +92,14 @@ local function PlayCameraPullOutTween(cframe, speed, returnValue)
 	orientirLol = cframe
 	tween:Play()
 	
+	PDAPullOutClientEv:Fire(pl)
+
 	tween.Completed:Wait()
 	
 	if returnValue then
 		Humanoid.AutoRotate = true
 		
 		PDAPullOutEvent:FireServer(character)
-		PDAPullOutClientEv:Fire(pl)
 		
 		camera.CameraType = Enum.CameraType.Custom
 		
@@ -228,7 +229,6 @@ local function OnInput(input, Chat)
 		currentAnimTrack.Stopped:Once(function()
 			if PDAOutState then
 				PDAPullOutEvent:FireServer(character)
-				PDAPullOutClientEv:Fire(pl)
 				
 				recordedSecondary = script.Parent:WaitForChild("WeaponsClient"):GetAttribute("SecondaryWeapon")
 				SecondaryWeaponRec:Fire(pl, nil, true)
@@ -248,7 +248,9 @@ local function OnInput(input, Chat)
 			else
 				SecondaryWeaponRec:Fire(pl, recordedSecondary, true)
 				
-				PlayCameraPullOutTween(originCameraCFrame, 0.4, true)
+				if originCameraCFrame ~= nil then
+					PlayCameraPullOutTween(originCameraCFrame, 0.4, true)
+				end
 				
 				task.cancel(animationTask)
 				
@@ -532,7 +534,9 @@ rs.RemoteEvents.Weapons.ClientBindables.CombatMode.Event:Connect(function(player
 end)
 
 Humanoid.Died:Connect(function()
-	PlayCameraPullOutTween(originCameraCFrame, 0.4, true)
+	if originCameraCFrame ~= nil then
+		PlayCameraPullOutTween(originCameraCFrame, 0.4, true)
+	end
 				
 	if animationTask ~= nil then task.cancel(animationTask) end
 	

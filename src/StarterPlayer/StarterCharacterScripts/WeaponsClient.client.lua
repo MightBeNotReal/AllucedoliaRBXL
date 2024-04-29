@@ -28,10 +28,8 @@ local panicHorz = gui.PanicEffect.PanicEffectHorizontalShoot
 local panicVert = gui.PanicEffect.PanicEffectVerticalShoot
 -- ]]
 
-
 -- [[ Time/task management stuff
 local debounce = 0
-local updateRate = 0
 
 local connection = nil
 
@@ -185,7 +183,9 @@ end)
 workspace.ChildRemoved:Connect(function(child)
 	if child.Name ~= "Bullet" then return end
 
-	trackedBullets[child] = nil
+	if table.find(trackedBullets, child) then
+		trackedBullets[child] = nil
+	end
 end)
 
 rs.RemoteEvents.Weapons.GunUIUpdate.OnClientEvent:Connect(function(GUI, state)
@@ -394,20 +394,23 @@ function PlayAnimation(offsetTransition: nil)
 	
 				currentAnimation = animation
 				currentAnimTrack = anim
+
+				local animator = Humanoid.Animator
+				for _, v in animator:GetPlayingAnimationTracks() do
+					if v.Animation ~= currentAnimation and table.find({script.IdleSecondary, script.SecondaryRunning, script.AimIdleSecondary}, v.Animation) then
+						v:Stop(0.1)
+					end
+				end
 			end
 		end
 	end
 end
 
 rns.Heartbeat:Connect(function(dt)
+	PlayAnimation()
+
 	if debounce > 0 then
 		debounce -= dt
-	end
-
-	updateRate += dt
-	if updateRate > 0.1 then
-		updateRate -= 0.1
-		PlayAnimation()
 	end
 
 	for i, _ in pairs(trackedBullets) do

@@ -169,6 +169,8 @@ local InjuryApplying = {} do
         currentMildBleedings[self.target] = { self, task.spawn(function()
             self.bleedingStage = 1
 
+            task.wait(2.4)
+
             local updates = math.random(6, 12)
             for i = 1, updates do
                 local injuryValue = self.target.LimbData.InjuriesList:FindFirstChild("Bleeding")

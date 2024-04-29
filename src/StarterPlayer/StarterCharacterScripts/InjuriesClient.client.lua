@@ -117,7 +117,7 @@ end)
 local function UpdateBleedingVisual(damage: {})
 	local bloodScreen: ImageLabel = bloodStuff.Blood
 
-	local changeFormula = (damage.BleedingButInternal + damage.Bleeding) / 25
+	local changeFormula = (damage.BleedingButInternal + damage.Bleeding) / 22
 	local timeFormula = changeFormula * bloodScreen.ImageTransparency
 
 	ts:Create(bloodScreen, TweenInfo.new(timeFormula), { ImageTransparency = (1 - changeFormula) }):Play()
@@ -201,10 +201,10 @@ rns.Heartbeat:Connect(function(deltaTime)
 	accumulatedTime += deltaTime
 	if accumulatedTime >= 1.6 then
 		if Heartbeat and bloodScreen.ImageTransparency ~= 1 then
-			local changeFormula = bloodScreen.ImageTransparency - 0.08
+			local changeFormula = bloodScreen.ImageTransparency - 0.12
 			ts:Create(bloodScreen, TweenInfo.new(0.4), { ImageTransparency = changeFormula }):Play()
 		else
-			local changeFormula = bloodScreen.ImageTransparency + 0.08
+			local changeFormula = bloodScreen.ImageTransparency + 0.12
 			ts:Create(bloodScreen, TweenInfo.new(0.4), { ImageTransparency = changeFormula }):Play()
 		end
 

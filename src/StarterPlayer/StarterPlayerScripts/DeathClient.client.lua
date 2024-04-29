@@ -2,7 +2,6 @@
 local pls = game:GetService("Players")
 local rns = game:GetService("RunService")
 local sns = game:GetService("SoundService")
-local uis = game:GetService("UserInputService")
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
 local sg = game:GetService("StarterGui")
@@ -43,6 +42,9 @@ local Textures = {
 local Frames = {}
 
 local FramesToWait = 3
+
+local debounce1 = 0
+local debounce2 = 0
 -- ]]
 
 local function UpdateCrewData()
@@ -423,6 +425,30 @@ pl.CharacterAdded:Connect(function(char)
 	end)
 end)
 
+rns.Heartbeat:Connect(function(deltaTime)
+	if debounce1 > 0 then
+		debounce1 -= deltaTime
+	elseif debounce1 <= 0 then
+		deathGui.StaticLine1.Position = UDim2.new(0, 0, -0.030, 0)
+	
+		ts:Create(deathGui.StaticLine1, TweenInfo.new(12, Enum.EasingStyle.Linear), { Position = UDim2.new(0, 0, 1.03, 0)}):Play()
+
+		math.randomseed(tick())
+		debounce1 = math.random(14, 28)
+	end
+
+	if debounce2 > 0 then
+		debounce2 -= deltaTime
+	elseif debounce2 <= 0 then
+		deathGui.StaticLine2.Position = UDim2.new(0, 0, -0.030, 0)
+	
+		ts:Create(deathGui.StaticLine2, TweenInfo.new(12, Enum.EasingStyle.Linear), { Position = UDim2.new(0, 0, 1.03, 0)}):Play()
+
+		math.randomseed(tick() + 1)
+		debounce2 = math.random(14, 28)
+	end
+end)
+
 while true do
 	local Last = nil
 	for _, v in pairs(Frames) do
@@ -430,8 +456,10 @@ while true do
 			Last.Visible = false
 		end
 		v.Visible = true
+		deathGui.StaticLine1.Image = v.Image
+		deathGui.StaticLine2.Image = v.Image
 		Last = v
-		for i = 1, FramesToWait do rns.RenderStepped:wait() end
+		for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
 	end
 	if Last ~= nil then
 		Last.Visible = false

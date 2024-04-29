@@ -37,6 +37,9 @@ local turn = 0
 local mouse = player:GetMouse()
 
 local aiming = false
+local PDA = false
+
+local softblock = false
 
 local gui = player.PlayerGui.MouseGUI
 local cursor = gui:WaitForChild("Cursor")
@@ -234,6 +237,16 @@ rs.RemoteEvents.Death.ClientBindables.PlayerLoading.Event:Connect(function(state
 	rs.RemoteEvents.Movement.StopPlayerFromMoving:FireServer(state)
 end)
 
+rs.RemoteEvents.Inventory.ClientBindables.PDAPullOut.Event:Connect(function(pl)
+	if pl ~= player then return end
+
+	PDA = not PDA
+end)
+
+rs.RemoteEvents.Movement.MessageClientAboutStopping.OnClientEvent:Connect(function(state)
+	softblock = state
+end)
+
 local neck = char:FindFirstChild("Neck", true)
 local lShoulder = char:FindFirstChild("Left Shoulder", true)
 local rShoulder = char:FindFirstChild("Right Shoulder", true)
@@ -266,7 +279,7 @@ RunService.RenderStepped:Connect(function(step)
 	camera.CFrame = camera.CFrame * CFrame.Angles(0, 0, math.rad(turn))
 
 	local currentTime = tick()
-	if humanoid.MoveDirection.Magnitude > 0 and humanoid.Health > 0 then
+	if humanoid.MoveDirection.Magnitude > 0 and humanoid.Health > 0 and softblock == false then
 		local bobbleX = math.cos(currentTime * 10) * bobblespeed
 		local bobbleY = math.abs(math.sin(currentTime * 10)) * bobblespeed
 
@@ -280,17 +293,23 @@ RunService.RenderStepped:Connect(function(step)
 	if neck then
 		local camDirection = HumanoidRootPart.CFrame:ToObjectSpace(camera.CFrame).LookVector
 
-		local changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi/2, 0, math.pi) 
+		local changeValue = nil
+		if PDA then
+			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi, 0, math.pi) 
+			* CFrame.Angles(-math.asin(camDirection.Y) + math.rad(-120), 0, math.rad(37) - math.asin(camDirection.X))
+		else
+			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi/2, 0, math.pi) 
 			* CFrame.Angles(0, 0, 0) * CFrame.Angles(-math.asin(camDirection.Y), 0, 0)
+		end
 		
 		rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(neck, changeValue)
 		
 		if aiming then
 			local changeValueL = CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(-90), 0) 
-				* CFrame.Angles(0, 0, -math.asin(camDirection.Y)) * CFrame.Angles(0, 0, math.rad(turn))
+				* CFrame.Angles(math.asin(camDirection.X), 0, -math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, math.rad(turn))
 
 			local changeValueR = CFrame.new(rx, ry, rz) * CFrame.Angles(0, math.rad(90), 0)
-				* CFrame.Angles(0, 0, math.asin(camDirection.Y)) * CFrame.Angles(0, 0, -math.rad(turn))
+				* CFrame.Angles(math.asin(camDirection.X), 0, math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, -math.rad(turn))
 			
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, changeValueL)
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(rShoulder, changeValueR)
