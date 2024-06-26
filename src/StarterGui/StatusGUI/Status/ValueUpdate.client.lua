@@ -28,7 +28,7 @@ local player = pl.LocalPlayer
 local character = player.Character
 local hum = character:WaitForChild("Humanoid")
 
-local lastRecordedHp = 0
+local lastRecordedHp = -1
 
 local currentAnimation = nil
 local animationTask = nil
@@ -71,8 +71,7 @@ local function UpdateGraphics(health)
 			GetScaleBasedOnHealth(health), 
 			Enum.EasingDirection.InOut,
 			Enum.EasingStyle.Quint,
-			health / 50,
-			true
+			health / 50
 		)
 	
 		fanSound:Play()
@@ -106,11 +105,9 @@ local function UpdateGraphics(health)
 				PlaceholderValue.Text = prefix.. string.sub(healthS, 1, Index)
 				currentAnimation = nil
 				l = false
-	
-				for i = 1, 50, 1 do
-					fanSound.Volume -= 0.01
-					task.wait(0.01)
-				end
+
+				ts:Create(fanSound, TweenInfo.new(0.5), { Volume = 0 }):Play()
+				task.wait(0.5)
 	
 				fanSound:Stop()
 				fanSound.Volume = 0.5
@@ -119,7 +116,7 @@ local function UpdateGraphics(health)
 	
 		while task.wait(0.3) do
 			if Index == #healthS or currentAnimation ~= health then 
-				return
+				break
 			end
 	
 			if l then
@@ -163,11 +160,10 @@ hum.HealthChanged:Connect(function(health)
 
 		sounditem:Play()
 		
-		local message = textGlitcher.new(prefix.. "ERR#S", PlaceholderValue, {
+		textGlitcher.new(prefix.. "ERR#S", PlaceholderValue, {
 			TweenInfo = TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
 			Reversed = false, SingleGlitch = false
-		})
-		message:GlitchText()
+		}):GlitchText()
 
 		task.wait(math.random(80, 140) / 100)
 		
@@ -177,11 +173,10 @@ hum.HealthChanged:Connect(function(health)
 		
 		sounditem:Play()
 		
-		local message = textGlitcher.new(prefix.. "FTL#s8", PlaceholderValue, {
+		textGlitcher.new(prefix.. "FTL#s8", PlaceholderValue, {
 			TweenInfo = TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
 			Reversed = false, SingleGlitch = false
-		})
-		message:GlitchText()
+		}):GlitchText()
 		
 		return
 	end
@@ -203,10 +198,9 @@ hum.HealthChanged:Connect(function(health)
 		warningSounds.WarningFatal:Stop()
 		
 		if first then
-			CSNSMsg = CSNS.FetchMessage("Target's current state - [CRITICAL].", "state!", player, {
+			CSNS.FetchMessage("Target's current state - [CRITICAL].", "state!", player, {
 				IsWarning = true, MessageColor = Color3.fromRGB(165, 0, 0)
-			})
-			CSNSMsg:PushMessage()
+			}):PushMessage()
 		end
 		
 	elseif health <= 10 and health > 0 then
@@ -223,10 +217,9 @@ hum.HealthChanged:Connect(function(health)
 		warningSounds.WarningLow:Stop()
 		
 		if first then
-			CSNSMsg = CSNS.FetchMessage("Target's current state - [SUPER-CRITICAL].", "state!!", player, {
+			CSNS.FetchMessage("Target's current state - [SUPER-CRITICAL].", "state!!", player, {
 				IsWarning = true, MessageColor = Color3.fromRGB(140, 0, 0)
-			})
-			CSNSMsg:PushMessage()
+			}):PushMessage()
 		end
 		
 	else
@@ -253,27 +246,24 @@ hum.HealthChanged:Connect(function(health)
 
 		sounditem:Play()
 		
-		local message = textGlitcher.new(prefix.. "ERR#s8", PlaceholderValue, {
+		textGlitcher.new(prefix.. "ERR#s8", PlaceholderValue, {
 			TweenInfo = TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
 			Reversed = false, SingleGlitch = false
-		})
-		message:GlitchText()
+		}):GlitchText()
 		
 		ProgressBar:TweenSize(
 			UDim2.new(0, 0, ProgressBar.Size.Y.Scale, 0), 
 			Enum.EasingDirection.InOut,
 			Enum.EasingStyle.Quint,
-			1,
-			true
+			1
 		)
 		
 		task.wait(math.random(60, 120) / 100)
 		
-		local message = textGlitcher.new(prefix.. "RPR#s8", PlaceholderValue, {
+		textGlitcher.new(prefix.. "RPR#s8", PlaceholderValue, {
 			TweenInfo = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
 			Reversed = false, SingleGlitch = false
-		})
-		message:GlitchText()
+		}):GlitchText()
 		
 		failsToUpdate += 1
 		
@@ -301,24 +291,20 @@ hum.HealthChanged:Connect(function(health)
 			
 			DeadMsg.Visible = true
 			
-			local message = textGlitcher.new(prefix.. "FTL#s8", PlaceholderValue, {
+            textGlitcher.new(prefix.. "FTL#s8", PlaceholderValue, {
 				TweenInfo = TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
 				Reversed = false, SingleGlitch = false
-			})
-			message:GlitchText()
+			}):GlitchText()
 			
-			for i = 1, 50, 1 do
-				fanSound.Volume -= 0.01
-				task.wait(0.01)
-			end
+			ts:Create(fanSound, TweenInfo.new(0.5), { Volume = 0 }):Play()
+			task.wait(0.5)
 
 			fanSound:Stop()
 			fanSound.Volume = 0.5
 			
-			local CSNSMsg = CSNS.FetchMessage("System #s8 is not supported anymore. Please visit the closest NSRA MC for maintenance.", "#s8Death", player, {
+			CSNSMsg = CSNS.FetchMessage("System #s8 is not supported anymore. Please visit the closest NSRA MC for maintenance.", "#s8Death", player, {
 				IsWarning = false, MessageColor = Color3.fromRGB(36, 67, 124)
-			})
-			CSNSMsg:PushMessage()
+			}):PushMessage()
 			
 			return
 		end

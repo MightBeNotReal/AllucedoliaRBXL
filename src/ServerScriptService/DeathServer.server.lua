@@ -30,10 +30,11 @@ pl.PlayerAdded:Connect(function(player)
 				end
 			end
 			
+			character.Leg1.Bornal.CanCollide = false
+			character.Leg2.Coldre.CanCollide = false
+
 			local tool = character:FindFirstChildOfClass("Tool")
-			if tool then
-				tool:Destroy()
-			end
+			if tool then tool:Destroy() end
 	
 			for _, joint in pairs(character:GetDescendants()) do
 				if joint:IsA('Motor6D') then
@@ -64,33 +65,33 @@ pl.PlayerAdded:Connect(function(player)
 	end)
 
 	player:LoadCharacter()
-
-	sss.ServerBindables.CharacterLoadedFirstTime:Fire(player)
-	rs.RemoteEvents.Death.CharacterLoadedFirstTime:FireClient(player)
-
 end)
 
 rs.RemoteEvents.Death.DeathAnimationPlayed.OnServerEvent:Connect(function(player)
+	player.Character.Archivable = false
+
 	local char = player.Character
 	player.Character = nil
 
-	char.Parent = workspace
-	-- TODO: WRETCHING AND BURNING
+	char.Parent = workspace.Corpses
 
 	player:LoadCharacter()	
 
-	local info = char.Head.Information
-	for _, v in info:GetDescendants() do
-		if v:IsA("Frame") and v.BackgroundTransparency ~= 1 then
-			ts:Create(v, TweenInfo.new(3, Enum.EasingStyle.Bounce, Enum.EasingDirection.In), { BackgroundTransparency = 1 }):Play()
-		elseif v:IsA("UIStroke") then
-			ts:Create(v, TweenInfo.new(3, Enum.EasingStyle.Bounce, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-		elseif v:IsA("TextLabel") then
-			ts:Create(v, TweenInfo.new(3, Enum.EasingStyle.Bounce, Enum.EasingDirection.In), { TextTransparency = 1 }):Play()
+	if char.Head:FindFirstChild("Information") then
+		local info = char.Head.Information
+		for _, v in info:GetDescendants() do
+			if v:IsA("Frame") and v.BackgroundTransparency ~= 1 then
+				ts:Create(v, TweenInfo.new(3, Enum.EasingStyle.Bounce, Enum.EasingDirection.In), { BackgroundTransparency = 1 }):Play()
+			elseif v:IsA("UIStroke") then
+				ts:Create(v, TweenInfo.new(3, Enum.EasingStyle.Bounce, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+			elseif v:IsA("TextLabel") then
+				ts:Create(v, TweenInfo.new(3, Enum.EasingStyle.Bounce, Enum.EasingDirection.In), { TextTransparency = 1 }):Play()
+			end
 		end
+	
+		task.wait(3)
+	
+		info:Destroy()
+
 	end
-
-	task.wait(3)
-
-	info:Destroy()
 end)

@@ -1,7 +1,7 @@
 local textWriter = require(game:GetService("ReplicatedStorage").TextGlitchEffect)
 local motivations = {
     [1] = "Your work today is our future tomorrow!",
-    [2] = "Work in Empress's name, make her proud!",
+    [2] = "Work in Empress' name, make her proud!",
     [3] = "Your hard work guarantees Syndicate's downfall.",
     [4] = "NSRA guarantees psychological safety for you.",
     [5] = "She loves you. Stand proud for your work!",

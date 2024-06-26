@@ -15,14 +15,13 @@ local LateExhaustionThreshold = 300
 local sprintingPlayers = {}
 local aimingPlayers = {}
 local blockedPlayers = {}
+local adrenalineRushes = {}
 
 local currentDebounces = {}
 
 local appliedHardDamage = {}
 
 local Tables = require(ss:WaitForChild("ThresholdsStorage"))
-local ThirstTable = Tables.ThirstThresholds
-local HungerTable = Tables.HungerThresholds
 local WeightTable = Tables.WeightThresholds
 
 local RandomHelpers = require(ss:WaitForChild("RandomHelpers"))
@@ -30,18 +29,15 @@ local RandomHelpers = require(ss:WaitForChild("RandomHelpers"))
 function GetStaminaCost(Player)
 	local baseStaminaCost = 4
 	
-	local Hunger = Player:WaitForChild("HungerInt").Value
-	local Thirst = Player:WaitForChild("ThirstInt").Value
-	
 	local Weight = Player:WaitForChild("WeightInt").Value
 
 	local modifier = 
-		RandomHelpers.GetClosestThreshold(ThirstTable, Thirst) +
-		RandomHelpers.GetClosestThreshold(HungerTable, Hunger) +
 		RandomHelpers.GetClosestThreshold(WeightTable, Weight)
 
 	baseStaminaCost += modifier
 	
+	if adrenalineRushes[Player] == true then baseStaminaCost -= 3 end
+
 	return baseStaminaCost
 end
 
@@ -69,6 +65,8 @@ pl.PlayerAdded:Connect(function(player)
 	
 	player.CharacterAppearanceLoaded:Connect(function(character)
 		for _, v in pairs(character:GetDescendants()) do
+			v:AddTag("Character")
+
 			if v:IsA("Accessory") then
 				v.Handle.CanQuery = false
 				v.Handle.CanCollide = false
@@ -273,6 +271,10 @@ end)
 
 rs.RemoteEvents.Movement.StopPlayerFromMoving.OnServerEvent:Connect(function(player, state)
 	StopPlayerFromMoving(player, state)
+end)
+
+sss.ServerBindables.Injuries.AdrenalineRush.Event:Connect(function(player, state)
+	adrenalineRushes[player] = state
 end)
 
 sss.ServerBindables.WeaponBeingAimed.Event:Connect(function(player, state)

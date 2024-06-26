@@ -6,8 +6,10 @@ local ds = game:GetService("Debris")
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
 local ss = game:GetService("ServerStorage")
+local cs = game:GetService("CollectionService")
 
 local module = require(script:WaitForChild("InjuryModule"))
+local _sparkles = require(rs.SparklesModule)
 -- ]]
 
 -- [[ References
@@ -27,7 +29,33 @@ local sounds = rs.Sounds.Injuries
 local bleedDebounce = {}
 local altBleedDebounces = {}
 
-local storedPuddles = {}
+local adrenalineRushes = {}
+-- ]]
+
+-- [[ Funny decals
+local bloodSplatters = {
+    "rbxassetid://195871208",
+    "rbxassetid://195871375",
+    "rbxassetid://6533522632",
+    "rbxassetid://6533523200",
+    "rbxassetid://6533522408"
+}
+
+local minorBloodSplatters = {
+    "rbxassetid://6533577611",
+    "rbxassetid://6533576652",
+    "rbxassetid://6533576407",
+    "rbxassetid://6533576652",
+    "rbxassetid://508050994",
+    "rbxassetid://508050980",
+    "rbxassetid://195871375"
+}
+
+local sprayedBloodIds = {
+    "rbxassetid://10189717077",
+    "rbxassetid://2328906097",
+    "rbxassetid://423281753"
+}
 -- ]]
 
 local function WeldThing(partA, partB, offset)
@@ -37,57 +65,6 @@ local function WeldThing(partA, partB, offset)
 	weldConstraint.Part0 = partA
 	weldConstraint.Part1 = partB
 	weldConstraint.Parent = partA
-end
-
-local function SpawnSplatter(position)
-    local splatter = rs.Effects.Injuries.BloodPuddle:Clone()
-
-    splatter.CFrame = CFrame.new(position) * CFrame.Angles(0, math.random(30, 360), 0)
-
-    splatter.Anchored = true
-    splatter.CanCollide = false
-
-    splatter.Parent = workspace
-    ts:Create(splatter, TweenInfo.new(2.7, Enum.EasingStyle.Circular), { Size = Vector3.new(math.random(1080, 1640) / 1000, 0.07, math.random(780, 1320) / 1000) }):Play()
-
-    storedPuddles[splatter] = 25
-end
-
-local function GenerateBleedingEffect(cframe, velocity, rate, size, lifetime, collideable)
-	for i = rate, 0, -1 do
-		local part = Instance.new("Part")
-		local trail = Instance.new("Trail")
-		local trace0 = Instance.new("Attachment", workspace.Terrain)
-		local trace1 = Instance.new("Attachment", workspace.Terrain)
-		part.Anchored = false
-		part.CanCollide = collideable
-		part.CastShadow = false
-		part.Locked = true
-		part.Massless = true
-		part.Transparency = 1
-		part.Size = Vector3.new(0.1, 0.1, 0.1)
-
-		part.CFrame = cframe * CFrame.Angles(0, 0, math.rad(90)) + Vector3.new(math.random(0, 1) * size, part.Size.Y / 2, math.random(0, 1) * size)
-		part.Parent = workspace
-
-		trace0.Parent = part
-		trace1.Parent = part
-		trace0.Position -= Vector3.new(1, 1, 1) * size
-		trace1.Position += Vector3.new(1, 1, 1) * size
-		trail.Color = ColorSequence.new(Color3.fromRGB(220, 0, 0), Color3.fromRGB(170, 0, 0))
-		trail.Transparency = NumberSequence.new(0, 0.4)
-		trail.WidthScale = NumberSequence.new(size)
-		trail.FaceCamera = true
-		trail.Lifetime = 0.4
-		trail.LightEmission = 0
-		trail.LightInfluence = 1
-		trail.Attachment0 = trace0
-		trail.Attachment1 = trace1
-		trail.Parent = part
-
-		part.Velocity = Vector3.new(math.random(-velocity, velocity), velocity, math.random(-velocity, velocity))
-		ds:AddItem(part, lifetime)
-	end
 end
 
 local function bleedingAnimation(player)
@@ -101,7 +78,7 @@ local function bleedingAnimation(player)
     coroutine.yield("FirstCough")
 
     updateAnimEvent:FireClient(player, "SubscribeOnEvent", { trigger = "Keyframe", targetKeyframe = "SecondCough" })
-    -- play cough sound
+    -- TODO: play cough sound
 
     task.wait(0.3)
     
@@ -116,136 +93,152 @@ local function bleedingAnimation(player)
     coroutine.yield("SecondCough")
 
     updateAnimEvent:FireClient(player, "SubscribeOnEvent", { trigger = "Keyframe", targetKeyframe = "DasEnde" })
-    -- play cough sound x2
+    -- TODO: play cough sound x2
 
     effect.Attachment.Blood:Emit(120)
 end
 
-local function OnCharacterAdded(char)
-    local player = pls:GetPlayerFromCharacter(char)
-
-    bleedDebounce[player] = 0
-    altBleedDebounces[player] = 0
-
-    if not char.Head:FindFirstChild("BloodCough") then
-        local weld = InjuriesRig.BloodCough:Clone()
-        
-        local weldPart = char:WaitForChild(weld.WeldPart.Value.Name)
-        
-        WeldThing(weld, weldPart, weld.WeldPart.Value.CFrame:Inverse() * weld.CFrame)
-        weld.Parent = char.Head
+sss.ServerBindables.Injuries.InjuryCreated.Event:Connect(function(player, damage)
+    if adrenalineRushes[player] == nil then
+        adrenalineRushes[player] = math.clamp(damage, 4, 20)
+    else
+        adrenalineRushes[player] += math.clamp(damage - adrenalineRushes[player], 4, 20)
     end
 
-    for _, v in char:GetChildren() do
-        if not v:IsA("BasePart") or v:FindFirstChild("LimbData") then continue end
+    rs.RemoteEvents.Injuries.AdrenalineRush:FireClient(player, true)
+    sss.ServerBindables.Injuries.AdrenalineRush:Fire(player, true)
+end)
 
-        local folder = Instance.new("Folder", v)
-        folder.Name = "LimbData"
-        
-        local injuries = Instance.new("Folder", folder)
-        injuries.Name = "InjuriesList"
+sss.ServerBindables.Injuries.BloodHitGround.Event:Connect(function(chunk, hit)
+    local rayCastParams = RaycastParams.new()
+    rayCastParams.FilterDescendantsInstances = { cs:GetTagged("Character") }
+    rayCastParams.FilterType = Enum.RaycastFilterType.Exclude
 
-        local integrity = Instance.new("NumberValue", folder)
-        integrity.Name = "LimbIntegrity"
-        integrity.Value = 100
+    local rayOrigin = chunk.Position
+    local rayDirection = (hit.Position - chunk.Position).Unit * 10
+    local raycastResult = workspace:Raycast(rayOrigin, rayDirection, rayCastParams)
 
-        rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Bleeding", { 
-            BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
-            Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
+    chunk:Destroy()
 
-        injuries.ChildAdded:Connect(function(injury)
-            injury.Changed:Connect(function()
-                local value = injury.Value
-                if value <= 0 then
-                    injury:Destroy()
-                else
-                    if injury.Name == "BleedingButInternal" then
-                        local hum = injury.Parent.Parent.Parent.Parent:FindFirstChildOfClass("Humanoid")
-                        if not hum or hum.Health <= 0 then return end
+    if raycastResult == nil then return end
 
-                        local damage = module.GetAllDamageByType(char, "BleedingButInternal")
-                        if damage > 17  and altBleedDebounces[player] <= 0 then
-                            updateAnimEvent:FireClient(player, "Play", { 
-                                animationId = "rbxassetid://17053368055", speed = 1, transitionTime = 1, trigger = "Keyframe", targetKeyframe = "FirstCough" })
+    local position = raycastResult.Position
 
-                            local taskCoro = coroutine.create(bleedingAnimation)
-                            coroutine.resume(taskCoro, player)
+    local part = Instance.new("Part", raycastResult.Instance)
 
-                            local connection = nil
-                            connection = updateAnimEvent.OnServerEvent:Connect(function(pl, trigger, keyframe)
-                                if trigger ~= "Keyframe" or pl ~= player then return end
+    part.Size = Vector3.new(math.random(12, 36) / 10, 0.08, math.random(12, 36) / 10)
+    part.CFrame = CFrame.lookAt(position + Vector3.new(math.random(5, 12) / 10, 0, math.random(5, 12) / 10), part.Position)
 
-                                coroutine.resume(taskCoro, player)
-                                if keyframe == "DasEnde" then
-                                    sss.ServerBindables.StopPlayerFromMoving:Fire(player, false)
-                                    rs.RemoteEvents.Injuries.UpdateUIBobble:FireClient(player, player)
+    part.Material = Enum.Material.Metal
 
-                                    connection:Disconnect()
-                                end
-                            end)
+    part.Anchored = true
 
-                            altBleedDebounces[player] = 24
-                        end
-                    elseif injury.Name == "Bleeding" then
-                        rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Bleeding", { 
-                            BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
-                            Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
+    part.Transparency = 1
 
-                        if value > 4 then
-                            GenerateBleedingEffect(injuries.Parent.Parent.CFrame, math.max(value / 1.5, 12), math.max(value * 0.75, 24), math.max(0.02 * value, 0.2), 2, false)
+    part.CanCollide = false
+    part.CanQuery = false
 
-                            task.delay(0.8, function()
-                                local sound = sounds.BleedingDroplets:Clone()
-                                sound.Parent = char.HumanoidRootPart
+    local decal = Instance.new("Decal", part)
+    decal.Transparency = -0.5
+    decal.Texture = minorBloodSplatters[math.random(1, #minorBloodSplatters)]
+    decal.Face = Enum.NormalId.Top
 
-                                sound:Play()
+    decal.Color3 = Color3.fromRGB(255, 0, 0)
 
-                                task.wait(sound.TimeLength + 0.4)
+    local sound = sounds["Bleeding".. tostring(math.random(1, 4))]:Clone()
+    sound.Parent = part
+    sound:Play()
 
-                                sound:Destroy()
-                            end)
-                        end
+    ds:AddItem(part, 27)
+end)
 
-                        local damage = module.GetAllDamageByType(char, "Bleeding")
-                        if damage < 12 or bleedDebounce[player] > 0 then return end
+sss.ServerBindables.Injuries.FunnyDamageEvent.Event:Connect(function(character)
+    local params = RaycastParams.new()
+    params.FilterDescendantsInstances = {character}
+    params.FilterType = Enum.RaycastFilterType.Exclude
 
-                        local params = RaycastParams.new()
-                        params.FilterDescendantsInstances = {char}
-                        params.FilterType = Enum.RaycastFilterType.Exclude
+    local raycast = workspace:Raycast(character.HumanoidRootPart.Position, Vector3.new(0, -10, 0), params)
+    if raycast == nil then return end
 
-                        local result = workspace:Raycast(char.HumanoidRootPart.Position, Vector3.new(0, -10, 0), params)
+    local position = raycast.Position
+    local part = Instance.new("Part", raycast.Instance)
 
-                        if result == nil then return end
+    part.Size = Vector3.new(math.random(55, 78) / 10, 0.08, math.random(55, 78) / 10)
+    part.CFrame = CFrame.lookAt(position + Vector3.new(math.random(5, 12) / 10, 0, math.random(5, 12) / 10), part.Position)
 
-                        task.wait(0.6)
+    part.Material = Enum.Material.Metal
 
-                        local sound = sounds["Bleeding".. tostring(math.random(1, 4))]:Clone()
-                        sound.Parent = char.HumanoidRootPart
-                        sound:Play()
+    part.Anchored = true
 
-                        task.wait(0.8)
+    part.Transparency = 1
 
-                        if result.Instance.Name ~= "BloodPuddle" then
-                            SpawnSplatter(result.Position + Vector3.new(math.random(-0.5, 0.5), 0, math.random(-0.5, 0.5)))
-                        else
-                            if not table.find(storedPuddles, result.Instance) then return end
+    part.CanCollide = false
+    part.CanQuery = false
 
-                            ts:Create(result.Instance, TweenInfo.new(2.5), { Size = result.Instance.Size + Vector3.new(0.4, 0, 0.45) }):Play()
+    local decal = Instance.new("Decal", part)
+    decal.Transparency = -0.5
+    decal.Texture = sprayedBloodIds[math.random(1, #sprayedBloodIds)]
+    decal.Face = Enum.NormalId.Top
 
-                            storedPuddles[result.Instance] = 25
-                        end
+    decal.Color3 = Color3.fromRGB(125, 0, 0)
 
-                        bleedDebounce[player] = 12
+    ds:AddItem(part, 48)
+end)
 
-                        task.wait(sound.TimeLength)
+sss.ServerBindables.Injuries.BulletPenetration.Event:Connect(function(result: RaycastResult)
+    local position, normal = result.Position, result.Normal
+    local part = Instance.new("Part", result.Instance)
 
-                        sound:Destroy()
-                    end
-                end
-            end)
-        end)
+    part.Size = Vector3.new(math.random(55, 78) / 10, math.random(55, 78) / 10, 0.08)
+    part.CFrame = CFrame.lookAt(position, position + normal)
+
+    part.Material = Enum.Material.Metal
+
+    part.Anchored = true
+
+    part.Transparency = 1
+
+    part.CanCollide = false
+    part.CanQuery = false
+
+    local decal = Instance.new("Decal", part)
+    decal.Transparency = -0.5
+    decal.Texture = sprayedBloodIds[math.random(1, #sprayedBloodIds)]
+    decal.Face = Enum.NormalId.Front
+
+    decal.Color3 = Color3.fromRGB(125, 0, 0)
+
+    ds:AddItem(part, 48)
+
+    local sound = sounds["BloodSplash".. math.random(1, 3)]:Clone()
+    sound.Parent = part
+    sound:Play()
+
+    for _ = math.random(1, 3), 0, -1 do
+        local bloodPart = Instance.new("Part", result.Instance)
+
+        bloodPart.Size = Vector3.new(math.random(12, 36) / 10, math.random(12, 36) / 10, 0.08)
+        bloodPart.CFrame = CFrame.lookAt(position, position + normal)
+    
+        bloodPart.Material = Enum.Material.Metal
+    
+        bloodPart.Anchored = true
+    
+        bloodPart.Transparency = 1
+    
+        bloodPart.CanCollide = false
+        bloodPart.CanQuery = false
+    
+        local bloodDecal = Instance.new("Decal", bloodPart)
+        bloodDecal.Transparency = -0.5
+        bloodDecal.Texture = minorBloodSplatters[math.random(1, #minorBloodSplatters)]
+        bloodDecal.Face = Enum.NormalId.Front
+    
+        bloodDecal.Color3 = Color3.fromRGB(255, 0, 0)
+    
+        ds:AddItem(bloodPart, 27)
     end
-end
+end)
 
 rns.Heartbeat:Connect(function(deltaTime)
     for i, v in pairs(bleedDebounce) do
@@ -260,24 +253,154 @@ rns.Heartbeat:Connect(function(deltaTime)
         end
     end
 
-    for i, v in pairs(storedPuddles) do
+    for i, v in pairs(adrenalineRushes) do
         if v > 0 then
-            storedPuddles[i] = v - deltaTime
+            adrenalineRushes[i] = v - deltaTime
         elseif v <= 0 then
-            storedPuddles[i] = nil
-
-            ts:Create(i, TweenInfo.new(3), { Transparency = 1 }):Play()
-            task.wait(3.1)
-
-            i:Destroy()
+            rs.RemoteEvents.Injuries.AdrenalineRush:FireClient(i, false)
+            sss.ServerBindables.Injuries.AdrenalineRush:Fire(i, false)
         end
     end
 end)
 
-sss.ServerBindables.CharacterLoadedFirstTime.Event:Connect(function(player)
-    OnCharacterAdded(player.Character)
-end)
-
 pls.PlayerAdded:Connect(function(player)
-    player.CharacterAdded:Connect(OnCharacterAdded)
+    player.CharacterAppearanceLoaded:Connect(function(char)
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        hum.Died:Once(function()
+            local params = RaycastParams.new()
+            params.FilterDescendantsInstances = {char}
+            params.FilterType = Enum.RaycastFilterType.Exclude
+        
+            local raycast = workspace:Raycast(char.HumanoidRootPart.Position, Vector3.new(0, -10, 0), params)
+            if raycast == nil then return end
+
+            local position = raycast.Position
+            for _ = math.random(1, 4), 0, -1 do
+                local part = Instance.new("Part", raycast.Instance)
+            
+                part.Size = Vector3.new(math.random(36, 48) / 10, 0.08, math.random(36, 48) / 10)
+                part.CFrame = CFrame.lookAt(position + Vector3.new(math.random(9, 27) / 10, 0, math.random(9, 27) / 10), part.Position)
+            
+                part.Material = Enum.Material.Metal
+            
+                part.Anchored = true
+            
+                part.Transparency = 1
+            
+                part.CanCollide = false
+                part.CanQuery = false
+            
+                local decal = Instance.new("Decal", part)
+                decal.Transparency = -0.5
+                decal.Texture = bloodSplatters[math.random(1, #bloodSplatters)]
+                decal.Face = Enum.NormalId.Top
+            
+                decal.Color3 = Color3.fromRGB(255, 0, 0)
+            
+                ds:AddItem(part, 60)
+            end
+        end)
+
+        bleedDebounce[player] = 0
+        altBleedDebounces[player] = 0
+    
+        if not char.Head:FindFirstChild("BloodCough") then
+            local weld = InjuriesRig.BloodCough:Clone()
+            
+            local weldPart = char:WaitForChild(weld.WeldPart.Value.Name)
+            
+            WeldThing(weld, weldPart, weld.WeldPart.Value.CFrame:Inverse() * weld.CFrame)
+            weld.Parent = char.Head
+        end
+    
+        for _, v in char:GetChildren() do
+            if not v:IsA("BasePart") or v:FindFirstChild("LimbData") then continue end
+    
+            local folder = Instance.new("Folder", v)
+            folder.Name = "LimbData"
+            
+            local injuries = Instance.new("Folder", folder)
+            injuries.Name = "InjuriesList"
+    
+            local integrity = Instance.new("NumberValue", folder)
+            integrity.Name = "LimbIntegrity"
+            integrity.Value = 100
+    
+            rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Bleeding", { 
+                BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
+                Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
+    
+            injuries.ChildAdded:Connect(function(injury)
+                injury.Changed:Connect(function()
+                    local value = injury.Value
+                    if value <= 0 then
+                        injury:Destroy()
+                    else
+                        if hum.Health <= 0 then
+                            ds:AddItem(injury, 20)
+                        end
+
+                        if injury.Name == "BleedingButInternal" then
+                            if not hum or hum.Health <= 0 then return end
+    
+                            if player.Character ~= nil then
+                                rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Bleeding", { 
+                                    BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
+                                    Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
+                            end
+    
+                            local damage = module.GetAllDamageByType(char, "BleedingButInternal")
+                            if damage > 16  and altBleedDebounces[player] <= 0 then
+                                updateAnimEvent:FireClient(player, "Play", { 
+                                    animationId = "rbxassetid://17053368055", speed = 1, transitionTime = 1, trigger = "Keyframe", targetKeyframe = "FirstCough" })
+    
+                                local taskCoro = coroutine.create(bleedingAnimation)
+                                coroutine.resume(taskCoro, player)
+    
+                                local connection = nil
+                                connection = updateAnimEvent.OnServerEvent:Connect(function(pl, trigger, keyframe)
+                                    if trigger ~= "Keyframe" or pl ~= player then return end
+    
+                                    coroutine.resume(taskCoro, player)
+                                    if keyframe == "DasEnde" then
+                                        sss.ServerBindables.StopPlayerFromMoving:Fire(player, false)
+                                        rs.RemoteEvents.Injuries.UpdateUIBobble:FireClient(player, player)
+    
+                                        connection:Disconnect()
+                                    end
+                                end)
+    
+                                altBleedDebounces[player] = 24
+                            end
+                        elseif injury.Name == "Bleeding" then
+                            if player.Character ~= nil then
+                                rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Bleeding", { 
+                                    BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
+                                    Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
+                            end
+    
+                            if value > 7 then
+                                local velocity = math.max(math.floor(value * 0.75))
+    
+                                _sparkles.new({ CFrame = injuries.Parent.Parent.CFrame }, { Xmin = velocity, Xmax = velocity }, { rate = math.random(1, 2), 
+                                size = math.max(0.07 * value, 0.27), color = ColorSequence.new(Color3.fromRGB(170, 0, 0),Color3.fromRGB(140, 0, 0)), 
+                                collideable = true, trailLT = 0.07, lightEmission = 0, lifetime = 2, touchedEvent = sss.ServerBindables.Injuries.BloodHitGround }):Emit("Spray")
+    
+                                task.delay(0.8, function()
+                                    local sound = sounds.BleedingDroplets:Clone()
+                                    sound.Parent = char.HumanoidRootPart
+    
+                                    sound:Play()
+    
+                                    task.wait(sound.TimeLength + 0.4)
+    
+                                    sound:Destroy()
+                                end)
+                            end
+                        end
+                    end
+                end)
+            end)
+        end
+    end)
 end)

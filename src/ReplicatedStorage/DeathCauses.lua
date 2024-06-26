@@ -1,11 +1,5 @@
 local module = {}
 
-module.DeathCauses = {
-	"FriendlyFireRanged",
-	"FriendlyFireRogue",
-	"Unknown"
-}
-
 module.FriendlyFireRanged = {
 	[1] = "DEATH BY BULLETS OF A FELLOW CREWMATE?..",
 	[2] = "SUCH AN UNFORTUNATE FATE.",
@@ -35,10 +29,25 @@ module.Wretched = {
 	[4] = "WAKE UP."
 }
 
-module.Unknown = {
+module.Intercepted = {
+	[1] = "...",
+	[2] = "IT'S ANNOYING.",
+	[3] = "SHE DID IT AGAIN.",
+	[4] = "ANYWAY,"
+}
+
+module["Why?"] = {
 	[1] = '"..."',
-	[2] = '"I am proud."',
-	[3] = '"Wake up, my child."'
+	[2] = '"Why?"',
+	[3] = '"Do not do that ever again."',
+	[4] = '"Please."',
+	[5] = '"Wake up."'
+}
+
+module.Unknown = {
+	[1] = '"Ты как это сделал.."',
+	[2] = '"Ты блин, глупенький"',
+	[3] = '"Респавню короче.."'
 }
 
 return module

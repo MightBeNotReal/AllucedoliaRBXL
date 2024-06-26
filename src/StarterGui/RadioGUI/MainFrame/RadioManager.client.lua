@@ -29,7 +29,7 @@ ScrollingFrame.CanvasPosition = Vector2.new(0, ScrollingFrame.AbsoluteCanvasSize
 local function DestroyMessage(MessageIdentifier)
 	local message = ScrollingFrame.List:FindFirstChild(MessageIdentifier)
 
-	if not message then return warn("No radio message to delete found!") end
+	if not message then warn("No radio message to delete found!") return end
 
 	task.spawn(function()
 		ts:Create(message, TweenInfo.new(1), { BackgroundTransparency = 1}):Play()
@@ -43,7 +43,7 @@ local function DestroyMessage(MessageIdentifier)
 		end
 	end
 
-	task.wait(1)
+	task.wait(0.9)
 
 	message:Destroy()
 end
@@ -60,7 +60,7 @@ ScrollingFrame.List.ChildAdded:Connect(function(child)
 end)
 
 rs.RemoteEvents.Radio.PlayerSentMessageEvent.OnClientEvent:Connect(function(msg, player)
-	if not recording or recordingLength < 1.2 then return end
+	if not recording or recordingLength < 0.8 then return end
 	
 	currentStress += 4
 	if player == nil then
@@ -69,14 +69,14 @@ rs.RemoteEvents.Radio.PlayerSentMessageEvent.OnClientEvent:Connect(function(msg,
 		rs.RemoteEvents.Radio.RadioMessageEvent:FireServer(player, msg)
 	end
 	
-	recordingLength -= 1.2
+	recordingLength -= 0.8
 end)
 
 rs.RemoteEvents.Radio.RadioMessageEvent.OnClientEvent:Connect(function(sender, messageText)
 	local message = nil
 	if sender == "Madness" then
 		message = playerGui.RadioGUI.MainFrame.List.MessageExample:Clone()
-		message.Message.Text = 'ERR [ME]: '.. messageText
+		message.Message.Text = '<< ERR [ME?]: '.. messageText
 
 	elseif sender == PL then
 		message = playerGui.RadioGUI.MainFrame.List.MessageExample:Clone()

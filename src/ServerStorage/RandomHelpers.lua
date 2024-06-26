@@ -2,9 +2,7 @@ local Helpers = {}
 
 function Helpers.GetClosestThreshold(Table, Value)
 	for TableThreshold, TableIndex in pairs(Table) do
-		if TableThreshold >= Value then
-			return TableIndex
-		end
+		if TableThreshold >= Value then return TableIndex end
 	end
 end
 

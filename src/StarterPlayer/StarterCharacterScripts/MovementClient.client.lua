@@ -46,36 +46,18 @@ local cursor = gui:WaitForChild("Cursor")
 
 uis.MouseIconEnabled = false
 
-rs.RemoteEvents.Death.CharacterLoadedFirstTime.OnClientEvent:Connect(function()
-	local character = player.Character
-	for _, v in character:GetDescendants() do
-		if v:IsA("BasePart") then
-			if v.Name == "Head" or 
-				(v.Parent:IsA("Accessory") and table.find(fuckTheseAccessories, v.Parent.AccessoryType) ~= nil) then continue end
+for _, v in char:GetDescendants() do
+	if v:IsA("BasePart") then
+		if v.Name == "Head" or 
+			(v.Parent:IsA("Accessory") and table.find(fuckTheseAccessories, v.Parent.AccessoryType) ~= nil) then continue end
 
-			v:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
-				v.LocalTransparencyModifier = v.Transparency
-			end)
-
+		v:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
 			v.LocalTransparencyModifier = v.Transparency
-		end
+		end)
+
+		v.LocalTransparencyModifier = v.Transparency
 	end
-end)
-
-player.CharacterAppearanceLoaded:Connect(function(character)
-	for _, v in character:GetDescendants() do
-		if v:IsA("BasePart") then
-			if v.Name == "Head" or 
-				(v.Parent:IsA("Accessory") and table.find(fuckTheseAccessories, v.Parent.AccessoryType) ~= nil) then continue end
-
-			v:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
-				v.LocalTransparencyModifier = v.Transparency
-			end)
-
-			v.LocalTransparencyModifier = v.Transparency
-		end
-	end
-end)
+end
 
 char.DescendantAdded:Connect(function(v)
 	if v:IsA("BasePart") then
@@ -100,12 +82,16 @@ end
 local function FadeCamera(FadeValue, FadeTime)
 	if currentFades[FadeValue] then return end
 	
+	if script.Parent.InjuriesClient:GetAttribute("AdrenalineRush") then
+		FadeValue += 7
+	end
+
 	currentFades[FadeValue] = FadeTime
 	
-	local tween = ts:Create(camera, TweenInfo.new(FadeTime), { FieldOfView = FadeValue})
+	local tween = ts:Create(camera, TweenInfo.new(FadeTime), { FieldOfView = FadeValue })
 	
 	tween:Play()
-	while true do
+	while currentFades[FadeValue] ~= nil do
 		if not currentFades[FadeValue] then
 			tween:Cancel()
 		end
@@ -146,6 +132,13 @@ local function PickExhaustedSounds(modifier, minNum, maxNum)
 	
 	return soundsTable
 end
+
+script.Parent:WaitForChild("InjuriesClient"):GetAttributeChangedSignal("AdrenalineRush"):Connect(function()
+	local value = script.Parent.InjuriesClient:GetAttribute("AdrenalineRush")
+	if value == true then
+		UpdateCamera(77, 2)
+	end
+end)
 
 uis.InputBegan:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.LeftShift and humanoid.MoveDirection.Magnitude > 0 then
@@ -235,6 +228,7 @@ end)
 
 rs.RemoteEvents.Death.ClientBindables.PlayerLoading.Event:Connect(function(state)
 	rs.RemoteEvents.Movement.StopPlayerFromMoving:FireServer(state)
+	softblock = state
 end)
 
 rs.RemoteEvents.Inventory.ClientBindables.PDAPullOut.Event:Connect(function(pl)
@@ -279,7 +273,7 @@ RunService.RenderStepped:Connect(function(step)
 	camera.CFrame = camera.CFrame * CFrame.Angles(0, 0, math.rad(turn))
 
 	local currentTime = tick()
-	if humanoid.MoveDirection.Magnitude > 0 and humanoid.Health > 0 and softblock == false then
+	if humanoid.MoveDirection.Magnitude > 0 and humanoid.Health > 0 and not softblock then
 		local bobbleX = math.cos(currentTime * 10) * bobblespeed
 		local bobbleY = math.abs(math.sin(currentTime * 10)) * bobblespeed
 

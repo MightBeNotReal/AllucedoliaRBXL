@@ -71,7 +71,6 @@ local StylesFunction = {} do
 	StylesFunction.EasingStyle = function(self, Int: IntValue): ()
 		local FullString = self.FullString
 
-
 		local SingleGlitch = self.Glitched or createGlitch(#FullString, self.GlitchCharacters)
 
 		while not self.Completed do

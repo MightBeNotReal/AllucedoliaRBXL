@@ -1,0 +1,375 @@
+local pls = game:GetService("Players")
+local rns = game:GetService("RunService")
+local cs = game:GetService("CollectionService")
+local rs = game:GetService("ReplicatedStorage")
+local ls = game:GetService("Lighting")
+local ts = game:GetService("TweenService")
+
+local pl = pls.LocalPlayer
+local char = pl.Character
+
+local gui = pl.PlayerGui
+
+local deathGui = gui.DeathGUI
+local jumpskarGui = gui.JumpskarGUI
+
+local proximityPrompts = {}
+local trackedWeapons = {}
+
+local funnyCounter = 0
+
+local currentCamera = workspace.Camera
+
+local errorColorCorrect = ls.ErrorColorCorrection
+
+local safeWeaponTexts = {
+    "Grab?..",
+    "I don't need it.",
+    "Why?",
+    "No need.",
+    "I am safe."
+}
+
+local unsafeWeaponNames = {
+    "SAFETY",
+    "PEACE",
+    "HER GIFT",
+    "[SAFETY]",
+    "THE WAY OUT"
+}
+
+local unsafeWeaponTexts = {
+    "I NEED IT",
+    "GET IT",
+    "GRAB IT",
+    "THE ONLY WAY",
+    "I AM NOT SAFE",
+    "USE IT"
+}
+
+workspace.DescendantAdded:Connect(function(v)
+    if v:HasTag("Prompt") then
+        if v:IsA("ProximityPrompt") then
+            table.insert(proximityPrompts, v)
+            if v:HasTag("WeaponPrompt") and not string.find(v.Parent.Name, "Mag") then table.insert(trackedWeapons, v.Parent) end
+
+            if script:GetAttribute("FeelingSafe") == true then
+                v:SetAttribute("Theme", "WeaponSafe")
+                
+                if v.Parent:FindFirstChild("NameV") then
+                    v.ObjectText = v.Parent.NameV.Value
+                else v.ObjectText = v.Parent.Name end
+
+                v.ActionText = safeWeaponTexts[math.random(1, 5)]
+            else
+                v:SetAttribute("Theme", "WeaponUnsafe")
+                v.ObjectText = unsafeWeaponNames[math.random(1, 5)]
+                v.ActionText = unsafeWeaponTexts[math.random(1, 6)]
+            end
+        end
+    end
+end)
+
+workspace.DescendantRemoving:Connect(function(descendant)
+    if descendant:HasTag("Prompt") then
+        table.remove(proximityPrompts, table.find(table, descendant))
+    end
+end)
+
+for _, v in pairs(cs:GetTagged("Prompt")) do
+    if v:IsA("ProximityPrompt") then
+        table.insert(proximityPrompts, v)
+        if v:HasTag("WeaponPrompt") and not string.find(v.Parent.Name, "Mag") then table.insert(trackedWeapons, v.Parent) end
+    end
+end
+
+script:GetAttributeChangedSignal("FeelingSafe"):Connect(function()
+    -- TODO: implement sanity check
+
+    for _, v in pairs(proximityPrompts) do
+        if v:HasTag("WeaponPrompt") then
+            if script:GetAttribute("FeelingSafe") == true then
+                v:SetAttribute("Theme", "WeaponSafe")
+                
+                if v.Parent:FindFirstChild("NameV") then
+                    v.ObjectText = v.Parent.NameV.Value
+                else v.ObjectText = v.Parent.Name end
+
+                v.ActionText = safeWeaponTexts[math.random(1, 5)]
+            else
+                v:SetAttribute("Theme", "WeaponUnsafe")
+                v.ObjectText = unsafeWeaponNames[math.random(1, 5)]
+                v.ActionText = unsafeWeaponTexts[math.random(1, 6)]
+            end
+        end
+    end
+end)
+
+local function DONOT(volume)
+    local sound = rs.Sounds.Weapons.DONOT:Clone()
+    sound.Parent = pl.Character.Head
+    sound.Volume = volume
+
+    sound:Play()
+
+    task.wait(0.5)
+
+    sound:Destroy()
+end
+
+local function Goobery(text, tool)
+    deathGui.MainFrame.BackgroundTransparency = 1
+    deathGui.Enabled = true
+
+    deathGui.MainFrame.TheCondemned.Text = text
+    deathGui.MainFrame.TheCondemned.TextColor3 = Color3.fromRGB(140, 0, 0)
+
+    task.spawn(function()
+        jumpskarGui.Static2.Visible = true
+		ts:Create(jumpskarGui.Static2, TweenInfo.new(1, Enum.EasingStyle.Linear), { Position = UDim2.fromScale(0, 0) }):Play()
+
+        local R00, R11, R22 = 0.12, 0.12, 0.06
+
+		errorColorCorrect.Enabled = true
+		currentCamera.CameraType = Enum.CameraType.Scriptable
+		local i = 0
+		repeat 
+			i += 1 
+			
+			jumpskarGui.Static1.Visible = not jumpskarGui.Static1.Visible
+			errorColorCorrect.Enabled = not errorColorCorrect.Enabled
+
+			currentCamera.CFrame = currentCamera.CFrame * CFrame.new(math.random(100, 250) / 1000, math.random(100, 250) / 1000, math.random(100, 250) / 1000, R00, 0, 0, 0, R11, 0, 0, 0, R22)
+			R00 -= 0.04
+			R11 -= 0.04
+			R22 += 0.08
+
+			task.wait(0.125)
+		until i == 3
+		currentCamera.CameraType = Enum.CameraType.Custom
+        jumpskarGui.Static1.Visible = false
+		jumpskarGui.Static2.Visible = false
+
+		jumpskarGui.Static2.Position = UDim2.fromScale(0, -0.5)
+    end)
+
+    task.wait(0.4)
+
+    if funnyCounter == 13 then
+        deathGui.MainFrame.TheCondemned.Text = "JUST STOP."
+
+        task.wait(0.4)
+
+        rs.Sounds.Death.StaticAndGlitching:Pause()
+
+        deathGui.Enabled = false
+
+        deathGui.MainFrame.TheCondemned.Text = ""
+        deathGui.MainFrame.TheCondemned.TextColor3 = Color3.fromRGB(222, 222, 222)
+
+        deathGui.MainFrame.BackgroundTransparency = 0.001
+
+    elseif funnyCounter == 14 then
+        rs.RemoteEvents.Safety.ModsCensorThisGuy:FireServer(tool)
+
+        deathGui.MainFrame.TheCondemned.Text = "YOU REALLY WANT IT?"
+
+        task.wait(0.4)
+
+        rs.Sounds.Death.StaticAndGlitching:Pause()
+
+        deathGui.Enabled = false
+
+        deathGui.MainFrame.TheCondemned.Text = ""
+        deathGui.MainFrame.TheCondemned.TextColor3 = Color3.fromRGB(222, 222, 222)
+
+        deathGui.MainFrame.BackgroundTransparency = 0.001
+
+        local animation = Instance.new("Animation", workspace)		
+		animation.AnimationId = "rbxassetid://17764188795"
+
+		local anim = pl.Character.Humanoid.Animator:LoadAnimation(animation)
+		anim.Priority = Enum.AnimationPriority.Action4
+
+        anim:Play()
+        anim:AdjustSpeed(0.78)
+
+        anim.Stopped:Once(function()
+            anim:Play(0, 1, 0)
+            anim.TimePosition = anim.Length - .0001
+        end)
+
+        task.wait(1.4)
+
+        local ogCFrame = Vector3.new(currentCamera.CFrame:ToEulerAnglesXYZ())
+
+        currentCamera.CameraType = Enum.CameraType.Scriptable
+        ts:Create(currentCamera, TweenInfo.new(1.2, Enum.EasingStyle.Exponential), { 
+            CFrame = CFrame.new(currentCamera.CFrame.Position) * 
+            CFrame.Angles(27, ogCFrame.Y, ogCFrame.Z) }):Play()
+
+        task.wait(5)
+        
+        currentCamera.CameraType = Enum.CameraType.Custom
+
+    else
+        rs.Sounds.Death.StaticAndGlitching:Pause()
+
+        deathGui.Enabled = false
+
+        deathGui.MainFrame.TheCondemned.Text = ""
+        deathGui.MainFrame.TheCondemned.TextColor3 = Color3.fromRGB(222, 222, 222)
+
+        deathGui.MainFrame.BackgroundTransparency = 0.001
+
+    end
+end
+
+local funnyTexts = {
+    "DO NOT.",
+    "WHY?",
+    "REALLY?",
+    "YOU CAN'T.",
+    "YOU WON'T.",
+    "NOT SO."
+}
+
+local funnierTexts = {
+    "STOP TRYING.",
+    "WON'T HELP.",
+    "YOU ARE SAFE.",
+    "SCARED?",
+    "AFRAID?"
+}
+
+local lastTexts = {
+    "LAST CHANCE.",
+    "LAST WARNING.",
+    "TRY AGAIN?..",
+    "IT WON'T HELP.",
+    "ONE MORE TIME."
+}
+
+rs.RemoteEvents.Weapons.ClientBindables.AnotherSafetyEvent.Event:Connect(function(player, tool)
+    if player ~= pl then return end
+
+    funnyCounter += 1
+    if funnyCounter == 4 then
+
+        rs.Sounds.Death.StaticAndGlitching:Play()
+
+        task.spawn(function() DONOT(0.7) end)
+        Goobery(funnyTexts[math.random(1, 6)])
+
+    elseif funnyCounter == 9 then
+
+        rs.Sounds.Death.StaticAndGlitching:Play()
+
+        task.spawn(function() DONOT(1.1) end)
+        Goobery(funnierTexts[math.random(1, 5)])
+
+    elseif funnyCounter == 13 then
+
+        rs.Sounds.Death.StaticAndGlitching:Play()
+
+        task.spawn(function() DONOT(1.47) end)
+        Goobery(lastTexts[math.random(1, 5)])
+
+    elseif funnyCounter == 14 then
+
+        rs.Sounds.Death.StaticAndGlitching:Play()
+
+        task.spawn(function() DONOT(2) end)
+        Goobery("...", tool)
+
+    end
+end)
+
+local TEXTS = {
+    "[SAFETY]",
+    "[SAVIOR]",
+    "[WANTED]",
+    "[NEEDED]",
+    "[THEONE]",
+    "[ONLYIT]"
+}
+
+rns.Heartbeat:Connect(function()
+    for _, v in pairs(trackedWeapons) do
+        if script:GetAttribute("FeelingSafe") == true then return end
+
+        local unit = ((v.Handle.Position - char.Head.Position) * Vector3.new(1,0,1)).Unit
+		local lookVector = char.Head.CFrame.LookVector * Vector3.new(1,0,1)
+
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = {char, cs:GetTagged("IgnoreRaycast_Weapon")}
+
+		local result = workspace:Raycast(char.Head.Position, (v.Handle.Position - char.Head.Position).Unit * 24, params)
+		local passed = false
+
+		if result ~= nil then 
+			passed = result.Instance.Name == "Handle" 
+		end
+
+		if lookVector:Dot(unit) > 0.68 and passed then
+            table.clear(trackedWeapons)
+            if true then return end --! Remove when released
+
+            rs.Sounds.Jumpscares.SafetyIn:Play()
+            rs.Sounds.Jumpscares.DOIT:Play()
+            rs.Sounds.Jumpscares.SAFETY:Play()
+
+			task.spawn(function()
+				for ii = 0, 1.2, 0.12 do
+					local goal = CFrame.lookAt(currentCamera.CFrame.Position, v.Handle.Position)
+					local newCF = currentCamera.CFrame:Lerp(goal, ii)
+					currentCamera.CFrame = newCF
+					
+					rns.RenderStepped:Wait()
+				end
+			end)
+			ts:Create(currentCamera, TweenInfo.new(1.2, Enum.EasingStyle.Quint), { FieldOfView = 57 }):Play()
+
+            task.spawn(function()
+                jumpskarGui.Static2.Visible = true
+                ts:Create(jumpskarGui.Static2, TweenInfo.new(6, Enum.EasingStyle.Linear), { Position = UDim2.fromScale(0, 0) }):Play()
+        
+                errorColorCorrect.Enabled = true
+                local i = 0
+                repeat 
+                    i += 1 
+                    
+                    jumpskarGui.Static1.Visible = not jumpskarGui.Static1.Visible
+
+                    jumpskarGui.SAFETY.Text = TEXTS[math.random(1, 6)]
+        
+                    task.wait(.25)
+                until i == 24
+                errorColorCorrect.Enabled = false
+
+                jumpskarGui.Static1.Visible = false
+                jumpskarGui.Static2.Visible = false
+        
+                jumpskarGui.Static2.Position = UDim2.fromScale(0, -0.5)
+            end)
+
+            jumpskarGui.DOIT.TextTransparency = 0
+            ts:Create(jumpskarGui.DOIT, TweenInfo.new(6, Enum.EasingStyle.Linear), { Position = UDim2.fromScale(-1, 0.429) }):Play()
+
+            jumpskarGui.SAFETY.TextTransparency = 0
+
+            task.delay(5.9, function() 
+                rs.Sounds.Jumpscares.SafetyBreak:Play()
+
+                rs.Sounds.Jumpscares.DOIT:Stop()
+                rs.Sounds.Jumpscares.SAFETY:Stop()
+
+                ts:Create(currentCamera, TweenInfo.new(5, Enum.EasingStyle.Circular), { FieldOfView = 70 }):Play() 
+
+                jumpskarGui.DOIT.TextTransparency = 1
+                jumpskarGui.SAFETY.TextTransparency = 1
+            end)
+		end
+    end
+end)

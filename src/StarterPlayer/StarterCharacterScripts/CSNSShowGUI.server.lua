@@ -6,8 +6,9 @@ local textGlitcher = require(ris:WaitForChild("TextGlitchEffect"))
 local char = script.Parent
 local humanoid = char.Humanoid
 
-local player = pl:GetPlayerFromCharacter(char) 
-if not player then return end
+local player = nil
+repeat player = pl:GetPlayerFromCharacter(char) task.wait()
+until player ~= nil 
 
 local lowHpColor = Color3.fromRGB(140, 0, 0)
 local normalHpColor = Color3.fromRGB(70, 95, 222)
@@ -15,7 +16,7 @@ local normalHpColor = Color3.fromRGB(70, 95, 222)
 local Gui = script.Information
 local healthGui = Gui.MainFrame.HealthBar
 
-local lastRecordedHp = 0
+local lastRecordedHp = -1
 
 local currentAnimations = {}
 
@@ -35,8 +36,7 @@ local function UpdateGraphics(health)
 		GetScaleBasedOnHealth(health), 
 		Enum.EasingDirection.InOut,
 		Enum.EasingStyle.Quint,
-		health / 50,
-		true
+		health / 50
 	)
 
 	local healthS = string.format("%.1f", health).. "%"
@@ -71,17 +71,16 @@ humanoid.Died:Connect(function()
 	sound.Parent = char.HumanoidRootPart
 	sound:Play()
 	
-	local msg = textGlitcher.new("> STATE: DEAD <", Gui.MainFrame.State, {
+	textGlitcher.new("> STATE: DEAD <", Gui.MainFrame.State, {
 		TweenInfo = TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
 		Reversed = false, SingleGlitch = false
-	})
-	msg:GlitchText()
+	}):GlitchText()
 	
 	ris.RemoteEvents.CSNS.CSNSMassMessageEvent:FireAllClients("CrewmateDeath", player)
 end)
 
 humanoid.HealthChanged:Connect(function(health)
-	if math.floor(health) == lastRecordedHp then return end
+	if math.floor(health) == lastRecordedHp and health > 0 then return end
 
 	lastRecordedHp = math.floor(health)
 
@@ -91,15 +90,13 @@ humanoid.HealthChanged:Connect(function(health)
 			UDim2.new(healthGui.Background.Size.X.Scale, 0, healthGui.Progress.Size.Y.Scale, 0), 
 			Enum.EasingDirection.InOut,
 			Enum.EasingStyle.Quint,
-			health / 50,
-			true
+			health / 50
 		)
 		
-		local msg = textGlitcher.new("[UNKNOWN]", healthGui.HealthState, {
+		textGlitcher.new("[UNKNOWN]", healthGui.HealthState, {
 			TweenInfo = TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
 			Reversed = false, SingleGlitch = false
-		})
-		msg:GlitchText()
+		}):GlitchText()
 		
 		return
 	end

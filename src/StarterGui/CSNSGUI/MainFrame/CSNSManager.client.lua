@@ -17,7 +17,7 @@ script.Parent.List.ChildAdded:Connect(function(child)
 end)
 
 RS.RemoteEvents.CSNS.CSNSMassMessageEvent.OnClientEvent:Connect(function(MessageType, Target: Player)
-	local important = Target.Name ~= "jeanmiep" -- I'm feeling so silly :3
+	local important = Target.Name ~= "jeanmiep" --! I'm feeling so silly :3
 	
 	if MessageType == "CrewmateDeath" then
 		local msg = CSNS.FetchMessage("New ALCS notification detected. Crewmate ".. Target.DisplayName.. " just perished.", 

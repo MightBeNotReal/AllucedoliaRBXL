@@ -2,9 +2,27 @@
 local uis = game:GetService("UserInputService")
 local pls = game:GetService("Players")
 local rns = game:GetService("RunService")
+local sns = game:GetService("SoundService")
 
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
+local ls = game:GetService("Lighting")
+
+local _shake = require(rs.CameraShake)
+local _animate = require(rs.AnimatingModule)
+
+local animations = {
+	["DC-17"] = {
+		Walking = { "rbxassetid://16564703033", "rbxassetid://18142767257" },
+		Running = { "rbxassetid://16762336751", "rbxassetid://18134232153" },
+		Idle = { "rbxassetid://16762345167" },
+		Aiming = { "rbxassetid://16762299008" }
+
+	},
+	["MKAR-35"] = {
+		-- nothing there yet
+	}
+}
 -- ]]
 
 -- [[ Player data
@@ -19,6 +37,8 @@ local oldSecondaryWeapon = nil
 local aiming = false
 local combatMode = false
 
+local blocked = false
+
 local camera = workspace.CurrentCamera
 -- ]]
 
@@ -32,108 +52,85 @@ local panicVert = gui.PanicEffect.PanicEffectVerticalShoot
 local debounce = 0
 
 local connection = nil
-
-local safetyUpdateTask = nil
-local magUpdateTask = nil
-local feedingUpdateTask = nil
 -- ]]
 
 -- [[ Animations 'nd stuff
-local blockAnims = {
-	"rbxassetid://16762920486", "rbxassetid://16725542792", "rbxassetid://16723389411", 
-	"rbxassetid://16643616095", "rbxassetid://16643661830", "rbxassetid://16643667052"
-}
+local previousAnimPool: string = nil
+local currentAnimPool: string = nil
 
-local currentAnimation: Animation = nil
-local currentAnimInstance: Animation = nil
 local currentAnimTrack: AnimationTrack = nil
+
+local storedAnimProtos = {}
 -- ]]
 
 -- [[ Resource management
 local trackedBullets = {}
+
+local magCaps = {["DC-17"] = 17, ["MKAR-35"] = 35}
+local weaponTypes = {["DC-17"] = "Secondary", ["MKAR-35"] = "Primary"}
+
+local weapons = {"DC-17"}
 -- ]]
 
 player:WaitForChild("InHand").ChildAdded:Connect(function(child)
+	if table.find(weapons, child.Name) == nil then return end
+
 	oldPrimaryWeapon = primaryWeapon
 	oldSecondaryWeapon = secondaryWeapon
 	
-	local item = rs.ItemInfo:FindFirstChild(child.Name)
-	if item then
-		combatMode = not combatMode
+	combatMode = true
 		
-		rs.RemoteEvents.Weapons.ClientBindables.CombatMode:Fire(player, combatMode)
+	rs.RemoteEvents.Weapons.ClientBindables.CombatMode:Fire(player, combatMode)
 		
-		local weapon = item:FindFirstChild("WeaponType")
-		if weapon and weapon.Value == "Secondary" then
-			secondaryWeapon = child.Name
-			script:SetAttribute("SecondaryWeapon", secondaryWeapon)
-		elseif weapon and weapon.Value == "Primary" then
-			primaryWeapon = child.Name
-			script:SetAttribute("PrimaryWeapon", primaryWeapon)
+	local weapon = weaponTypes[child.Name]
+	if weapon == "Secondary" then
+		secondaryWeapon = child.Name
+		script:SetAttribute("SecondaryWeapon", secondaryWeapon)
+	elseif weapon == "Primary" then
+		primaryWeapon = child.Name
+		script:SetAttribute("PrimaryWeapon", primaryWeapon)
+	end
+end)
+
+rs.RemoteEvents.Weapons.ValueUpdateMessage.OnClientEvent:Connect(function(task, value, model)
+	if task == "Mag" then
+		local magCap = magCaps[model.Parent.Name]
+		local text = "[MAG EMPTY]"
+		if value == magCap then
+			text = "[FULL MAG]"
+			
+		elseif value > magCap / 1.2 and value ~= magCap then
+			text = "[NEARLY FULL]"
+			
+		elseif value < magCap / 1.2 and value > magCap / 2 then
+			text = "[HALFWAY FULL]"
+			
+		elseif value < magCap / 2 and value > 0 then
+			text = "[ALMOST EMPTY]"
+			
+		elseif value == 0 then
+			text = "[MAG EMPTY]"
+			
 		end
 		
-		safetyUpdateTask = child.Safety.Changed:Connect(function(value)
-			local modify = player.Character:FindFirstChild(child.Name)
-			if modify then
-				local text = "ON"
-				if value then
-					text = "ON"
-				else
-					text = "OFF"
-				end
-				
-				modify.Model.SafetyState.SafetyState.Value.Text = "[SAFETY - ".. text.. "]"
-			end
-		end)
-		
-		magUpdateTask = child.Mag.Changed:Connect(function(value)
-			local modify = player.Character:FindFirstChild(child.Name)
-			if modify then
-				local magCap = child.MagCap.Value
-				local text = "[MAG EMPTY]"
-				if value == magCap then
-					text = "[FULL MAG]"
-					
-				elseif value > magCap / 1.2 and value ~= magCap then
-					text = "[NEARLY FULL]"
-					
-				elseif value < magCap / 1.2 and value > magCap / 2 then
-					text = "[HALFWAY FULL]"
-					
-				elseif value < magCap / 2 and value > 0 then
-					text = "[ALMOST EMPTY]"
-					
-				elseif value == 0 then
-					text = "[MAG EMPTY]"
-					
-				end
-				
-				modify.Model.Mag.MagState.Value.Text = text
-			end
-		end)
-		
-		feedingUpdateTask = child.Feeded.Changed:Connect(function(value)
-			local modify = player.Character:FindFirstChild(child.Name)
-			if modify then
-				local text = "[NOT FEEDED]"
-				if value then
-					text = "[CHAMBER FEEDED]"
-				else
-					text = "[NOT FEEDED]"
-				end
-				
-				modify.Model.MovingFrame.FeedingStateLabel.FeedingState.Value.Text = text
-			end
-		end)
+		model.Mag.MagState.Value.Text = text
+	elseif task == "Safety" then
+		model.SafetyState.SafetyState.Value.Text = '[MODE - "'.. value.. '"]'
+
+	elseif task == "Feeded" then
+		local text = "[NOT FEEDED]"
+		if value then
+			text = "[CHAMBER FEEDED]"
+		else
+			text = "[NOT FEEDED]"
+		end
+			
+		model.MovingFrame.FeedingStateLabel.FeedingState.Value.Text = text
 	end
 end)
 
 player:WaitForChild("InHand").ChildRemoved:Connect(function(child)
-	local itemInfo = rs.ItemInfo:FindFirstChild(child.Name)
-	if not itemInfo then return end
-
-	local weapon = itemInfo:FindFirstChild("WeaponType")
-	if not weapon then return end
+	if table.find(weapons, child.Name) == nil then return end
 
 	primaryWeapon = oldPrimaryWeapon
 	script:SetAttribute("PrimaryWeapon", primaryWeapon)
@@ -141,29 +138,18 @@ player:WaitForChild("InHand").ChildRemoved:Connect(function(child)
 	secondaryWeapon = oldSecondaryWeapon
 	script:SetAttribute("SecondaryWeapon", secondaryWeapon)
 	
-	combatMode = not combatMode
+	combatMode = false
 	
 	rs.RemoteEvents.Weapons.ClientBindables.CombatMode:Fire(player, combatMode)
-	
-	if safetyUpdateTask ~= nil then
-		safetyUpdateTask:Disconnect()
-	end
-	
-	if magUpdateTask ~= nil then
-		magUpdateTask:Disconnect()
-	end
-	
-	if feedingUpdateTask ~= nil then
-		feedingUpdateTask:Disconnect()
-	end
 end)
 
 uis.InputBegan:Connect(function(input, Chat)
 	if Chat then return end
+	if gui.WeaponRelatedUI.MainFrame.Visible == true or gui.WeaponRelatedUI.STATEFrame.Visible == true then return end
 
 	local GetKeyCode = input.KeyCode
 	if GetKeyCode == Enum.KeyCode.One then
-		print("Woops, primary weapons are not invented yet. How unfortunate!")
+		print("Whoops, primary weapons are not invented yet. How unfortunate!")
 	elseif GetKeyCode == Enum.KeyCode.Two then
 		if debounce > 0 or secondaryWeapon == nil then return end
 		
@@ -177,7 +163,7 @@ workspace.ChildAdded:Connect(function(child)
 	if child.Name ~= "Bullet" then return end
 	if child:WaitForChild("Owner").Value == player then return end
 
-	trackedBullets[child] = {0.4, player:DistanceFromCharacter(child.Position)}
+	trackedBullets[child] = {0.1, player:DistanceFromCharacter(child.Position)}
 end)
 
 workspace.ChildRemoved:Connect(function(child)
@@ -213,201 +199,105 @@ rs.RemoteEvents.Weapons.RecoilEvent.OnClientEvent:Connect(function(intensity, in
 		
 		rns.RenderStepped:Wait()
 	end
+
+	ls.GOINGBALLISTIC.Size = 14
+	ts:Create(ls.GOINGBALLISTIC, TweenInfo.new(2, Enum.EasingStyle.Cubic), { Size = 2 }):Play()
 end)
 
-local responseEvent = rs.RemoteEvents.Weapons.PlayLocalAnimEvent
-local events = {
-	["Stopped"] = function()
-		currentAnimTrack.Stopped:Once(function()
-			responseEvent:FireServer("Stopped")
+local function GetAnimationPool(itemName, animId)
+	for i, v in animations[itemName] do if table.find(v, animId) then return i end end
+	return "None"
+end
 
-			if currentAnimInstance ~= nil then
-				currentAnimInstance:Destroy()
+local function GetAnimation(itemName)
+	local animation = nil
+	local transitionTime = nil
+
+	local Humanoid = player.Character.Humanoid
+	if Humanoid.MoveDirection.Magnitude > 0 then
+		if aiming then
+			animation = animations[itemName].Aiming[math.random(1, #animations[itemName].Aiming)]
+			transitionTime = 0.2
+		else
+			if Humanoid.WalkSpeed > 16 then
+				animation = animations[itemName].Running[math.random(1, #animations[itemName].Running)]
+				transitionTime = 0.24
+			elseif Humanoid.WalkSpeed <= 16 and Humanoid.WalkSpeed > 0 then
+				animation = animations[itemName].Walking[math.random(1, #animations[itemName].Walking)]
+				transitionTime = 0.4
 			end
-			currentAnimation = nil
-
-			currentAnimTrack:Destroy()
-			currentAnimTrack = nil
-		end)
-	end,
-	["Ended"] = function()
-		currentAnimTrack.Ended:Once(function()
-			responseEvent:FireServer("Ended")
-
-			if currentAnimInstance ~= nil then
-				currentAnimInstance:Destroy()
-			end
-			currentAnimation = nil
-
-			currentAnimTrack:Destroy()
-			currentAnimTrack = nil
-		end)
-	end,
-	["Keyframe"] = function(info: {})
-		currentAnimTrack.KeyframeReached:Once(function(keyframeName)
-			if keyframeName ~= info.targetKeyframe then return end
-
-			responseEvent:FireServer("Keyframe")
-
-			if info.pauseOnTrigger then
-				currentAnimTrack:AdjustSpeed(0)
-			end
-		end)
-	end,
-	["None"] = function()
-		currentAnimTrack.Stopped:Once(function()
-			if currentAnimInstance ~= nil then
-				currentAnimInstance:Destroy()
-			end
-			currentAnimation = nil
-
-			currentAnimTrack:Destroy()
-			currentAnimTrack = nil
-
-			PlayAnimation(0)
-		end)
+		end
+	else
+		if aiming then
+			animation = animations[itemName].Aiming[math.random(1, #animations[itemName].Aiming)]
+			transitionTime = 0.2
+		else
+			animation = animations[itemName].Idle[math.random(1, #animations[itemName].Idle)]
+			transitionTime = 0.3
+		end
 	end
-}
 
-local responseActions = {
-	["Play"] = function(info: {})
-		if currentAnimTrack ~= nil then
-			currentAnimTrack:Stop(info.transitionTime)
-			currentAnimTrack:Destroy()
-		end
+	return animation, transitionTime
+end
 
-		local animation = Instance.new("Animation", workspace)		
-		animation.AnimationId = info.animationId
+local function PlayAnimation()
+	if combatMode then
+		local Humanoid = player.Character.Humanoid
+		local animator = Humanoid.Animator
 
-		local anim = player.Character.Humanoid.Animator:LoadAnimation(animation)
-		anim.Priority = Enum.AnimationPriority.Action2
+		local itemName = player.InHand:FindFirstChildOfClass("Model").Name
+		local animationId, transitionTime = GetAnimation(itemName)
 
-		anim:Play(info.transitionTime)
-		
-		currentAnimation = animation
-		currentAnimInstance = animation
-		currentAnimTrack = anim
+		local animation = Instance.new("Animation")
+		animation.AnimationId = animationId
 
-		events[info.trigger](info)
-	end,
-	["SubscribeOnEvent"] = function(info: {})
-		if currentAnimTrack ~= nil then
-			events[info.trigger](info)
-		end
-	end,
-	["Pause"] = function()
-		if currentAnimTrack ~= nil then
-			currentAnimTrack:AdjustSpeed(0)
-		end
-	end,
-	["Resume"] = function(info: {})
-		if currentAnimTrack ~= nil then
-			currentAnimTrack:AdjustSpeed(info.speed)
-		end
-	end,
-	["Stop"] = function(info: {})
-		if currentAnimTrack ~= nil then
-			currentAnimTrack:Stop(info.transitionTime)
-			currentAnimTrack:Destroy()
-		end
+		previousAnimPool = currentAnimPool
+		currentAnimPool = GetAnimationPool(itemName, animationId)
+		if currentAnimPool ~= previousAnimPool then
+			if currentAnimTrack ~= nil then
+				currentAnimTrack:Stop(transitionTime)
+				currentAnimTrack:Destroy()
+			end
 
-		if currentAnimInstance ~= nil then
-			currentAnimInstance:Destroy()
+			if blocked then return end
+
+			local anim = animator:LoadAnimation(animation)
+			anim.Priority = Enum.AnimationPriority.Action
+			anim.Looped = true
+			anim:Play(transitionTime)
+
+			currentAnimTrack = anim
 		end
-		currentAnimation = nil
 	end
-}
+end
 
-rs.RemoteEvents.Weapons.PlayLocalAnimEvent.OnClientEvent:Connect(function(action: string, info: {})
-	responseActions[action](info)
+rs.RemoteEvents.Weapons.PlayLocalAnimEvent.OnClientEvent:Connect(function(task: string, action: string, info: {}) 
+	if action == "new" then storedAnimProtos[task] = _animate.new(info.animationId, info.animator, info)
+    elseif action == "Play" then storedAnimProtos[task]:Play(info.transitionTime)
+	blocked = true if currentAnimTrack ~= nil then currentAnimTrack:Stop(info.transitionTime) currentAnimTrack:Destroy() end
+    elseif action == "Stop" then storedAnimProtos[task]:Stop(info.transitionTime)
+    elseif action == "SubscribeOnEvent" then storedAnimProtos[task]:SubscribeOnEvent(info.event, info.targetKeyframe, info.pauseOnTrigger)
+    elseif action == "Pause" then storedAnimProtos[task]:Pause() 
+    elseif action == "Resume" then storedAnimProtos[task]:Resume(info.speed)
+    elseif action == "EditLoop" then storedAnimProtos[task]:EditLoop(info.looped)
+    elseif action == "EditCallbackLoop" then storedAnimProtos[task]:EditCallbackLoop(info.looped) end
 end)
 
-rs.RemoteEvents.Weapons.ClientBindables.AnotherAimingEvent.Event:Connect(function(state)
-	aiming = state
-end)
+rs.RemoteEvents.Weapons.ClientBindables.UpdateAnimPlay.Event:Connect(function() 
+	blocked = false 
+	currentAnimPool = nil
 
+	PlayAnimation()
+end)
+rs.RemoteEvents.Weapons.ClientBindables.AnotherAimingEvent.Event:Connect(function(state) aiming = state end)
 rs.RemoteEvents.Weapons.ClientBindables.SecondaryWeaponSet.Event:Connect(function(pl, itemName, recorded)
 	if player ~= pl or recorded ~= true then return end
 	
 	secondaryWeapon = itemName
 end)
 
-function PlayAnimation(offsetTransition: nil)
-	if combatMode then
-		local Humanoid = player.Character.Humanoid
-
-		local animation = nil
-		local transitionTime = 0.2
-		if Humanoid.MoveDirection.Magnitude > 0 then
-			if aiming then
-				animation = script.AimIdleSecondary
-				transitionTime = 0.2
-			else
-				if Humanoid.WalkSpeed > 16 then
-					animation = script.SecondaryRunning
-					transitionTime = 0.6
-				else
-					animation = script.IdleSecondary
-					transitionTime = 0.2
-				end
-			end
-		else
-			if aiming then
-				animation = script.AimIdleSecondary
-				transitionTime = 0.2
-			else
-				animation = script.IdleSecondary
-				transitionTime = 0.2
-			end
-		end
-
-		if offsetTransition ~= nil then
-			transitionTime = offsetTransition
-		end
-		
-		if currentAnimation == nil and animation ~= nil then
-			if currentAnimTrack ~= nil then
-				currentAnimTrack:Stop(transitionTime)
-				currentAnimTrack:Destroy()
-			end
-	
-			local anim = player.Character.Humanoid.Animator:LoadAnimation(animation)
-			anim.Priority = Enum.AnimationPriority.Action2
-			anim.Looped = true
-	
-			anim:Play(transitionTime)
-	
-			currentAnimation = animation
-			currentAnimTrack = anim
-		else
-			if animation ~= currentAnimation and table.find(blockAnims, currentAnimation.AnimationId) == nil then
-				if currentAnimTrack ~= nil then
-					currentAnimTrack:Stop(transitionTime)
-					currentAnimTrack:Destroy()
-				end
-	
-				local anim = player.Character.Humanoid.Animator:LoadAnimation(animation)
-				anim.Priority = Enum.AnimationPriority.Action2
-				anim.Looped = true
-	
-				anim:Play(transitionTime)
-	
-				currentAnimation = animation
-				currentAnimTrack = anim
-
-				local animator = Humanoid.Animator
-				for _, v in animator:GetPlayingAnimationTracks() do
-					if v.Animation ~= currentAnimation and table.find({script.IdleSecondary, script.SecondaryRunning, script.AimIdleSecondary}, v.Animation) then
-						v:Stop(0.1)
-					end
-				end
-			end
-		end
-	end
-end
-
 rns.Heartbeat:Connect(function(dt)
-	PlayAnimation()
+	if player.Character ~= nil then PlayAnimation() end
 
 	if debounce > 0 then
 		debounce -= dt
@@ -418,16 +308,35 @@ rns.Heartbeat:Connect(function(dt)
 		if trackedBullets[i] <= 28 then
 			if connection ~= nil then task.cancel(connection) end
 
-			if not i.WHOOH.Playing then
-				i.WHOOH:Play()
+			local name = "WHOOH".. tostring(math.random(1, 4))
+			if i:FindFirstChild(name) then
+				sns:PlayLocalSound(i[name])
 			end
+
+			local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
+				camera.CFrame = camera.CFrame * cfShake
+			end)
+			cs:Start()
+			cs:Shake(_shake.Presets.Bump)
+
+			task.delay(0.75, function()
+				cs:Stop()
+			end)
+
+			ls.GOINGBALLISTIC.Size = 14
+			ts:Create(ls.GOINGBALLISTIC, TweenInfo.new(2, Enum.EasingStyle.Cubic), { Size = 2 }):Play()
 
 			panicHorz.ImageTransparency = 0
 			panicVert.ImageTransparency = 0
 
+			local effect = ls.UnderFireEffect
+			effect.Brightness, effect.Contrast, effect.Saturation = -0.1, 0.2, -0.2
+
 			connection = task.spawn(function()
 				ts:Create(panicHorz, TweenInfo.new(7, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), { ImageTransparency = 1 }):Play()
 				ts:Create(panicVert, TweenInfo.new(7, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), { ImageTransparency = 1 }):Play()
+
+				ts:Create(effect, TweenInfo.new(7, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), { Brightness = 0, Contrast = 0, Saturation = 0 }):Play()
 			end)
 
 			trackedBullets[i] = nil
