@@ -131,7 +131,7 @@ events.Safety.ModsCensorThisGuy.OnServerEvent:Connect(function(player, item)
 
 	censorship.PlayerToHideFrom = player
 
-	require(script.Parent.WeaponsServer.WeaponsHandler).HandleSafety(player, item)
+	require(script.Parent.WeaponsServer.WeaponsHandler).HandleSafety(player, item, "Semi")
 	require(player.InHand[item.Name].Data).Feeded = true
 
 	task.wait(2.4)

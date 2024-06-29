@@ -217,10 +217,11 @@ local function PlayPDAStartupAnim()
 end
 
 local function OnInput(input, Chat)
-	if Chat or blocked or Humanoid.WalkSpeed <= 0 then return end
+	if Chat or blocked then return end
 	
 	local GetKeyCode = input.KeyCode
 	if GetKeyCode == Enum.KeyCode.Q then
+		if not PDAOutState and Humanoid.WalkSpeed == 0 then return end
 		if debounces[1] ~= nil or combatMode then return end
 		
 		if currentAnimTrack ~= nil then

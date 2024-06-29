@@ -161,6 +161,12 @@ function AnimationInstance:SubscribeOnEvent(event: number, targetKeyframe: strin
     animationEvents[event](self)
 end
 
+function AnimationInstance:UpdateClientCallback(callback): ()
+    if self.callbackEvent ~= nil then self.callbackEvent:Disconnect() end
+
+    self.callbackEvent = callback
+end
+
 function AnimationInstance:Pause(): () self.animTrack:AdjustSpeed(0) end
 function AnimationInstance:Resume(speed): () self.animTrack:AdjustSpeed(speed) end
 

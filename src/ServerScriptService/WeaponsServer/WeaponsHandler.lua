@@ -245,7 +245,7 @@ local WeaponHelpers = {} do
     WeaponHelpers["UnequipDC-17"] = function(player): ()
         AnimUpdateEv:FireClient(player, "UnequipDC-17", "new", { 
 			animationId = WeaponHelpers.GetAnimation("DC-17", "Unequip"), animator = player.Character.Humanoid.Animator, speed = 1, 
-            eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "ShowWeapon", responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
+            eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "HideWeapon", responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
 		AnimUpdateEv:FireClient(player, "UnequipDC-17", "Play", { transitionTime = 0.2 })
     
         WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Draw", Vector2.new(1, 2))
@@ -285,7 +285,7 @@ local WeaponHelpers = {} do
         WeaponUIUpdate:FireClient(player, weapon.MovingFrame.FeedingStateLabel.FeedingState, true)
 
         coroutine.yield("SecondSwoosh")
-    
+
         AnimUpdateEv:FireClient(player, "InspectDC-17", "SubscribeOnEvent", { event = _animate.AnimationEvents.Keyframe, targetKeyframe = "MagOut", pauseOnTrigger = true })
         AnimUpdateEv:FireClient(player, "InspectDC-17", "Resume", { speed = 0.5 })
         
@@ -307,7 +307,7 @@ local WeaponHelpers = {} do
     
             WeaponUIUpdate:FireClient(player, mag, true)
         end)
-    
+
         return "MagOut"
     end
     -- ]]
@@ -569,7 +569,7 @@ local WeaponHandler = {} do
     
             AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "new", { 
                 animationId = WeaponHelpers.GetAnimation(tool.Name, "Inspect"), animator = player.Character.Humanoid.Animator, speed = 0.5, 
-                eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "FirstSwoosh", pauseOnTrigger = true, responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
+                eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "FirstSwoosh", pauseOnTrigger = true, responseEvent = AnimUpdateEv })
             AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "Play", { transitionTime = 0.75 })
     
             local taskCoro = coroutine.create(WeaponHelpers["Inspect".. tool.Name])
@@ -592,6 +592,7 @@ local WeaponHandler = {} do
             end
 
             AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "SubscribeOnEvent", { event = _animate.AnimationEvents.Stopped })
+            AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "UpdateClientCallback", { callbackEvent = AnimQueueUpd })
             AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "Resume", { speed = 0.5 })
     
             local mag = player.Character:FindFirstChild("Mag".. tool.Name)
@@ -650,7 +651,7 @@ local WeaponHandler = {} do
 
             AnimUpdateEv:FireClient(player, "SafetyStart".. tool.Name, "new", { 
                 animationId = WeaponHelpers.GetAnimation(tool.Name, "SafetyStart"), animator = player.Character.Humanoid.Animator, speed = 1, 
-                eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "End", pauseOnTrigger = true, responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
+                eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "End", pauseOnTrigger = true, responseEvent = AnimUpdateEv })
             AnimUpdateEv:FireClient(player, "SafetyStart".. tool.Name, "Play", { transitionTime = 0.4 })
 
             local connection = nil
@@ -876,6 +877,10 @@ local WeaponHandler = {} do
         WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Shoot", Vector2.new(0, 0))
     
         RecoilEvent:FireClient(player, 5, 0.1, 0.5)
+        AnimUpdateEv:FireClient(player, "Fire".. tool.Name, "new", { 
+            animationId = WeaponHelpers.GetAnimation(tool.Name, "Fire"), animator = player.Character.Humanoid.Animator, speed = 1, 
+            eventCallback = _animate.AnimationEvents.None, responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
+        AnimUpdateEv:FireClient(player, "Fire".. tool.Name, "Play", { transitionTime = 0 })
     
         local anim = tool.Model.AnimationController.Animator:LoadAnimation(tool.Model.AnimationController.Shooting)
     

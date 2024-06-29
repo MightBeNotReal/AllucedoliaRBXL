@@ -40,7 +40,8 @@ local WeaponData = {} do
             SafetyStart = "rbxassetid://18104633675",
             SafetyEnd = "rbxassetid://17898031675",
             StartAim = "rbxassetid://16643661830",
-            StopAim = "rbxassetid://16643667052"
+            StopAim = "rbxassetid://16643667052",
+            Fire = "rbxassetid://18261211604"
         }
     }
 

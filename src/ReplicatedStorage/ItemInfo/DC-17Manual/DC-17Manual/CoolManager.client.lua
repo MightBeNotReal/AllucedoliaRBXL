@@ -116,7 +116,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 		ts:Create(char["Right Arm"], TweenInfo.new(0.9, Enum.EasingStyle.Quint), { Transparency = 0 }):Play()
         ts:Create(char["Left Arm"], TweenInfo.new(0.9, Enum.EasingStyle.Quint), { Transparency = 0 }):Play()
 
-		idle:Stop(0.1)
+		idle:Stop(2)
 
 		_animate.new("rbxassetid://18258339301", char:FindFirstChildOfClass("Humanoid").Animator, { 
 			speed = 1.24, eventCallback = _animate.AnimationEvents.Stopped, callbackEvent = callback }):Play(0)
@@ -128,6 +128,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 		task.delay(0.7, function() camera.CameraType = Enum.CameraType.Custom end)
 
 		callback.Event:Once(function()
+			task.wait(0.2)
 			screenGui:Destroy()
 	
 			rs.RemoteEvents.Inventory.ClientBindables.PDAPullOut:Fire(player)

@@ -272,11 +272,14 @@ local function PlayAnimation()
 end
 
 rs.RemoteEvents.Weapons.PlayLocalAnimEvent.OnClientEvent:Connect(function(task: string, action: string, info: {}) 
+	if storedAnimProtos[task] == nil then return end
+
 	if action == "new" then storedAnimProtos[task] = _animate.new(info.animationId, info.animator, info)
     elseif action == "Play" then storedAnimProtos[task]:Play(info.transitionTime)
 	blocked = true if currentAnimTrack ~= nil then currentAnimTrack:Stop(info.transitionTime) currentAnimTrack:Destroy() end
     elseif action == "Stop" then storedAnimProtos[task]:Stop(info.transitionTime)
     elseif action == "SubscribeOnEvent" then storedAnimProtos[task]:SubscribeOnEvent(info.event, info.targetKeyframe, info.pauseOnTrigger)
+    elseif action == "UpdateClientCallback" then storedAnimProtos[task]:UpdateClientCallback(info.callbackEvent)
     elseif action == "Pause" then storedAnimProtos[task]:Pause() 
     elseif action == "Resume" then storedAnimProtos[task]:Resume(info.speed)
     elseif action == "EditLoop" then storedAnimProtos[task]:EditLoop(info.looped)

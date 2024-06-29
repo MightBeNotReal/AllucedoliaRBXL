@@ -176,6 +176,10 @@ local function Goobery(text, tool)
 
         task.wait(0.4)
 
+        pl.PlayerGui.WeaponRelatedUI.MainFrame.TEXT.AUTO.Text = "[0] NONE"
+        pl.PlayerGui.WeaponRelatedUI.MainFrame.TEXT.AUTO.TextColor3 = Color3.fromRGB(140, 0, 0)
+        pl.PlayerGui.WeaponRelatedUI.MainFrame.Visible = true
+
         rs.Sounds.Death.StaticAndGlitching:Pause()
 
         deathGui.Enabled = false
@@ -207,6 +211,21 @@ local function Goobery(text, tool)
         ts:Create(currentCamera, TweenInfo.new(1.2, Enum.EasingStyle.Exponential), { 
             CFrame = CFrame.new(currentCamera.CFrame.Position) * 
             CFrame.Angles(27, ogCFrame.Y, ogCFrame.Z) }):Play()
+        
+        pl.PlayerGui.WeaponRelatedUI.MainFrame.Visible = true
+
+        pl.PlayerGui.WeaponRelatedUI.STATEFrame.STATE.Text = "[ SEMI ]"
+        pl.PlayerGui.WeaponRelatedUI.STATEFrame.STATE.TextColor3 = Color3.fromRGB(140, 0, 0)
+
+        pl.PlayerGui.WeaponRelatedUI.STATEFrame.Visible = true
+        pl.PlayerGui.WeaponRelatedUI.MainFrame.Visible = false
+
+        ts:Create(pl.PlayerGui.WeaponRelatedUI.STATEFrame, TweenInfo.new(2), { BackgroundTransparency = 1 }):Play()
+        ts:Create(pl.PlayerGui.WeaponRelatedUI.STATEFrame.STATE, TweenInfo.new(2), { TextTransparency = 1 }):Play()
+
+        ts:Create(pl.PlayerGui.WeaponRelatedUI.STATEFrame.STATE.UIStroke, TweenInfo.new(2), { Transparency = 1 }):Play()
+
+        ts:Create(pl.PlayerGui.WeaponRelatedUI.STATEFrame.UIGradient, TweenInfo.new(2), { Rotation = 18 }):Play()
 
         task.wait(5)
         
