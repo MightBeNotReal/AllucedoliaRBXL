@@ -87,7 +87,7 @@ script:GetAttributeChangedSignal("FeelingSafe"):Connect(function()
     -- TODO: implement sanity check
 
     for _, v in pairs(proximityPrompts) do
-        if v:HasTag("WeaponPrompt") then
+        if v:HasTag("WeaponPrompt") and v:HasTag("ItemPrompt") == false then
             if script:GetAttribute("FeelingSafe") == true then
                 v:SetAttribute("Theme", "WeaponSafe")
                 

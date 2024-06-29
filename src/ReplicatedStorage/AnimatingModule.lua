@@ -132,7 +132,9 @@ function AnimationInstance.new(animationId: string, animator: Animator, info: {}
 	return self
 end
 
-function AnimationInstance:Play(transitionTime): ()
+function AnimationInstance:Play(transitionTime, startFromTheEnd: false): ()
+    if startFromTheEnd then self.animTrack.TimePosition = self.animTrack.Length - .001 end
+
     self.animTrack:Play(transitionTime)
     self.animTrack:AdjustSpeed(self.speed)
 
@@ -161,6 +163,8 @@ end
 
 function AnimationInstance:Pause(): () self.animTrack:AdjustSpeed(0) end
 function AnimationInstance:Resume(speed): () self.animTrack:AdjustSpeed(speed) end
+
+function AnimationInstance:ChangeSpeed(speed): () self.animTrack:AdjustSpeed(speed) end
 
 function AnimationInstance:EditLoop(looped: boolean): () self.looped = looped end
 function AnimationInstance:EditCallbackLoop(looped: boolean): () self.eventCallbackLoop = looped end

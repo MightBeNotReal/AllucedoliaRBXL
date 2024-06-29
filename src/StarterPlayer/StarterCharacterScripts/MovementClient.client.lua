@@ -291,6 +291,9 @@ RunService.RenderStepped:Connect(function(step)
 		if PDA then
 			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi, 0, math.pi) 
 			* CFrame.Angles(-math.asin(camDirection.Y) + math.rad(-120), 0, math.rad(37) - math.asin(camDirection.X))
+		elseif PDA and char:FindFirstChildOfClass("Tool") ~= nil then
+			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi, 0, math.pi) 
+			* CFrame.Angles(-math.asin(camDirection.Y), 0, math.asin(camDirection.X))
 		else
 			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi/2, 0, math.pi) 
 			* CFrame.Angles(0, 0, 0) * CFrame.Angles(-math.asin(camDirection.Y), 0, 0)
