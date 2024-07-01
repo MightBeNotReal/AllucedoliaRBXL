@@ -1,14 +1,19 @@
 local rns = game:GetService("RunService")
 local rs = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
 local ts = game:GetService("TweenService")
 local ls = game:GetService("Lighting")
+
+local _animate = require(rs.AnimatingModule)
+
+local _static = require(rs.StaticModule)
+local _sef = nil
 
 local player = game:GetService("Players").LocalPlayer
 local char = player.Character
 local humanoid = char:WaitForChild("Humanoid")
 
 local currentAnimTrack = nil
-local currentAnimation = nil
 
 local gui = player.PlayerGui
 
@@ -44,105 +49,25 @@ local Heartbeat = false
 
 local currentCamera = workspace.CurrentCamera
 
+local storedAnimProtos = {}
+
 local responseEvent = rs.RemoteEvents.Injuries.AnimationUpdateEvent
-local events = {
-	["Stopped"] = function()
-		currentAnimTrack.Stopped:Once(function()
-			responseEvent:FireServer("Stopped")
-
-			currentAnimation:Destroy()
-			currentAnimation = nil
-
-			currentAnimTrack:Destroy()
-			currentAnimTrack = nil
-		end)
-	end,
-	["Ended"] = function()
-		currentAnimTrack.Ended:Once(function()
-			responseEvent:FireServer("Ended")
-
-			currentAnimation:Destroy()
-			currentAnimation = nil
-
-			currentAnimTrack:Destroy()
-			currentAnimTrack = nil
-		end)
-	end,
-	["Keyframe"] = function(info: {})
-		currentAnimTrack.KeyframeReached:Once(function(keyframeName)
-			if keyframeName ~= info.targetKeyframe then return end
-
-			responseEvent:FireServer("Keyframe", keyframeName)
-
-			if info.pauseOnTrigger then
-				currentAnimTrack:AdjustSpeed(0)
-			end
-		end)
-	end,
-	["None"] = function()
-		currentAnimTrack.Stopped:Once(function()
-			currentAnimation:Destroy()
-			currentAnimation = nil
-
-			currentAnimTrack:Destroy()
-			currentAnimTrack = nil
-		end)
-	end
-}
-
-local responseActions = {
-	["Play"] = function(info: {})
-		if currentAnimTrack ~= nil then
-			currentAnimTrack:Stop(info.transitionTime)
-			currentAnimTrack:Destroy()
-		end
-
-		local animation = Instance.new("Animation", workspace)		
-		animation.AnimationId = info.animationId
-
-		local anim = player.Character.Humanoid.Animator:LoadAnimation(animation)
-		anim.Priority = Enum.AnimationPriority.Action3
-
-		anim:Play(info.transitionTime)
-		
-		currentAnimation = animation
-		currentAnimTrack = anim
-
-		events[info.trigger](info)
-	end,
-	["SubscribeOnEvent"] = function(info: {})
-		if currentAnimTrack ~= nil then
-			events[info.trigger](info)
-		end
-	end,
-	["Pause"] = function()
-		if currentAnimTrack ~= nil then
-			currentAnimTrack:AdjustSpeed(0)
-		end
-	end,
-	["Resume"] = function(info: {})
-		if currentAnimTrack ~= nil then
-			currentAnimTrack:AdjustSpeed(info.speed)
-		end
-	end,
-	["Stop"] = function(info: {})
-		if currentAnimTrack ~= nil then
-			currentAnimTrack:Stop(info.transitionTime)
-			currentAnimTrack:Destroy()
-		end
-
-		currentAnimation:Destroy()
-		currentAnimation = nil
-	end
-}
-
 responseEvent.OnClientEvent:Connect(function(action: string, info: {})
-	responseActions[action](info)
+	if storedAnimProtos[task] == nil then return end
+
+	if action == "new" then storedAnimProtos[task] = _animate.new(info.animationId, info.animator, info)
+    elseif action == "Play" then storedAnimProtos[task]:Play(info.transitionTime)
+	if currentAnimTrack ~= nil then currentAnimTrack:Stop(info.transitionTime) currentAnimTrack:Destroy() end
+    elseif action == "Stop" then storedAnimProtos[task]:Stop(info.transitionTime)
+    elseif action == "SubscribeOnEvent" then storedAnimProtos[task]:SubscribeOnEvent(info.event, info.targetKeyframe, info.pauseOnTrigger)
+    elseif action == "UpdateClientCallback" then storedAnimProtos[task]:UpdateClientCallback(info.callbackEvent)
+    elseif action == "Pause" then storedAnimProtos[task]:Pause() 
+    elseif action == "Resume" then storedAnimProtos[task]:Resume(info.speed)
+    elseif action == "EditLoop" then storedAnimProtos[task]:EditLoop(info.looped)
+    elseif action == "EditCallbackLoop" then storedAnimProtos[task]:EditCallbackLoop(info.looped) end
 end)
 
 local function UpdateBleedingVisual(damage: {})
-	local bloodScreen: ImageLabel = bloodStuff.Blood
-
 	local changeFormula = (damage.BleedingButInternal + damage.Bleeding) / 22
 	local timeFormula = changeFormula * bloodScreen.ImageTransparency
 
@@ -198,7 +123,7 @@ local anotherAntimotivationMsgs = {
 	[7] = "WILL SOMEONE HELP ME?",
 	[8] = "WHERE ARE THEY?",
 	[9] = "WHO ARE THEY?",
-	[10] = "SHE IS HERE."
+	[10] = "IS SHE WITH US?"
 }
 
 local function GenerateErrorEffect(dmg)
@@ -206,6 +131,16 @@ local function GenerateErrorEffect(dmg)
 
 	if dmg >= 85 then
 		debounce = 36
+
+		_animate.new("rbxassetid://18286404965", char.Humanoid.Animator, { speed = 1 }):Play(1)
+		rs.RemoteEvents.Safety.ModsCensorThisGuy:FireServer(nil, "WoolfieWithNoCaffeine")
+
+		for _, vv: SoundGroup in SoundService:GetChildren() do
+			vv.Volume = vv.Volume - vv.Volume / 2.4
+
+			local sfx = Instance.new("EqualizerSoundEffect", vv)
+			sfx.HighGain, sfx.MidGain, sfx.LowGain = -20, -12, 0
+		end 
 
 		deathSfx:Play()
 		sounds.Death.ErrorSFX:Play()
@@ -250,7 +185,12 @@ local function GenerateErrorEffect(dmg)
 		end
 
 		for _, v in codeList:GetChildren() do if v.Name ~= "MSG" then continue end v:Destroy() end
-	elseif dmg >= 45 and dmg < 85 then
+		for _, vv: SoundGroup in SoundService:GetChildren() do
+			vv.Volume = vv.Volume * 2.4
+
+			vv:FindFirstChildOfClass("EqualizerSoundEffect"):Destroy()
+		end 
+	elseif dmg < 85 then
 		debounce = 12
 
 		local messages = {}
@@ -261,12 +201,11 @@ local function GenerateErrorEffect(dmg)
 			msg.Name = tostring(dmg)
 			msg.Parent = jumpskarGui
 
-			msg.Rotation = math.random(-12, 12)
+			msg.Rotation = math.random(-24, 24)
 			local pos = UDim2.fromScale(math.random(200, 800) / 1000, math.random(200, 800) / 1000)
 			msg.Position = pos
-	
-			math.randomseed(tick())
-			msg.Message.Text = anotherAntimotivationMsgs[math.random(1, 10)]
+
+			msg.Message.Text = anotherAntimotivationMsgs[math.random(1, #anotherAntimotivationMsgs)]
 
 			Frames[msg.Static] = { 268592485, 0.12 }
 			msg.Visible = true
@@ -287,15 +226,13 @@ local function GenerateErrorEffect(dmg)
 		repeat 
 			i += 1 
 			
-			for i, v in pairs(messages) do
-				math.randomseed(tick())
-				i.Message.Text = anotherAntimotivationMsgs[math.random(1, 10)]
+			for ii, _ in pairs(messages) do
+				ii.Message.Text = anotherAntimotivationMsgs[math.random(1, 10)]
 	
-				i.Position = UDim2.fromScale(i.Position.X.Scale - math.random(-50, 50) / 1000, i.Position.Y.Scale - math.random(-50, 50) / 1000) 
+				ii.Position = UDim2.fromScale(ii.Position.X.Scale - math.random(-50, 50) / 1000, ii.Position.Y.Scale - math.random(-50, 50) / 1000) 
 			end
 			
 			jumpskarGui.Static1.Visible = not jumpskarGui.Static1.Visible
-			errorColorCorrect.Enabled = not errorColorCorrect.Enabled
 
 			currentCamera.CFrame = currentCamera.CFrame * CFrame.new(math.random(100, 250) / 1000, math.random(100, 250) / 1000, math.random(100, 250) / 1000, R00, 0, 0, 0, R11, 0, 0, 0, R22)
 			R00 -= 0.04
@@ -305,6 +242,7 @@ local function GenerateErrorEffect(dmg)
 			task.wait(0.125)
 		until i == 3
 		currentCamera.CameraType = Enum.CameraType.Custom
+		errorColorCorrect.Enabled = false
 
 		task.wait(0.125)
 
@@ -322,11 +260,22 @@ local function GenerateErrorEffect(dmg)
 		jumpskarGui.Static2.Visible = false
 
 		jumpskarGui.Static2.Position = UDim2.fromScale(0, -0.5)
+
+		if _sef ~= nil then _sef:ModifyLifetime(0) end
+		local table = {
+			["TrailStatic"] = 80, -- 60
+			["GUIJump"] = 15, -- 15
+			["Blackout"] = 5, -- 5 :t 100
+		}
+		_sef = _static.new(75, 30, jumpskarGui.StaticComesHere, table, { updateRate = 5 })
+		_sef:Play()
+
 	end
 end
 
 rs.RemoteEvents.Injuries.InjuryCreated.OnClientEvent:Connect(function(type, damage: {})
-	if humanoid.Health > 0 and humanoid.Health < 65 and humanoid.Health ~= humanoid.MaxHealth then
+	if humanoid.Health <= 0 then return end
+	if humanoid.Health <= 60 then
 		GenerateErrorEffect(humanoid.MaxHealth - humanoid.Health)
 	end
 

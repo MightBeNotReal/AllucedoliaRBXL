@@ -114,40 +114,84 @@ events.Schizo.CorpseSpotted.OnServerEvent:Connect(function(player)
 	player.MadnessInt.Value = math.clamp(player.MadnessInt.Value - 75, 0, 300)
 end)
 
-events.Safety.ModsCensorThisGuy.OnServerEvent:Connect(function(player, item)
-	sss.ServerBindables.StopPlayerFromMoving:Fire(player, true)
+local ITISSUFFERING = {
+	"[ WILL YOU HELP IT? ]",
+	"[ CAN YOU HELP IT? ]",
+	"[ MAKE THE PAIN EASIER ]",
+	"[ HELP IT ]",
+	"[ YOU CAN DO IT ]",
+	"[ JUST DO IT ]",
+	"[ IT'S VERY EASY ]"
+}
 
-	require(player.InHand[item.Name].Data).Softblocked = true
+events.Safety.ModsCensorThisGuy.OnServerEvent:Connect(function(player, item, msg)
+	if msg == "WoolfieWithNoCaffeine" then
+		sss.ServerBindables.StopPlayerFromMoving:Fire(player, true)
 
-	task.wait(1.8)
+		local censorship = RS.Effects.ITISSUFFERING:Clone()
+		censorship.Parent = player.Character.Head
 
-	local censorship = RS.Effects.YOUCANTSEEIT:Clone()
-	censorship.Parent = player.Character
+		local sound = RS.Sounds.Death.OhNahStatic:Clone()
+		sound.Parent = player.Character.Head
+		sound:Play()
 
-	censorship.MainFrame.Nothing.Text = 'THERE IS NO "'.. player.DisplayName.. '"'
+		for i = 1, 4 do
+			censorship[i].Position = UDim2.fromScale(math.random(-300, 1300) / 1000, math.random(-300, 1300) / 1000)
+			censorship[i].TextLabel.Text = ITISSUFFERING[math.random(1, #ITISSUFFERING)]
+			task.spawn(function()
+				for _ = 0, 36 do
+					task.wait(0.125)
 
-	player.Character.Head.Information:Destroy()
-	player.Character.CSNSShowGUI:Destroy()
+					censorship[i].Position = UDim2.fromScale(math.random(-300, 1300) / 1000, math.random(-300, 1300) / 1000)
+					censorship[i].TextLabel.Text = ITISSUFFERING[math.random(1, #ITISSUFFERING)]
+				end
 
-	censorship.PlayerToHideFrom = player
+				censorship[i]:Destroy()
+			end)
+		end
 
-	require(script.Parent.WeaponsServer.WeaponsHandler).HandleSafety(player, item, "Semi")
-	require(player.InHand[item.Name].Data).Feeded = true
+		task.wait(6)
 
-	task.wait(2.4)
+		censorship:Destroy()
+		sound:Stop()
 
-	require(script.Parent.WeaponsServer.WeaponsHandler).HandleShooting(player, item, player.Character.Head.Position, false, true)
+		sss.ServerBindables.StopPlayerFromMoving:Fire(player, false)
+		
+	elseif msg == "BadThoughts" then
+		sss.ServerBindables.StopPlayerFromMoving:Fire(player, true)
 
-	task.wait(4)
-
-	if player.Character ~= nil then
-		local hum = player.Character:FindFirstChildOfClass("Humanoid")
-		if hum.Health > 0 then hum.Health = 0 end
+		require(player.InHand[item.Name].Data).Softblocked = true
+	
+		task.wait(1.8)
+	
+		local censorship = RS.Effects.YOUCANTSEEIT:Clone()
+		censorship.Parent = player.Character
+	
+		censorship.MainFrame.Nothing.Text = 'THERE IS NO "'.. player.DisplayName.. '"'
+	
+		player.Character.Head.Information:Destroy()
+		player.Character.CSNSShowGUI:Destroy()
+	
+		censorship.PlayerToHideFrom = player
+	
+		require(script.Parent.WeaponsServer.WeaponsHandler).HandleSafety(player, item, "Semi")
+		require(player.InHand[item.Name].Data).Feeded = true
+	
+		task.wait(2.4)
+	
+		require(script.Parent.WeaponsServer.WeaponsHandler).HandleShooting(player, item, player.Character.Head.Position, false, true)
+	
+		task.wait(4)
+	
+		if player.Character ~= nil then
+			local hum = player.Character:FindFirstChildOfClass("Humanoid")
+			if hum.Health > 0 then hum.Health = 0 end
+		end
+	
+		task.wait(12)
+	
+		censorship:Destroy()
 	end
-
-	task.wait(12)
-
-	censorship:Destroy()
 
 end)
 

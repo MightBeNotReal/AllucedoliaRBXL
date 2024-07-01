@@ -10,6 +10,7 @@ local cs = game:GetService("CollectionService")
 
 local module = require(script:WaitForChild("InjuryModule"))
 local _sparkles = require(rs.SparklesModule)
+local _animate = require(rs.AnimatingModule)
 -- ]]
 
 -- [[ References
@@ -77,7 +78,7 @@ local function bleedingAnimation(player)
 
     coroutine.yield("FirstCough")
 
-    updateAnimEvent:FireClient(player, "SubscribeOnEvent", { trigger = "Keyframe", targetKeyframe = "SecondCough" })
+    updateAnimEvent:FireClient(player, "BloodCough", "SubscribeOnEvent", { event = _animate.AnimationEvents.Keyframe, targetKeyframe = "SecondCough" })
     -- TODO: play cough sound
 
     task.wait(0.3)
@@ -92,7 +93,7 @@ local function bleedingAnimation(player)
 
     coroutine.yield("SecondCough")
 
-    updateAnimEvent:FireClient(player, "SubscribeOnEvent", { trigger = "Keyframe", targetKeyframe = "DasEnde" })
+    updateAnimEvent:FireClient(player, "BloodCough", "SubscribeOnEvent", { event = _animate.AnimationEvents.Keyframe, targetKeyframe = "DasEnde" })
     -- TODO: play cough sound x2
 
     effect.Attachment.Blood:Emit(120)
@@ -351,8 +352,10 @@ pls.PlayerAdded:Connect(function(player)
     
                             local damage = module.GetAllDamageByType(char, "BleedingButInternal")
                             if damage > 16  and altBleedDebounces[player] <= 0 then
-                                updateAnimEvent:FireClient(player, "Play", { 
-                                    animationId = "rbxassetid://17053368055", speed = 1, transitionTime = 1, trigger = "Keyframe", targetKeyframe = "FirstCough" })
+                                updateAnimEvent:FireClient(player, "BloodCough", "new", { 
+                                    animationId = "rbxassetid://17053368055", animator = char.Humanoid.Animator, speed = 1, 
+                                    eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "FirstCough" })
+                                updateAnimEvent:FireClient(player, "BloodCough", "Play", { transitionTime = 1 })
     
                                 local taskCoro = coroutine.create(bleedingAnimation)
                                 coroutine.resume(taskCoro, player)
