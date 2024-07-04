@@ -4,6 +4,9 @@ local cs = game:GetService("CollectionService")
 local rs = game:GetService("ReplicatedStorage")
 local ls = game:GetService("Lighting")
 local ts = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local _lightDetect = require(rs.LightDetectorModule)
 
 local pl = pls.LocalPlayer
 local char = pl.Character
@@ -21,6 +24,8 @@ local funnyCounter = 0
 local currentCamera = workspace.Camera
 
 local errorColorCorrect = ls.ErrorColorCorrection
+local scaryDarkEffect = ls.SCARYDARKEFFECT
+local blur = ls.GOINGBALLISTIC
 
 local safeWeaponTexts = {
     "Grab?..",
@@ -310,8 +315,33 @@ local TEXTS = {
     "[WANTED]",
     "[NEEDED]",
     "[THEONE]",
-    "[ONLYIT]"
+    "[ONLYIT]",
+    "[PLEASE]",
+    "[YOUCAN]",
+    "[THEWAY]",
+    "[ISHERE]",
+    "[ISNEAR]"
 }
+
+local function EvenlyDistributeVectors(n, centre, radiusR)
+	if n == 0 then return {} end
+	if n == 1 then return { centre } end
+	local vecs = table.create(n)
+	local phi = math.pi * (3 - math.sqrt(5))
+	
+	for i = 0, n - 1 do
+		local y = 1 - (i / (n - 1)) * 2
+		local radius = math.sqrt(1 - y * y) * radiusR
+		
+		local theta = phi * i
+		vecs[i+1] = Vector3.new(
+			(math.cos(theta) * radius) + centre.X,
+			y + centre.Y,
+			(math.sin(theta) * radius) + centre.Z
+		)
+	end
+	return vecs
+end
 
 rns.Heartbeat:Connect(function()
     for _, v in pairs(trackedWeapons) do
@@ -335,9 +365,36 @@ rns.Heartbeat:Connect(function()
             table.clear(trackedWeapons)
             if true then return end --! Remove when released
 
+            scaryDarkEffect.Enabled = true
+            blur.Size = 8
+
             rs.Sounds.Jumpscares.SafetyIn:Play()
             rs.Sounds.Jumpscares.DOIT:Play()
             rs.Sounds.Jumpscares.SAFETY:Play()
+
+            local models = {}
+            local scaryConnect = nil
+            task.spawn(function()
+                local vectors = EvenlyDistributeVectors(math.random(30, 44), char.Head.Position, 47)
+                for i = 1, #vectors do
+                    local targetPos = vectors[i]
+                    if (char.Head.Position - targetPos).Magnitude < 10 then continue end
+                    
+                    local light = _lightDetect.DetectLightAtPoint(targetPos)
+
+                    if light.LightLevel > 2 then continue end
+
+                    local scary: Model  = rs.Effects.Scary.Funny:Clone()
+                    scary.PrimaryPart.CFrame = CFrame.lookAt(targetPos, char.Head.Position)
+                    scary.Parent = Workspace
+
+                    table.insert(models, scary)
+                end
+
+                scaryConnect = rns.Heartbeat:Connect(function()
+                    for _, vv in models do vv.PrimaryPart.CFrame = CFrame.lookAt(vv.PrimaryPart.Position, char.Head.Position) end
+                end)
+            end)
 
 			task.spawn(function()
 				for ii = 0, 1.2, 0.12 do
@@ -348,24 +405,22 @@ rns.Heartbeat:Connect(function()
 					rns.RenderStepped:Wait()
 				end
 			end)
-			ts:Create(currentCamera, TweenInfo.new(1.2, Enum.EasingStyle.Quint), { FieldOfView = 57 }):Play()
+			ts:Create(currentCamera, TweenInfo.new(1.2, Enum.EasingStyle.Quint), { FieldOfView = 40 }):Play()
 
             task.spawn(function()
                 jumpskarGui.Static2.Visible = true
                 ts:Create(jumpskarGui.Static2, TweenInfo.new(6, Enum.EasingStyle.Linear), { Position = UDim2.fromScale(0, 0) }):Play()
         
-                errorColorCorrect.Enabled = true
                 local i = 0
                 repeat 
                     i += 1 
                     
                     jumpskarGui.Static1.Visible = not jumpskarGui.Static1.Visible
 
-                    jumpskarGui.SAFETY.Text = TEXTS[math.random(1, 6)]
+                    jumpskarGui.SAFETY.Text = TEXTS[math.random(1, #TEXTS)]
         
                     task.wait(.25)
                 until i == 24
-                errorColorCorrect.Enabled = false
 
                 jumpskarGui.Static1.Visible = false
                 jumpskarGui.Static2.Visible = false
@@ -385,9 +440,15 @@ rns.Heartbeat:Connect(function()
                 rs.Sounds.Jumpscares.SAFETY:Stop()
 
                 ts:Create(currentCamera, TweenInfo.new(5, Enum.EasingStyle.Circular), { FieldOfView = 70 }):Play() 
+                ts:Create(blur, TweenInfo.new(5, Enum.EasingStyle.Circular), { Size = 2 }):Play() 
 
                 jumpskarGui.DOIT.TextTransparency = 1
                 jumpskarGui.SAFETY.TextTransparency = 1
+
+                scaryDarkEffect.Enabled = false
+
+                scaryConnect:Disconnect()
+                for _, vvv in models do vvv:Destroy() end
             end)
 		end
     end

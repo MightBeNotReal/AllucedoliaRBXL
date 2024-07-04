@@ -3,6 +3,7 @@ local sss = game:GetService("ServerScriptService")
 local rs  = game:GetService("ReplicatedStorage")
 
 local _sparkles = require(rs.SparklesModule)
+local _walkState = require(sss.MovementServer.WalkStateManager)
 
 local currentBleedings = {}
 local currentMildBleedings = {}
@@ -203,6 +204,7 @@ local InjuryApplying = {} do
         
         if self.targetPlr ~= nil then
             sss.ServerBindables.Injuries.InjuryCreated:Fire(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
+            _walkState.UpdateAdrenalineRush(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
         end
 
         if math.random() > 0.5 and table.find(canApplyIntegralBleed, self.target.Name) ~= nil then
@@ -230,6 +232,7 @@ local InjuryApplying = {} do
 
         if self.targetPlr ~= nil then
             sss.ServerBindables.Injuries.InjuryCreated:Fire(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
+            _walkState.UpdateAdrenalineRush(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
         end
 
         self.bleedingDamageSoft = (self.damage / 3) * (self.targetHum.MaxHealth / self.targetHum.Health)

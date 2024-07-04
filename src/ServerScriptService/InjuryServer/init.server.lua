@@ -9,8 +9,10 @@ local ss = game:GetService("ServerStorage")
 local cs = game:GetService("CollectionService")
 
 local module = require(script:WaitForChild("InjuryModule"))
+
 local _sparkles = require(rs.SparklesModule)
 local _animate = require(rs.AnimatingModule)
+local _walkState = require(sss.MovementServer.WalkStateManager)
 -- ]]
 
 -- [[ References
@@ -98,17 +100,6 @@ local function bleedingAnimation(player)
 
     effect.Attachment.Blood:Emit(120)
 end
-
-sss.ServerBindables.Injuries.InjuryCreated.Event:Connect(function(player, damage)
-    if adrenalineRushes[player] == nil then
-        adrenalineRushes[player] = math.clamp(damage, 4, 20)
-    else
-        adrenalineRushes[player] += math.clamp(damage - adrenalineRushes[player], 4, 20)
-    end
-
-    rs.RemoteEvents.Injuries.AdrenalineRush:FireClient(player, true)
-    sss.ServerBindables.Injuries.AdrenalineRush:Fire(player, true)
-end)
 
 sss.ServerBindables.Injuries.BloodHitGround.Event:Connect(function(chunk, hit)
     local rayCastParams = RaycastParams.new()
@@ -325,7 +316,7 @@ pls.PlayerAdded:Connect(function(player)
     
             local integrity = Instance.new("NumberValue", folder)
             integrity.Name = "LimbIntegrity"
-            integrity.Value = 100
+            integrity.Value = 50
     
             rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Bleeding", { 
                 BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
@@ -337,13 +328,9 @@ pls.PlayerAdded:Connect(function(player)
                     if value <= 0 then
                         injury:Destroy()
                     else
-                        if hum.Health <= 0 then
-                            ds:AddItem(injury, 20)
-                        end
+                        if hum.Health <= 0 then ds:AddItem(injury, 20) return end
 
                         if injury.Name == "BleedingButInternal" then
-                            if not hum or hum.Health <= 0 then return end
-    
                             if player.Character ~= nil then
                                 rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Bleeding", { 
                                     BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 

@@ -272,10 +272,10 @@ local function PlayAnimation()
 end
 
 rs.RemoteEvents.Weapons.PlayLocalAnimEvent.OnClientEvent:Connect(function(task: string, action: string, info: {}) 
-	if storedAnimProtos[task] == nil then return end
+	if storedAnimProtos[task] == nil and action ~= "new" then return end
 
 	if action == "new" then storedAnimProtos[task] = _animate.new(info.animationId, info.animator, info)
-    elseif action == "Play" then storedAnimProtos[task]:Play(info.transitionTime)
+    elseif action == "Play" then storedAnimProtos[task]:Play(info.transitionTime) 
 	blocked = true if currentAnimTrack ~= nil then currentAnimTrack:Stop(info.transitionTime) currentAnimTrack:Destroy() end
     elseif action == "Stop" then storedAnimProtos[task]:Stop(info.transitionTime)
     elseif action == "SubscribeOnEvent" then storedAnimProtos[task]:SubscribeOnEvent(info.event, info.targetKeyframe, info.pauseOnTrigger)
@@ -292,6 +292,7 @@ rs.RemoteEvents.Weapons.ClientBindables.UpdateAnimPlay.Event:Connect(function()
 
 	PlayAnimation()
 end)
+
 rs.RemoteEvents.Weapons.ClientBindables.AnotherAimingEvent.Event:Connect(function(state) aiming = state end)
 rs.RemoteEvents.Weapons.ClientBindables.SecondaryWeaponSet.Event:Connect(function(pl, itemName, recorded)
 	if player ~= pl or recorded ~= true then return end

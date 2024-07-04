@@ -395,13 +395,8 @@ local WeaponHandler = {} do
 
     function WeaponHandler.HandleEquiping(player, itemName): ()
 		local item = player.Inventory:FindFirstChild(itemName)
-		if item then
-			item.Parent = player.InHand
-
-            require(item.Data).Aiming = false
-        else
-            error("[!> WEAPON HANDLER ERROR <!]: NO ITEM DETECTED IN INVENTORY. DEBUG TRACE: itemName: ".. itemName.. " | player: ".. player.Name)
-		end
+		if item then require(item.Data).Aiming = false
+        else error("[!> WEAPON HANDLER ERROR <!]: NO ITEM DETECTED IN INVENTORY. DEBUG TRACE: itemName: ".. itemName.. " | player: ".. player.Name) end
 
         AnimUpdateEv:FireClient(player, "Equip".. itemName, "new", { 
 			animationId = WeaponHelpers.GetAnimation(itemName, "Equip"), animator = player.Character.Humanoid.Animator, speed = 1, 
@@ -424,6 +419,7 @@ local WeaponHandler = {} do
 			rs.RemoteEvents.Inventory.InventoryCleanupEvent:FireClient(player, itemName)
 
 			player.Character.Humanoid:EquipTool(equipTool)
+            item.Parent = player.InHand
 
 			equipTool.Model.Barrel.MuzzleFlash:Destroy()
 
@@ -829,7 +825,7 @@ local WeaponHandler = {} do
     
         local bulletLifeTime = 0.12 * ((direction / range).Magnitude) / 75
     
-        local flashCreated = 0.4 + data.AdditionalJamChance >= math.random(0, 100) / 100
+        local flashCreated = 0.27 + data.AdditionalMuzzleChance >= math.random(0, 100) / 100
 
         local source = itemInfo:FindFirstChildOfClass("Tool")
         if source and flashCreated then
@@ -871,8 +867,8 @@ local WeaponHandler = {} do
                 ts:Create(tool.Model.Barrel.MuzzleFlash.FrontFace.ShootLight, TweenInfo.new(0.2), { Brightness = 0 }):Play()
                 ts:Create(tool.Model.Barrel.MuzzleFlash.FrontFace.Attachment.Funny, TweenInfo.new(0.25), { Brightness = 0 }):Play()
             end)
-            data.AdditionalJamChance = math.clamp(data.AdditionalJamChance + 0.02, 0, 1)
-        else data.AdditionalJamChance = math.clamp(data.AdditionalJamChance + 0.08, 0, 1) end
+            data.AdditionalMuzzleChance = math.clamp(data.AdditionalMuzzleChance - 0.12, 0, 1)
+        else data.AdditionalMuzzleChance = math.clamp(data.AdditionalMuzzleChance + 0.08, 0, 1) end
     
         WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Shoot", Vector2.new(0, 0))
     

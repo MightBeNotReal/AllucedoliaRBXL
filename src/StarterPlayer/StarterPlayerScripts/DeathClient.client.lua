@@ -180,10 +180,10 @@ local function DoScary(deathGui)
 
 	task.wait(4)
 
-	rs.RemoteEvents.Death.ClientBindables.PlayerLoading:Fire(false)
-
 	deathGui.Enabled = false
 	deathGui.MainFrame.TheCondemned.Visible = true
+
+	rs.RemoteEvents.Death.PlayerLoadedIn:FireServer()
 
 	deathGui.MainFrame.BackgroundTransparency = 0.001
 	for _, v in pairs(deathGui.MainFrame:GetChildren()) do
@@ -197,7 +197,6 @@ end
 
 local function Animation(deathGui: ScreenGui)
 	UpdateCrewData()
-	rs.RemoteEvents.Death.ClientBindables.PlayerLoading:Fire(true)
 
 	deathGui.Enabled = true
 
@@ -408,10 +407,9 @@ local function Animation(deathGui: ScreenGui)
 		end
 	
 		task.wait(4)
-	
-		rs.RemoteEvents.Death.ClientBindables.PlayerLoading:Fire(false)
 
 		deathGui.Enabled = false
+		rs.RemoteEvents.Death.PlayerLoadedIn:FireServer()
 	
 		deathGui.MainFrame.BackgroundTransparency = 0.001
 		for _, v in pairs(deathGui.MainFrame:GetChildren()) do
@@ -545,7 +543,6 @@ local function DiedAnimation(deathGui)
 		task.wait(3)
 
 		deathGui.MainFrame.Visible = true
-		deathGui.ModalStuff.Visible = true
 
 		task.wait(2)
 

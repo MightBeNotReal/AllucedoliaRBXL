@@ -7,8 +7,6 @@ export type StaticProto = {
     lifetime: number,
     updateRate: number,
 
-    backgroundColor: Color3,
-
     accumulated: number,
 
     mainFrame: Frame,
@@ -197,8 +195,7 @@ local StaticEvents = {} do
         local ImageLabel = Instance.new("ImageLabel")
 		ImageLabel.Image = "rbxassetid://17845990597"
 		ImageLabel.BackgroundTransparency = 1
-		ImageLabel.ImageTransparency = 0.86
-        ImageLabel.ImageColor3 = self.backgroundColor
+		ImageLabel.ImageTransparency = 0.44
         ImageLabel.ZIndex = 2
 		ImageLabel.Visible = true
 		ImageLabel.Size = UDim2.new(1.24, 0, 1.24, 0)
@@ -207,7 +204,6 @@ local StaticEvents = {} do
         local static = Instance.new("ImageLabel")
         static.BackgroundTransparency = 1
         static.ImageTransparency = 0.78
-        static.ImageColor3 = self.backgroundColor
         static.ZIndex = 1
         static.Visible = true
         static.Size = UDim2.new(1.24, 0, 0.24, 0)
@@ -262,16 +258,8 @@ local StaticEvents = {} do
     StaticEvents.TrailStatic = function(self): ()
         local ImageLabel = Instance.new("ImageLabel")
 		ImageLabel.Image = "http://www.roblox.com/asset/?id=".. staticFrames[1]
-        if self.backgroundColor ~= Color3.new(1, 1, 1) then
-            ImageLabel.BackgroundTransparency = 0.81
-            ImageLabel.ImageTransparency = 0.64
-
-            ImageLabel.BackgroundColor3 = self.backgroundColor
-            ImageLabel.ImageColor3 = self.backgroundColor
-        else
-            ImageLabel.BackgroundTransparency = 0.77
-            ImageLabel.ImageTransparency = 0.34
-        end
+        ImageLabel.BackgroundTransparency = 0.77
+        ImageLabel.ImageTransparency = 0.4
 
 		ImageLabel.Visible = true
 		ImageLabel.Size = UDim2.new(1.48, 0, 0.057, 0)
@@ -288,10 +276,10 @@ local StaticEvents = {} do
         }
 
         gradient.Transparency = NumberSequence.new{
-            NumberSequenceKeypoint.new(0, 0.4),
-            NumberSequenceKeypoint.new(0.27, 0.1),
-            NumberSequenceKeypoint.new(0.7, 0.7),
-            NumberSequenceKeypoint.new(1, 0.4)
+            NumberSequenceKeypoint.new(0, math.random(20, 70) / 100),
+            NumberSequenceKeypoint.new(0.27, math.random(10, 45) / 100),
+            NumberSequenceKeypoint.new(0.7, math.random(45, 80) / 100),
+            NumberSequenceKeypoint.new(1, math.random(20, 70) / 100)
         }
 
         ImageLabel.Position = UDim2.new(-0.24, 0, 0, 0)
@@ -370,8 +358,6 @@ local StaticActions = {} do
 
         self.intensity = intensity or 0.4
         self.lifetime = lifetime or 20
-
-        self.backgroundColor = info.backgroundColor or Color3.new(1, 1, 1)
 
         self.updateRate = info.updateRate or 2
 

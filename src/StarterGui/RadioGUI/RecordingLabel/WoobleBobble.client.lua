@@ -21,20 +21,10 @@ local stateModifier = 7
 
 local stopped = false
 
-local PDA = false
-local animBlocked = false
-
-local function checkStopped()
-	if PDA == true or animBlocked == true then
-		stopped = true
-	else
-		stopped = false
-	end
-end
-
-function RenderStep(dt)
+runService.RenderStepped:Connect(function(dt)
+	if Humanoid.WalkSpeed <= 4 then return end
 	local magnitude = Humanoid.MoveDirection.Magnitude
-	
+		
 	local currentTime = tick()
 	if magnitude > 0 and stopped == false then
 		bobbleX = math.cos(currentTime * 10) * stateModifier
@@ -43,16 +33,14 @@ function RenderStep(dt)
 		bobbleX = 0
 		bobbleY = 0
 	end
-	
+		
 	local delta = userInputService:GetMouseDelta();	
-
+	
 	swayX = Lerp(swayX, (delta.X + bobbleX) * 2, dt * SWAY_SPEED)
 	swayY = Lerp(swayY, (delta.Y + bobbleY) * 2, dt * SWAY_SPEED)
-
+	
 	GUI.Position = GUIPos + UDim2.fromOffset(swayX, swayY)
-end
-
-runService.RenderStepped:Connect(RenderStep)
+end)
 
 rs.RemoteEvents.Movement.BobbleEvent.OnClientEvent:Connect(function(state)
 	if state == "Began" then
@@ -60,16 +48,4 @@ rs.RemoteEvents.Movement.BobbleEvent.OnClientEvent:Connect(function(state)
 	elseif state == "Ended" then
 		stateModifier = 7
 	end
-end)
-
-rs.RemoteEvents.Inventory.ClientBindables.PDAPullOut.Event:Connect(function(Player)
-	if player ~= Player then return end
-	PDA = not PDA
-	checkStopped()
-end)
-
-rs.RemoteEvents.Injuries.UpdateUIBobble.OnClientEvent:Connect(function(Player)
-	if player ~= Player then return end
-	animBlocked = not animBlocked
-	checkStopped()
 end)

@@ -1,8 +1,5 @@
 local player = game.Players.LocalPlayer
-local char = nil
-
-repeat char = player.Character task.wait()
-until char ~= nil
+local char = player.Character
 
 local humanoid = char:WaitForChild("Humanoid")
 local HumanoidRootPart = char:WaitForChild("HumanoidRootPart")
@@ -23,6 +20,12 @@ local fuckTheseAccessories =
 	{Enum.AccessoryType.Hat, Enum.AccessoryType.Face, Enum.AccessoryType.Hair, 
 	Enum.AccessoryType.Eyebrow, Enum.AccessoryType.Eyelash}
 
+local aimingAnimations = {
+	"rbxassetid://16643661830",
+	"rbxassetid://16643667052",
+	"rbxassetid://16762299008"
+}
+
 local camera = workspace.CurrentCamera
 
 local rate = .01
@@ -35,11 +38,6 @@ local lastUpdateRunEffects = 0
 local turn = 0
 
 local mouse = player:GetMouse()
-
-local aiming = false
-local PDA = false
-
-local softblock = false
 
 local gui = player.PlayerGui.MouseGUI
 local cursor = gui:WaitForChild("Cursor")
@@ -72,19 +70,8 @@ char.DescendantAdded:Connect(function(v)
 	end
 end)
 
-local function GenerateName(NumberMin, NumberMax, Name)
-	local rndnumber = math.random(NumberMin, NumberMax)
-	local ToFind = Name.. rndnumber
-	
-	return ToFind
-end
-
 local function FadeCamera(FadeValue, FadeTime)
 	if currentFades[FadeValue] then return end
-	
-	if script.Parent.InjuriesClient:GetAttribute("AdrenalineRush") then
-		FadeValue += 7
-	end
 
 	currentFades[FadeValue] = FadeTime
 	
@@ -111,35 +98,6 @@ local function UpdateCamera(FadeValue, FadeTime)
 	FadeCamera(FadeValue, FadeTime)
 end
 
-local function PickExhaustedSounds(modifier, minNum, maxNum)
-	local soundsTable = {}
-	local length = math.random(1, 4)
-	
-	local sounds = rs:WaitForChild("Sounds").Movement
-	for i = 1, length do
-		local sound = sounds:FindFirstChild(GenerateName(minNum, maxNum, modifier))
-		
-		if #soundsTable == 0 then
-			soundsTable[sound.Name] = sound
-			i += 1
-			
-		elseif soundsTable[length - 1].Name ~= sound.Name and not sound.Looped then
-			soundsTable[sound.Name] = sound
-			i += 1
-			
-		end
-	end
-	
-	return soundsTable
-end
-
-script.Parent:WaitForChild("InjuriesClient"):GetAttributeChangedSignal("AdrenalineRush"):Connect(function()
-	local value = script.Parent.InjuriesClient:GetAttribute("AdrenalineRush")
-	if value == true then
-		UpdateCamera(77, 2)
-	end
-end)
-
 uis.InputBegan:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.LeftShift and humanoid.MoveDirection.Magnitude > 0 then
 		rs.RemoteEvents.Movement.SprintEvent:FireServer("Began")
@@ -162,83 +120,6 @@ rs.RemoteEvents.Movement.BobbleEvent.OnClientEvent:Connect(function(state)
 		
 		UpdateCamera(70, 1.2)
 	end
-end)
-
-rs.RemoteEvents.Movement.StaminaExhaustion.OnClientEvent:Connect(function(State, state, debounce, debounceTime)
-	if not debounce then
-		if State == "Early" then
-			if state ~= "Ended" then
-				FadeCamera(65, 0.4)
-			end
-
-			local sounds = PickExhaustedSounds("EarlyExhausted", 1, 9)
-
-			local timeLength = 0
-			for sound in sounds do
-				timeLength += sounds[sound].TimeLength + 0.5
-			end
-
-			rs.RemoteEvents.Movement.StaminaExhaustion:FireServer(nil, true, timeLength)
-
-			for sound in sounds do
-				local soundItem = sounds[sound]
-
-				rs.RemoteEvents.Movement.SoundUpdateEvent:FireServer(sound, false)
-
-				task.wait(soundItem.TimeLength + 0.5)
-			end
-
-		elseif State == "Late" then
-			if state ~= "Ended" then
-				FadeCamera(67, 0.4)
-			end
-			
-			local sounds = PickExhaustedSounds("EarlyExhausted", 1, 9)
-
-			local timeLength = 0
-			for sound in sounds do
-				timeLength += sounds[sound].TimeLength + 0.5
-			end
-
-			rs.RemoteEvents.Movement.StaminaExhaustion:FireServer(nil, true, timeLength)
-
-			for sound in sounds do
-				local soundItem = sounds[sound]
-
-				rs.RemoteEvents.Movement.SoundUpdateEvent:FireServer(sound, false)
-
-				task.wait(soundItem.TimeLength + 0.5)
-			end
-		end
-	else
-		if debounce then
-			while debounce do
-				if tick() > debounceTime then
-					rs.RemoteEvents.Movement.StaminaExhaustion:FireServer(State, false)
-				end
-				task.wait()
-			end
-		end
-	end
-end)
-
-rs.RemoteEvents.Weapons.ClientBindables.AnotherAimingEvent.Event:Connect(function(state)
-	aiming = state
-end)
-
-rs.RemoteEvents.Death.ClientBindables.PlayerLoading.Event:Connect(function(state)
-	rs.RemoteEvents.Movement.StopPlayerFromMoving:FireServer(state)
-	softblock = state
-end)
-
-rs.RemoteEvents.Inventory.ClientBindables.PDAPullOut.Event:Connect(function(pl)
-	if pl ~= player then return end
-
-	PDA = not PDA
-end)
-
-rs.RemoteEvents.Movement.MessageClientAboutStopping.OnClientEvent:Connect(function(state)
-	softblock = state
 end)
 
 local neck = char:FindFirstChild("Neck", true)
@@ -273,7 +154,7 @@ RunService.RenderStepped:Connect(function(step)
 	camera.CFrame = camera.CFrame * CFrame.Angles(0, 0, math.rad(turn))
 
 	local currentTime = tick()
-	if humanoid.MoveDirection.Magnitude > 0 and humanoid.Health > 0 and not softblock then
+	if humanoid.MoveDirection.Magnitude > 0 and humanoid.Health > 0 then
 		local bobbleX = math.cos(currentTime * 10) * bobblespeed
 		local bobbleY = math.abs(math.sin(currentTime * 10)) * bobblespeed
 
@@ -288,10 +169,10 @@ RunService.RenderStepped:Connect(function(step)
 		local camDirection = HumanoidRootPart.CFrame:ToObjectSpace(camera.CFrame).LookVector
 
 		local changeValue = nil
-		if PDA then
+		if humanoid.WalkSpeed == 0 then
 			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi, 0, math.pi) 
 			* CFrame.Angles(-math.asin(camDirection.Y) + math.rad(-120), 0, math.rad(37) - math.asin(camDirection.X))
-		elseif PDA and char:FindFirstChildOfClass("Tool") ~= nil then
+		elseif humanoid.WalkSpeed == 0 and char:FindFirstChildOfClass("Tool") ~= nil then
 			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi, 0, math.pi) 
 			* CFrame.Angles(-math.asin(camDirection.Y), 0, math.asin(camDirection.X))
 		else
@@ -301,6 +182,11 @@ RunService.RenderStepped:Connect(function(step)
 		
 		rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(neck, changeValue)
 		
+		local aiming = false
+		
+		for _, v in humanoid.Animator:GetPlayingAnimationTracks() do
+		if table.find(aimingAnimations, v.Animation.AnimationId) then aiming = true break end end
+
 		if aiming then
 			local changeValueL = CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(-90), 0) 
 				* CFrame.Angles(math.asin(camDirection.X), 0, -math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, math.rad(turn))
@@ -311,7 +197,7 @@ RunService.RenderStepped:Connect(function(step)
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, changeValueL)
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(rShoulder, changeValueR)
 			
-		elseif (lShoulder.C0 ~= origLC0) and (rShoulder.C0 ~= origRC0) and not aiming then
+		elseif (lShoulder.C0 ~= origLC0) and (rShoulder.C0 ~= origRC0) then
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, origLC0)
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(rShoulder, origRC0)
 			
@@ -344,6 +230,7 @@ RunService.PreRender:Connect(function()
 			
 			clone.ZIndex -= 1
 			clone.BackgroundTransparency += .07
+			clone.UIStroke.Transparency += 0.008
 			clone.Size -= UDim2.fromOffset(1, 1)
 		end
 		
@@ -365,7 +252,7 @@ RunService.PreRender:Connect(function()
 		local panicEffectHorz = panicEffectGui.PanicEffectHorizontal
 
 		local effectTask = nil
-		if stamina.Value < 400 then
+		if stamina.Value < 500 then
 			if effectTask ~= nil then
 				task.cancel(effectTask)
 			end
@@ -380,7 +267,7 @@ RunService.PreRender:Connect(function()
 
 			end)
 
-		elseif stamina.Value > 400 then
+		elseif stamina.Value > 500 then
 			if effectTask ~= nil then
 				task.wait(0.5)
 				task.cancel(effectTask)

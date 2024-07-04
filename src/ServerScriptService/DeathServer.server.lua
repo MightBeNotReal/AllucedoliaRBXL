@@ -3,9 +3,12 @@ local pl = game:GetService("Players")
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
 
+local _walkState = require(sss.MovementServer.WalkStateManager)
+
 pl.PlayerAdded:Connect(function(player)
 	player.CharacterAdded:Connect(function(character)
 		local humanoid = character.Humanoid
+		humanoid.WalkSpeed = 0
 
 		local causeOfDeath = Instance.new("StringValue", character)
 		causeOfDeath.Name = "CauseOfDeath"
@@ -67,6 +70,10 @@ pl.PlayerAdded:Connect(function(player)
 	player:LoadCharacter()
 end)
 
+rs.RemoteEvents.Death.PlayerLoadedIn.OnServerEvent:Connect(function(player)
+	_walkState.ChangeWalkSpeed(player, 16)
+end)
+
 rs.RemoteEvents.Death.DeathAnimationPlayed.OnServerEvent:Connect(function(player)
 	player.Character.Archivable = false
 
@@ -89,9 +96,7 @@ rs.RemoteEvents.Death.DeathAnimationPlayed.OnServerEvent:Connect(function(player
 			end
 		end
 	
-		task.wait(3)
-	
-		info:Destroy()
+		task.delay(3, function() info:Destroy() end)
 
 	end
 end)

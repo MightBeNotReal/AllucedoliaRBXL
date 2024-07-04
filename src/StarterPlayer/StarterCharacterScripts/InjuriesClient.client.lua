@@ -52,8 +52,8 @@ local currentCamera = workspace.CurrentCamera
 local storedAnimProtos = {}
 
 local responseEvent = rs.RemoteEvents.Injuries.AnimationUpdateEvent
-responseEvent.OnClientEvent:Connect(function(action: string, info: {})
-	if storedAnimProtos[task] == nil then return end
+responseEvent.OnClientEvent:Connect(function(task: string, action: string, info: {})
+	if storedAnimProtos[task] == nil and action ~= "new" then return end
 
 	if action == "new" then storedAnimProtos[task] = _animate.new(info.animationId, info.animator, info)
     elseif action == "Play" then storedAnimProtos[task]:Play(info.transitionTime)
@@ -359,7 +359,6 @@ rs.RemoteEvents.Injuries.AdrenalineRush.OnClientEvent:Connect(function(state)
 	end
 
 	adrenalineRush = state
-	script:SetAttribute("AdrenalineRush", state)
 end)
 
 rns.Heartbeat:Connect(function(deltaTime)

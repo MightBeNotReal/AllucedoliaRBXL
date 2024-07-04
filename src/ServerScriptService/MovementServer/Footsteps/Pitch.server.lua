@@ -1,3 +1,8 @@
+local pl = game:GetService("Players"):GetPlayerFromCharacter(script.Parent.Parent)
+local sss = game:GetService("ServerScriptService")
+
+local _walk = require(sss.MovementServer.WalkStateManager)
+
 local waitTime = .3
 
 local function UpdateSoundsPitch(Change)
@@ -12,11 +17,10 @@ local function UpdateSoundsPitch(Change)
 end
 
 local function UpdateWaitTime()
-	if script.Parent.IsRunning.Value then
-		waitTime = .15
-	else
-		waitTime = .3
-	end
+	local walkState = _walk.GetWalkState(pl)
+	if walkState == _walk.SpeedState.Running then waitTime = .15
+	elseif walkState == _walk.SpeedState.RunningLow then waitTime = .21
+	else waitTime = .3 end
 end
 
 while task.wait(waitTime) do

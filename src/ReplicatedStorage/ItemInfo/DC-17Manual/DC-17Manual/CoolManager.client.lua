@@ -44,7 +44,6 @@ end)
 
 task.wait(1.4)
 
-rs.RemoteEvents.Inventory.ClientBindables.PDAPullOut:Fire(player)
 camera.CameraType = Enum.CameraType.Scriptable
 
 local first = true
@@ -130,8 +129,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 		callback.Event:Once(function()
 			task.wait(0.2)
 			screenGui:Destroy()
-	
-			rs.RemoteEvents.Inventory.ClientBindables.PDAPullOut:Fire(player)
+			
 			rs.ItemInfo["DC-17Manual"].UnfreezeMePlease:FireServer()
 	
 			char.Humanoid.AutoRotate = true

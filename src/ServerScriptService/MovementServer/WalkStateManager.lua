@@ -1,0 +1,207 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local _mobState = require(script.Parent.MobStateHandler)
+
+export type WalkStateData = {
+    Player: Player,
+
+    CurrentState: number,
+
+    AdrenalineRush: number,
+    HardDamage: number,
+
+    AdRushRNSConnection: RBXScriptConnection,
+    RunningConnection: RBXScriptConnection
+}
+local currentStoredStates: {WalkStateData} = {}
+
+local Manager = {}
+Manager.__index = Manager
+
+Manager.SpeedState = {
+    Downed = 0,
+    Walking = 1,
+    Running = 2,
+    RunningLow = 3
+}
+
+Manager.SpeedValues = {
+    [0] = 4,
+    [1] = 16,
+    [2] = 27,
+    [3] = 32
+}
+
+Manager.WeightStaminaConsumption = {
+	[0] = 0, -- 0, 0
+	[2] = 0.65, -- 2, 0.65
+	[4.5] = 1.7, -- 4.5, 1.7
+	[7] = 2.5 -- 7, 2.5
+}
+
+Manager.WeightSpeedDecrease = {
+    [0] = 0, -- 0, 0
+	[2] = 1, -- 2, 1
+	[4] = 2, -- 4, 2
+    [7] = 3 -- 7, 3
+}
+
+local LOW_EXHAUSTION_THRESHOLD = 900
+local LATE_EXHAUSTION_THRESHOLD = 500
+
+local BASE_STAMINA_COST = 4
+local BASE_STAMINA_REGEN = 3
+
+Manager.GetWalkState = function(player: Player): number
+    local char = player.Character
+    if char == nil then return Manager.SpeedState.Downed end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum == nil then return Manager.SpeedState.Downed end
+
+    if _mobState.GetMobState(player) ~= _mobState.MobState.Alive then return Manager.SpeedState.Downed end
+
+    for i, v in pairs(Manager.SpeedValues) do
+        if v >= hum.WalkSpeed then return i end
+    end
+    return Manager.SpeedState.Downed
+end
+
+Manager.GetClosestThreshold = function(table, value): number
+    for i, v in pairs(table) do
+        if i >= value then return v end
+    end
+    return 0
+end
+
+Manager.GetStaminaCost = function(player: Player): number
+    local data = Manager.GetWalkStateData(player)
+
+    local modifierCost = Manager.GetClosestThreshold(Manager.WeightStaminaConsumption, _mobState.Weight(player))
+    if data.AdrenalineRush > 0 then modifierCost -= 3 end
+
+    return BASE_STAMINA_COST - modifierCost
+end
+
+Manager.GetStaminaRegen = function(player: Player): number
+    return math.clamp(BASE_STAMINA_REGEN - Manager.GetWalkStateData(player).HardDamage, 1, 3)
+end
+
+Manager.GetSpeedLose = function(player: Player): number
+    return Manager.GetClosestThreshold(Manager.WeightStaminaConsumption, _mobState.Weight(player))
+end
+
+Manager.newStateData = function(player: Player): WalkStateData
+    local self: WalkStateData = setmetatable({
+        Player = player,
+
+        CurrentState = Manager.GetWalkState(player),
+
+        AdrenalineRush = 0,
+        HardDamage = 0,
+
+        AdRushRNSConnection = nil,
+        RunningConnection = nil
+
+    }, Manager)
+
+    return self
+end
+
+Manager.GetWalkStateData = function(player: Player): WalkStateData
+    for _, v in currentStoredStates do
+        if v.Player == player then return v end
+    end
+    return nil
+end
+
+Manager.ChangeWalkSpeed = function(player: Player, walkSpeed: number, independent: false): ()
+    local char = player.Character
+    if char == nil then return end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum == nil then return end
+
+    local data = Manager.GetWalkStateData(player)
+    if data == nil then 
+        data = Manager.newStateData(player)
+        table.insert(currentStoredStates, data)
+    end
+
+    hum.WalkSpeed = math.clamp(walkSpeed, 0, 32)
+    if not independent then data.CurrentState = Manager.GetWalkState(player) end
+end
+
+Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
+    local data = Manager.GetWalkStateData(player)
+    if data == nil then 
+        data = Manager.newStateData(player)
+        table.insert(currentStoredStates, data)
+    end
+
+    if data.CurrentState == Manager.SpeedState.Downed then return end
+
+    data.AdrenalineRush += math.clamp(n, 4, 32)
+
+    ReplicatedStorage.RemoteEvents.Injuries.AdrenalineRush:FireClient(player, true)
+
+    if data.AdRushRNSConnection ~= nil then data.AdRushRNSConnection:Disconnect() end
+    data.AdRushRNSConnection = RunService.Heartbeat:Connect(function(deltaTime)
+        data.AdrenalineRush -= deltaTime
+        if data.AdrenalineRush <= 0 then ReplicatedStorage.RemoteEvents.Injuries.AdrenalineRush:FireClient(player, false) end
+    end)
+end
+
+Manager.UpdateRunningState = function(player: Player): ()
+    local char = player.Character
+    if char == nil then return end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum == nil then return end
+
+    local data = Manager.GetWalkStateData(player)
+    if data == nil then 
+        data = Manager.newStateData(player)
+        table.insert(currentStoredStates, data)
+    end
+
+    if _mobState.GetMobState(player) ~= _mobState.MobState.Alive then return end
+
+    if data.CurrentState == Manager.SpeedState.Downed then return 
+    elseif data.CurrentState == Manager.SpeedState.Walking then
+        if _mobState.Stamina(player) <= LOW_EXHAUSTION_THRESHOLD then 
+            hum.WalkSpeed = Manager.SpeedValues[Manager.SpeedState.RunningLow] - Manager.GetSpeedLose(player)
+            data.CurrentState = Manager.SpeedState.RunningLow
+        else 
+            hum.WalkSpeed = Manager.SpeedValues[Manager.SpeedState.Running] - Manager.GetSpeedLose(player) 
+            data.CurrentState = Manager.SpeedState.Running
+        end
+
+        if data.RunningConnection ~= nil then data.RunningConnection:Disconnect() end
+        data.RunningConnection = hum:GetPropertyChangedSignal("MoveDirection"):Connect(function()
+            if hum.MoveDirection:Dot(char.HumanoidRootPart.CFrame.LookVector) < 0.6 then Manager.UpdateRunningState(player) end
+        end)
+    else
+        if data.RunningConnection ~= nil then data.RunningConnection:Disconnect() end
+        hum.WalkSpeed = Manager.SpeedValues[Manager.SpeedState.Walking] - (_mobState.GetInjuriesMovementDebuff(player) + Manager.GetSpeedLose(player))
+
+        data.CurrentState = Manager.SpeedState.Walking
+    end
+end
+
+RunService.Heartbeat:Connect(function()
+    for _, v in currentStoredStates do
+        if v.CurrentState == Manager.SpeedState.Running or v.CurrentState == Manager.SpeedState.RunningLow then
+            v.Player.Stamina.Value = math.clamp(v.Player.Stamina.Value - Manager.GetStaminaCost(v.Player), 0, 2500)
+            if v.Player.Stamina.Value <= LATE_EXHAUSTION_THRESHOLD then v.HardDamage = math.clamp(v.HardDamage + (LATE_EXHAUSTION_THRESHOLD - v.Player.Stamina.Value) / 175, 0, 2) end
+            
+            if v.Player.Stamina.Value <= 0 then Manager.UpdateRunningState(v.Player) end
+        else 
+            v.Player.Stamina.Value = math.clamp(v.Player.Stamina.Value + Manager.GetStaminaRegen(v.Player), 0, 2500)
+            if v.Player.Stamina.Value >= LATE_EXHAUSTION_THRESHOLD then v.HardDamage = math.clamp(v.HardDamage - 0.005, 0, 2) end
+        end
+    end
+end)
+
+return Manager

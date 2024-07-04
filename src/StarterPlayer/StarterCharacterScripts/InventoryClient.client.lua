@@ -58,8 +58,6 @@ local InventoryEvent =     rs.RemoteEvents.Inventory.InventoryEvent
 local PDAPullOutEvent =    rs.RemoteEvents.Inventory.PDAPullOutEvent
 local InventoryCleanup =   rs.RemoteEvents.Inventory.InventoryCleanupEvent
 
-local PDAPullOutClientEv = rs.RemoteEvents.Inventory.ClientBindables.PDAPullOut
-
 local SecondaryWeaponRec = rs.RemoteEvents.Weapons.ClientBindables.SecondaryWeaponSet
 
 -- Static effect
@@ -95,8 +93,6 @@ local function PlayCameraPullOutTween(cframe, speed, returnValue)
 	
 	orientirLol = cframe
 	tween:Play()
-	
-	PDAPullOutClientEv:Fire(pl)
 
 	tween.Completed:Wait()
 	
@@ -138,7 +134,7 @@ local function PlayPDAStartupAnim()
 		["Blackout"] = 30, -- 30 
 		["ERROR"] = 1 -- 1 :t 851
 	}
-	sef = _static.new(200, 9999, PDAScreen.Inventory, table, { updateRate = 5, backgroundColor = Color3.fromRGB(123, 145, 90) }) 
+	sef = _static.new(200, 9999, PDAScreen.Inventory, table, { updateRate = 5 }) 
 	sef:Play()
 
 	for _, v in pairs(PDAScreen:GetDescendants()) do
@@ -218,7 +214,8 @@ end
 
 local function OnInput(input, Chat)
 	if Chat or blocked then return end
-	
+	if pl.InHand:FindFirstChildOfClass("Model") ~= nil then return end
+
 	local GetKeyCode = input.KeyCode
 	if GetKeyCode == Enum.KeyCode.Q then
 		if not PDAOutState and Humanoid.WalkSpeed == 0 then return end
@@ -522,8 +519,6 @@ InventoryCleanup.OnClientEvent:Connect(function(itemName)
 		item:Destroy()
 	end
 end)
-
-rs.RemoteEvents.Death.ClientBindables.PlayerLoading.Event:Connect(function(state) blocked = state end)
 
 uis.InputBegan:Connect(OnInput)
 

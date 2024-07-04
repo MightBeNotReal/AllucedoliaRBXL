@@ -1,4 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local _walkState = require(ServerScriptService.MovementServer.WalkStateManager)
 
 local ItemActions = {}
 ItemActions.__index = ItemActions
@@ -8,6 +11,8 @@ ItemActions["EquipDC-17Manual"] = function(player)
 
     local manual = ReplicatedStorage.ItemInfo["DC-17Manual"]["DC-17Manual"]:Clone()
     manual.Parent = player.Character
+
+    player.Inventory:FindFirstChild("DC-17Manual").Parent = player.InHand
 
     hum:EquipTool(manual)
 
@@ -22,7 +27,9 @@ ItemActions["EquipDC-17Manual"] = function(player)
         if pl ~= player then return end
 
         manual:Destroy()
-        hum.WalkSpeed = 16
+        _walkState.ChangeWalkSpeed(player, 16)
+
+        player.InHand:FindFirstChild("DC-17Manual").Parent = player.Inventory
 
         connection:Disconnect()
     end)

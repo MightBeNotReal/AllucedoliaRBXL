@@ -3,7 +3,10 @@ local Connection = nil;
 
 local Humanoid = script.Parent.Parent.Humanoid
 
+local pl = game:GetService("Players"):GetPlayerFromCharacter(script.Parent.Parent)
 local sss = game:GetService("ServerScriptService")
+
+local _walk = require(sss.MovementServer.WalkStateManager)
 
 local normalVolumeValues = {
 	["Brick"] = 0.7,
@@ -38,19 +41,16 @@ function doWhileRunning()
 		local sound = script.Parent:FindFirstChild(script.Parent.Materials.Value)
 		if not normalVolumeValues[script.Parent.Materials.Value] then continue end
 
-		if script.Parent.IsRunning.Value then
-			sound.Volume = normalVolumeValues[script.Parent.Materials.Value] * 1.2
-		else
-			sound.Volume = normalVolumeValues[script.Parent.Materials.Value] * 0.6
-		end
+        local walkState = _walk.GetWalkState(pl)
+        if walkState == _walk.SpeedState.Running then sound.Volume = normalVolumeValues[script.Parent.Materials.Value] * 1.2
+        elseif walkState == _walk.SpeedState.RunningLow then sound.Volume = normalVolumeValues[script.Parent.Materials.Value] * 1.57
+        else sound.Volume = normalVolumeValues[script.Parent.Materials.Value] * 0.6 end
 		
 		sound:Play()
 		
-		if script.Parent.IsRunning.Value then
-			task.wait(waitTime / 1.5)
-		else
-			task.wait(waitTime)
-		end
+        if walkState == _walk.SpeedState.Running then task.wait(waitTime / 1.5)
+        elseif walkState == _walk.SpeedState.RunningLow then task.wait(waitTime / 1.34)
+        else task.wait(waitTime) end
 	end
 	
     running = false;
@@ -59,11 +59,4 @@ end
 
 Connection = Humanoid.Running:Connect(doWhileRunning)
 
-sss.ServerBindables.FootstepSoundUpdate.Event:Connect(function(playerName, isRunning)
-	if script.Parent.Parent.Name ~= playerName then return end
-	script.Parent:WaitForChild("IsRunning").Value = isRunning
-end)
-
-Humanoid.Died:Connect(function()
-	running = false
-end)
+Humanoid.Died:Once(function() Connection:Disconnect() end)
