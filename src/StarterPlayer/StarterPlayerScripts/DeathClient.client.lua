@@ -195,6 +195,11 @@ local function DoScary(deathGui)
 	deathGui.LoadingFrame:Destroy()
 end
 
+local THEGREATANIMATIONSTABLE = {
+	"rbxassetid://16725542792", "rbxassetid://16723389411", "rbxassetid://16643616095", "rbxassetid://18360440002", "rbxassetid://16762920486", "rbxassetid://18104633675", 
+	"rbxassetid://17898031675", "rbxassetid://16643661830", "rbxassetid://16643667052", "rbxassetid://18261211604", "rbxassetid://17251648577", "rbxassetid://16781996516",
+	"rbxassetid://18219606919", "rbxassetid://18215446273", "rbxassetid://18220577617", "rbxassetid://18375421303"
+}
 local function Animation(deathGui: ScreenGui)
 	UpdateCrewData()
 
@@ -214,6 +219,10 @@ local function Animation(deathGui: ScreenGui)
 	sounds.Typing.Fan.Looped = true
 
 	deathGui.LoadingFrame.SKIP.Visible = true
+	deathGui.LoadingFrame.SKIP.TextTransparency = 1
+
+	ts:Create(deathGui.LoadingFrame.SKIP, TweenInfo.new(4.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
+
 	local skipButton = deathGui.LoadingFrame.SKIP
 	skipButton.MouseButton1Click:Connect(function()
 		if skipping then
@@ -349,6 +358,14 @@ local function Animation(deathGui: ScreenGui)
 		local loadingVisualsStart = tick()
 		cs:PreloadAsync({rs.ItemInfo, rs.Effects, rs.InventoryFrames, workspace})
 	
+		for _, v in THEGREATANIMATIONSTABLE do
+			local loadAnim = Instance.new("Animation")
+			loadAnim.AnimationId = v
+
+			cs:PreloadAsync({loadAnim})
+			loadAnim:Destroy()
+		end
+
 		PushCodeLine(deathGui.LoadingFrame.CodeList, "2:26", "WIS VISUALS SYSTEM LOADED IN ".. string.sub(tostring(math.abs(loadingVisualsStart - tick())), 0, 6).. " s.;")
 	
 		cs:PreloadAsync({rs.SchizoItems})

@@ -31,7 +31,9 @@ export type AnimationProto = {
     pauseOnTrigger: boolean,
 
     responseEvent: RemoteEvent,
-    callbackEvent: BindableEvent
+    callbackEvent: BindableEvent,
+
+    functions: {}
 }
 
 local animationEvents = {

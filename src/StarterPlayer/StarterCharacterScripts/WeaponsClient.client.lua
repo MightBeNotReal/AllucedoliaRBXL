@@ -92,6 +92,23 @@ player:WaitForChild("InHand").ChildAdded:Connect(function(child)
 	end
 end)
 
+player:WaitForChild("InHand").ChildRemoved:Connect(function(child)
+	if table.find(weapons, child.Name) == nil then return end
+
+	primaryWeapon = oldPrimaryWeapon
+	script:SetAttribute("PrimaryWeapon", primaryWeapon)
+	
+	secondaryWeapon = oldSecondaryWeapon
+	script:SetAttribute("SecondaryWeapon", secondaryWeapon)
+	
+	combatMode = false
+	
+	rs.RemoteEvents.Weapons.ClientBindables.CombatMode:Fire(player, combatMode)
+
+	currentAnimTrack:Stop(0.4)
+	currentAnimPool = "None"
+end)
+
 rs.RemoteEvents.Weapons.ValueUpdateMessage.OnClientEvent:Connect(function(task, value, model)
 	if task == "Mag" then
 		local magCap = magCaps[model.Parent.Name]
@@ -129,20 +146,6 @@ rs.RemoteEvents.Weapons.ValueUpdateMessage.OnClientEvent:Connect(function(task, 
 	end
 end)
 
-player:WaitForChild("InHand").ChildRemoved:Connect(function(child)
-	if table.find(weapons, child.Name) == nil then return end
-
-	primaryWeapon = oldPrimaryWeapon
-	script:SetAttribute("PrimaryWeapon", primaryWeapon)
-	
-	secondaryWeapon = oldSecondaryWeapon
-	script:SetAttribute("SecondaryWeapon", secondaryWeapon)
-	
-	combatMode = false
-	
-	rs.RemoteEvents.Weapons.ClientBindables.CombatMode:Fire(player, combatMode)
-end)
-
 uis.InputBegan:Connect(function(input, Chat)
 	if Chat then return end
 	if gui.WeaponRelatedUI.MainFrame.Visible == true or gui.WeaponRelatedUI.STATEFrame.Visible == true then return end
@@ -174,7 +177,9 @@ workspace.ChildRemoved:Connect(function(child)
 	end
 end)
 
-rs.RemoteEvents.Weapons.GunUIUpdate.OnClientEvent:Connect(function(GUI, state)
+rs.RemoteEvents.Weapons.GunUIUpdate.OnClientEvent:Connect(function(GUI, state, silenced)
+	if silenced then return end
+
 	local fadeValue = 1
 	if state then
 		fadeValue = 0
@@ -192,16 +197,18 @@ rs.RemoteEvents.Weapons.GunUIUpdate.OnClientEvent:Connect(function(GUI, state)
 end)
 
 rs.RemoteEvents.Weapons.RecoilEvent.OnClientEvent:Connect(function(intensity, increment, Time)
+	ls.GOINGBALLISTIC.Size = 14
+	ts:Create(ls.GOINGBALLISTIC, TweenInfo.new(2, Enum.EasingStyle.Cubic), { Size = 2 }):Play()
+
 	for i = 0, Time, increment do
 		local goal = camera.CFrame * CFrame.Angles(math.rad(intensity), math.rad(math.random(-3, 3)), 0)
 		local newCF = camera.CFrame:Lerp(goal, i)
 		camera.CFrame = newCF
+
+		player.PlayerGui.MouseGUI.Cursor.Crosshair.Rotation = math.random(-27, 27)
 		
 		rns.RenderStepped:Wait()
 	end
-
-	ls.GOINGBALLISTIC.Size = 14
-	ts:Create(ls.GOINGBALLISTIC, TweenInfo.new(2, Enum.EasingStyle.Cubic), { Size = 2 }):Play()
 end)
 
 local function GetAnimationPool(itemName, animId)
@@ -321,11 +328,7 @@ rns.Heartbeat:Connect(function(dt)
 				camera.CFrame = camera.CFrame * cfShake
 			end)
 			cs:Start()
-			cs:Shake(_shake.Presets.Bump)
-
-			task.delay(0.75, function()
-				cs:Stop()
-			end)
+			cs:ShakeOnce(5, 10, 0, 0.8, Vector3.new(0.17, 0.17, 0.17), Vector3.new(4, 2, 2))
 
 			ls.GOINGBALLISTIC.Size = 14
 			ts:Create(ls.GOINGBALLISTIC, TweenInfo.new(2, Enum.EasingStyle.Cubic), { Size = 2 }):Play()

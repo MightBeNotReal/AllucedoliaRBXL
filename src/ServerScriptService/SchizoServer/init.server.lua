@@ -5,6 +5,7 @@ local pls =       game:GetService("Players")
 local rns =       game:GetService("RunService")
 local SS =        game:GetService("ServerStorage")
 local RS =        game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local _wretch =   require(script.WretchModule)
 local _hallu =    require(script.HallucinationsModule)
@@ -150,10 +151,14 @@ events.Safety.ModsCensorThisGuy.OnServerEvent:Connect(function(player, item, msg
 			end)
 		end
 
-		task.wait(6)
+		task.wait(4)
+
+		TweenService:Create(sound, TweenInfo.new(1.59, Enum.EasingStyle.Elastic), { Volume = 0 }):Play()
+
+		task.wait(1.6)
 
 		censorship:Destroy()
-		sound:Stop()
+		sound:Destroy()
 
 		sss.ServerBindables.StopPlayerFromMoving:Fire(player, false)
 		

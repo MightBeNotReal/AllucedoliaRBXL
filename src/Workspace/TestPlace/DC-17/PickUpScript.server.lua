@@ -1,17 +1,20 @@
 local Item = script.Parent
-
-local CSNS = require(game:GetService("ReplicatedStorage").CSNSModule)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local sss = game:GetService("ServerScriptService")
 
-Item.ProximityPrompt.Triggered:Connect(function(Player)
-	if Player.Inventory:FindFirstChild("DC-17") or Player.InHand:FindFirstChild("DC-17") then
-		local msg = CSNS.FetchMessage("Can't carry more than one DC-17.", "DC17Warning", Player, 
-			{ IsWarning = false, MessageColor = Color3.fromRGB(36, 67, 124) })
-		msg:PushMessage()
+local prompt: ProximityPrompt = Item.ProximityPrompt
+prompt.PromptButtonHoldBegan:Connect(function(player)
+	local targetPl, canPickUp = sss.ServerBindables.Inventory.ItemBeingPickedUp:Invoke(player, Item)
+	if targetPl ~= player or not canPickUp then return end
 
-		return
-	end
-
-	sss.ServerBindables.ItemPickUpEvent:Fire(Item, Player)
+	prompt.Triggered:Once(function(Player) 
+		sss.ServerBindables.Inventory.ItemPickUpEvent:Fire(Item, Player) 
+		
+		ReplicatedStorage.RemoteEvents.Animating.Stop:FireClient(Player, "PickUp", 0.2)
+	end)
+	
+	prompt.PromptButtonHoldEnded:Once(function(Player)
+		ReplicatedStorage.RemoteEvents.Animating.Stop:FireClient(Player, "PickUp", 0.2)
+	end)
 end)

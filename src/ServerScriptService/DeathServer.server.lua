@@ -4,6 +4,7 @@ local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
 
 local _walkState = require(sss.MovementServer.WalkStateManager)
+local _injuries = require(sss.InjuryServer.InjuryModule)
 
 pl.PlayerAdded:Connect(function(player)
 	player.CharacterAdded:Connect(function(character)
@@ -39,6 +40,8 @@ pl.PlayerAdded:Connect(function(player)
 			local tool = character:FindFirstChildOfClass("Tool")
 			if tool then tool:Destroy() end
 	
+		    _injuries.BodyFallSound(player)
+
 			for _, joint in pairs(character:GetDescendants()) do
 				if joint:IsA('Motor6D') then
 					character.Torso:ApplyImpulse(Vector3.new(math.random(0, 15), 25, math.random(0, 15)))

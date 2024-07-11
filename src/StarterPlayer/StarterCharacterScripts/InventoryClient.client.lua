@@ -56,7 +56,6 @@ local animatedItems = {}
 -- Events
 local InventoryEvent =     rs.RemoteEvents.Inventory.InventoryEvent
 local PDAPullOutEvent =    rs.RemoteEvents.Inventory.PDAPullOutEvent
-local InventoryCleanup =   rs.RemoteEvents.Inventory.InventoryCleanupEvent
 
 local SecondaryWeaponRec = rs.RemoteEvents.Weapons.ClientBindables.SecondaryWeaponSet
 
@@ -324,6 +323,8 @@ local function LoadUpActions(Action, trigger, ItemName)
 		if Action.DisablesPDA then
 			animated = false
 
+			UpdateItemInfo("None")
+
 			PDAOutState = not PDAOutState
 			table.insert(debounces, 1.5)
 			
@@ -513,13 +514,6 @@ InventoryEvent.OnClientEvent:Connect(function(ItemName)
 	end)
 end)
 
-InventoryCleanup.OnClientEvent:Connect(function(itemName)
-	local item = pl.PlayerGui.PDAUI.Inventory.ItemFrame.ItemList:FindFirstChild(itemName)
-	if item then
-		item:Destroy()
-	end
-end)
-
 uis.InputBegan:Connect(OnInput)
 
 rns.RenderStepped:Connect(function()
@@ -572,6 +566,23 @@ pl.Inventory.ChildAdded:Connect(function(child)
 		end
 
 		character:FindFirstChildOfClass("Humanoid"):EquipTool(tool)
+	end
+end)
+
+pl.Inventory.ChildRemoved:Connect(function(child)
+	if PDAScreen:FindFirstChild("Inventory") == nil then return end
+
+	local item = PDAScreen.Inventory.ItemFrame.ItemList:FindFirstChild(child.Name)
+	if item then
+		item:Destroy()
+	end
+end)
+
+pl.WeightInt.Changed:Connect(function()
+	if pl.WeightInt.Value == 0 then
+		pl.PlayerGui.PDAUI.Inventory.WeightLabel.Text = " [No secondary equipment detected]"
+	else
+		pl.PlayerGui.PDAUI.Inventory.WeightLabel.Text = " Weight: ".. string.format("%.3f", pl.WeightInt.Value).. " kg"
 	end
 end)
 

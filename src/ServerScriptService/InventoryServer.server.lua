@@ -14,7 +14,7 @@ local Events = rs.RemoteEvents
 local InventoryEvent =       Events.Inventory.InventoryEvent
 local PDAPullOutEvent =      Events.Inventory.PDAPullOutEvent
 
-local PickUpEvent =          sss.ServerBindables.ItemPickUpEvent
+local PickUpEvent =          sss.ServerBindables.Inventory.ItemPickUpEvent
 
 local DropActionEvent =      Events.ItemActions.DropAction
 -- ]]
@@ -116,8 +116,6 @@ pls.PlayerAdded:Connect(function(Player)
 				end
 
 				item.Parent = Inventory
-
-				WeightGui.Text = " Weight: ".. string.format("%.3f", Weight.Value).. " kg"
 				
 				InventoryEvent:FireClient(Player, item.Name)
 			end
@@ -127,6 +125,8 @@ pls.PlayerAdded:Connect(function(Player)
 	DropActionEvent.OnServerEvent:Connect(function(Player, ItemName)
 		local SelectedItem = Inventory:FindFirstChild(ItemName)
 		if not SelectedItem then return end
+
+		local itemInfo = _itemInfo[ItemName]
 
 		local BonusWeight = 0
 		if SelectedItem:GetAttribute("Mag") ~= nil then
@@ -140,10 +140,37 @@ pls.PlayerAdded:Connect(function(Player)
 
 		if SelectedItem:IsA("Model") then
 			SelectedItem.Parent = game.Workspace
-			SelectedItem:SetPrimaryPartCFrame(Player.Character.HumanoidRootPart.CFrame + Vector3.new(0, 0, 2))
+			SelectedItem:SetPrimaryPartCFrame(Player.Character.HumanoidRootPart.CFrame + Player.Character.HumanoidRootPart.CFrame.LookVector * 2)
+
+			local events = {}
+			for _, v in SelectedItem:GetDescendants() do
+				if v:IsA("BasePart") then
+					table.insert(events, v.Touched:Connect(function()
+						local sound = rs.Sounds.Inventory.ItemFallSFX[itemInfo.FallSound.. math.random(itemInfo.VarietySoundX, itemInfo.VarietySoundY)]:Clone()
+						sound.Parent = v
+		
+						sound:Play()
+		
+						for _, vv in events do vv:Disconnect() end
+		
+						sound.Played:Wait()
+						sound:Destroy()
+					end))
+				end
+			end
 		else
 			SelectedItem.Parent = game.Workspace
 			SelectedItem.CFrame = Player.Character.HumanoidRootPart.CFrame + Vector3.new(0, 0, 2)
+
+			SelectedItem.Touched:Once(function()
+				local sound = rs.Sounds.Inventory.ItemFallSFX[itemInfo.FallSound.. math.random(itemInfo.VarietySoundX, itemInfo.VarietySoundY)]:Clone()
+				sound.Parent = SelectedItem
+
+				sound:Play()
+
+				sound.Played:Wait()
+				sound:Destroy()
+			end)
 		end
 
 		Weight.Value = math.clamp(Weight.Value - ItemWeight, 0, 8)

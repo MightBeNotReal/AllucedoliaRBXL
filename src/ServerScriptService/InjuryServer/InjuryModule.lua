@@ -350,6 +350,29 @@ local InjuriesActions = {} do
         return self
     end
 
+    function InjuriesActions.BodyFallSound(plrTarget: Player): ()
+        local events = {}
+
+        local char = plrTarget.Character
+        if char == nil then return end
+
+        for _, v in char:GetChildren() do
+            if v:IsA("BasePart") then
+                table.insert(events, v.Touched:Connect(function(_)
+                    local sound = rs.Sounds.Injuries.BodyImpact["BodyImpact".. math.random(1, 5)]:Clone()
+                    sound.Parent = v
+
+                    sound:Play()
+
+                    for _, vv in events do vv:Disconnect() end
+
+                    sound.Played:Wait()
+                    sound:Destroy()
+                end))
+            end
+        end
+    end
+
     function InjuriesActions.GetAllDamageForBody(body: Model) : number
         return InjuriesHelpers.GetAllDamageForBody(body)
     end

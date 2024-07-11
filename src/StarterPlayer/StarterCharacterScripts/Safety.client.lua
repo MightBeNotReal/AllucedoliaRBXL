@@ -21,7 +21,10 @@ local trackedWeapons = {}
 
 local funnyCounter = 0
 
-local currentCamera = workspace.Camera
+local currentCamera = workspace.CurrentCamera
+
+local _camera = require(script.Parent:WaitForChild("MovementClient").CameraManager) 
+local ctask = nil
 
 local errorColorCorrect = ls.ErrorColorCorrection
 local scaryDarkEffect = ls.SCARYDARKEFFECT
@@ -405,11 +408,11 @@ rns.Heartbeat:Connect(function()
 					rns.RenderStepped:Wait()
 				end
 			end)
-			ts:Create(currentCamera, TweenInfo.new(1.2, Enum.EasingStyle.Quint), { FieldOfView = 40 }):Play()
+            ctask = _camera.new(-30, 7, TweenInfo.new(1.2, Enum.EasingStyle.Quint)):Play()
+            task.delay(2, function() ctask:ModifyTweenInfo(TweenInfo.new(6, Enum.EasingStyle.Linear)) end)
 
             task.spawn(function()
                 jumpskarGui.Static2.Visible = true
-                ts:Create(jumpskarGui.Static2, TweenInfo.new(6, Enum.EasingStyle.Linear), { Position = UDim2.fromScale(0, 0) }):Play()
         
                 local i = 0
                 repeat 
@@ -439,7 +442,6 @@ rns.Heartbeat:Connect(function()
                 rs.Sounds.Jumpscares.DOIT:Stop()
                 rs.Sounds.Jumpscares.SAFETY:Stop()
 
-                ts:Create(currentCamera, TweenInfo.new(5, Enum.EasingStyle.Circular), { FieldOfView = 70 }):Play() 
                 ts:Create(blur, TweenInfo.new(5, Enum.EasingStyle.Circular), { Size = 2 }):Play() 
 
                 jumpskarGui.DOIT.TextTransparency = 1

@@ -3,10 +3,12 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local _walkState = require(ServerScriptService.MovementServer.WalkStateManager)
 
+local _itemInfo = require(ReplicatedStorage.ItemInfo.ItemInfo)
+
 local ItemActions = {}
 ItemActions.__index = ItemActions
 
-ItemActions["EquipDC-17Manual"] = function(player)
+ItemActions["EquipDC-17Manual"] = function(player): ()
     local hum = player.Character:FindFirstChildOfClass("Humanoid")
 
     local manual = ReplicatedStorage.ItemInfo["DC-17Manual"]["DC-17Manual"]:Clone()
@@ -29,10 +31,54 @@ ItemActions["EquipDC-17Manual"] = function(player)
         manual:Destroy()
         _walkState.ChangeWalkSpeed(player, 16)
 
-        player.InHand:FindFirstChild("DC-17Manual").Parent = player.Inventory
+        if player.InHand:FindFirstChild("DC-17Manual") then
+            player.InHand["DC-17Manual"].Parent = player.Inventory
+            ReplicatedStorage.RemoteEvents.Inventory.InventoryEvent:FireClient(player, "DC-17Manual")
+        end
 
         connection:Disconnect()
     end)
+end
+
+ItemActions.DropItemsAndReset = function(player: Player): ()
+    local char = player.Character
+    if char == nil then return end
+
+    local item = player.InHand:FindFirstChildOfClass("Model")
+    if not item then return end
+
+    local itemInfo = _itemInfo[item.Name]
+
+    local BonusWeight = 0
+    if item:FindFirstChild("Data") then
+        BonusWeight = (require(item.Data).Mag * _itemInfo[item.Name].BonusWeightPerBullet)
+        if require(item.Data).Feeded or require(item.Data).Jammed then BonusWeight += _itemInfo[item.Name].BonusWeightPerBullet end
+    end
+
+    player.WeightInt.Value -= _itemInfo[item.Name].Weight + BonusWeight
+    player.Items.Value -= 1
+
+    item:SetPrimaryPartCFrame(char.HumanoidRootPart.CFrame + char.HumanoidRootPart.CFrame.LookVector * 2)
+    item.Parent = workspace
+
+    char:FindFirstChildOfClass("Humanoid"):UnequipTools()
+
+    local events = {}
+    for _, v in item:GetDescendants() do
+        if v:IsA("BasePart") then
+            table.insert(events, v.Touched:Connect(function()
+                local sound = ReplicatedStorage.Sounds.Inventory.ItemFallSFX[itemInfo.FallSound.. math.random(itemInfo.VarietySoundX, itemInfo.VarietySoundY)]:Clone()
+                sound.Parent = v
+
+                sound:Play()
+
+                for _, vv in events do vv:Disconnect() end
+
+                sound.Played:Wait()
+                sound:Destroy()
+            end))
+        end
+    end
 end
 
 return ItemActions

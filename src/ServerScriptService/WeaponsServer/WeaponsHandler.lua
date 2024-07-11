@@ -355,8 +355,6 @@ local WeaponHelpers = {} do
 
                 script.Parent, prompt.Parent, name.Parent = magWeld, magWeld, magWeld
             end
-
-            rs.RemoteEvents.Inventory.InventoryCleanupEvent:FireClient(player, "Mag".. tool.Name)
         end)
 
         AnimUpdateEv:FireClient(player, "ReloadDC-17", "SubscribeOnEvent", { event = _animate.AnimationEvents.Keyframe, targetKeyframe = "MagDraw" })
@@ -414,10 +412,6 @@ local WeaponHandler = {} do
 
             WeaponHelpers.UpdateFiringState(player, itemName, item)
 
-			player.Items.Value -= 1
-
-			rs.RemoteEvents.Inventory.InventoryCleanupEvent:FireClient(player, itemName)
-
 			player.Character.Humanoid:EquipTool(equipTool)
             item.Parent = player.InHand
 
@@ -462,7 +456,7 @@ local WeaponHandler = {} do
         if item then
             if WeaponHelpers.WeaponBlocked(item) then return end
 
-            sss.ServerBindables.ItemPickUpEvent:Fire(item, player)
+            sss.ServerBindables.Inventory.ItemPickUpEvent:Fire(item, player)
 
             WeaponHelpers.UpdateFiringState(player, itemName, item)
             require(item.Data).Softblocked = true
@@ -753,6 +747,8 @@ local WeaponHandler = {} do
 
                 require(inHandGun.Data).Jammed = false
 
+                WeaponUIUpdate:FireClient(player, tool.Model.MovingFrame.JammedStateLabel.JammedState, false, true)
+
                 local casing = tool.Model.MovingFrame.Bullet.Shell:Clone()
                 casing.PewPewThing:Destroy()
             
@@ -919,6 +915,8 @@ local WeaponHandler = {} do
             task.delay(0.14, function()
                 anim:AdjustSpeed(0)
             end)
+
+            WeaponUIUpdate:FireClient(player, tool.Model.MovingFrame.JammedStateLabel.JammedState, true, true)
 
             if source then
                 local casing = source.Model.MovingFrame.JamShell:Clone()

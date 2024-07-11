@@ -13,6 +13,9 @@ local player = game:GetService("Players").LocalPlayer
 local char = player.Character
 local humanoid = char:WaitForChild("Humanoid")
 
+local _camera = require(script.Parent:WaitForChild("MovementClient").CameraManager)
+local ctask = nil
+
 local currentAnimTrack = nil
 
 local gui = player.PlayerGui
@@ -351,11 +354,17 @@ rs.RemoteEvents.Injuries.AdrenalineRush.OnClientEvent:Connect(function(state)
 		adrenalineRushEffect.TintColor = Color3.fromRGB(210, 230, 255)
 
 		ts:Create(adrenalineRushEffect, TweenInfo.new(1.2, Enum.EasingStyle.Exponential), { Brightness = -0.155, Contrast = -0.075, Saturation = -0.1 }):Play()
+
+		ctask = _camera.new(-17, 3600, TweenInfo.new(0.8, Enum.EasingStyle.Exponential))
+		ctask:Play()
+		
 	elseif not state then
 		connection = task.spawn(function()
 			ts:Create(adrenalineRushEffect, TweenInfo.new(4, Enum.EasingStyle.Exponential), { 
 				Brightness = 0, Contrast = 0, Saturation = 0, TintColor = Color3.fromRGB(255, 255, 255) }):Play()
 		end)
+
+		if ctask ~= nil then ctask:Stop() end
 	end
 
 	adrenalineRush = state

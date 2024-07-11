@@ -12,6 +12,13 @@ Info["DC-17"] = {
     Weight = 0.63,
     BonusWeightPerBullet = 0.014,
 
+    FallSound = "Gun",
+    VarietySoundX = 1,
+    VarietySoundY = 3,
+
+    OnlyOne = true,
+    OnlyOneMessage = "I don't have space to carry another Secondary.",
+
     Action1 = { Name = "Equip", Action = WeaponEvents.EquipSecondary, ConsumeItem = true, DisablesPDA = true },
     Action2 = { Name = "Drop", Action = InventoryEvents.DropAction, ConsumeItem = true, DisablesPDA = false },
     Action3 = { Name = "Set as Secondary", Action = WeaponEvents.ClientBindables.SecondaryWeaponSet, ConsumeItem = false, DisablesPDA = false },
@@ -26,6 +33,13 @@ Info["MagDC-17"] = {
     Weight = 0.07,
     BonusWeightPerBullet = 0.014,
 
+    FallSound = "Metal",
+    VarietySoundX = 1,
+    VarietySoundY = 2,
+
+    OnlyOne = true,
+    OnlyOneMessage = "I don't have enough space for more magazines.",
+
     Action1 = { Name = "Drop", Action = InventoryEvents.DropAction, ConsumeItem = true, DisablesPDA = false },
     
     Action2 = nil,
@@ -38,6 +52,13 @@ Info["DC-17Manual"] = {
     Description = "A documentation about usage of the DC-17. It's heavily recommended to read it before the usage.",
 
     Weight = 0.11,
+
+    FallSound = "Metal",
+    VarietySoundX = 1,
+    VarietySoundY = 2,
+
+    OnlyOne = true,
+    OnlyOneMessage = "I have to let others know.",
 
     Action1 = { Name = "Read", Action = InventoryEvents.EquipItemAction, ConsumeItem = false, DisablesPDA = true },
     Action2 = { Name = "Drop", Action = InventoryEvents.DropAction, ConsumeItem = true, DisablesPDA = false },

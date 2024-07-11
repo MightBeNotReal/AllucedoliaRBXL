@@ -9,6 +9,8 @@ local player =  pls.LocalPlayer
 local char =    player.Character
 
 local currentCamera = workspace.CurrentCamera
+local _camera = require(script.Parent:WaitForChild("MovementClient").CameraManager) 
+local ctask = nil
 
 local sounds =  RS:WaitForChild("SchizoItems"):WaitForChild("StrangeSounds")
 local events =  RS:WaitForChild("RemoteEvents")
@@ -80,7 +82,9 @@ rns.Heartbeat:Connect(function(deltaTime)
 					rns.RenderStepped:Wait()
 				end
 			end)
-			ts:Create(currentCamera, TweenInfo.new(1.2, Enum.EasingStyle.Exponential), { FieldOfView = 57 }):Play()
+			ctask = _camera.new(-17, 7, TweenInfo.new(1.2, Enum.EasingStyle.Exponential))
+			ctask:Play()
+            task.delay(2, function() ctask:ModifyTweenInfo(TweenInfo.new(6, Enum.EasingStyle.Exponential)) end)
 
 			local vertPanicEffect = panicScreen.PanicEffectVerticalShoot
 			local horzPanicEffect = panicScreen.PanicEffectHorizontalShoot
@@ -91,8 +95,6 @@ rns.Heartbeat:Connect(function(deltaTime)
 			task.delay(3, function()
 				ts:Create(vertPanicEffect, TweenInfo.new(6, Enum.EasingStyle.Exponential), { ImageTransparency = 1 }):Play()
 				ts:Create(horzPanicEffect, TweenInfo.new(6, Enum.EasingStyle.Exponential), { ImageTransparency = 1 }):Play()
-				
-				ts:Create(currentCamera, TweenInfo.new(6, Enum.EasingStyle.Exponential), { FieldOfView = 70 }):Play()
 			end)
 		end
 	end

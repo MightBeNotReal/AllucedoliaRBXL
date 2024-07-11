@@ -9,6 +9,12 @@ local _animate = require(rs.AnimatingModule)
 local player = pls.LocalPlayer
 local char = player.Character
 
+local _camera = require(char.MovementClient.CameraManager)
+local _ctask = nil
+
+local connection = nil
+local inputConnection = nil
+
 local mouse = player:GetMouse()
 
 local camera = workspace.CurrentCamera
@@ -35,11 +41,35 @@ local idle = _animate.new("rbxassetid://18215446273", char:FindFirstChildOfClass
 idle:Play(0.4)
 
 mouse.Button1Down:Connect(function()
-	ts:Create(camera, TweenInfo.new(0.8, Enum.EasingStyle.Circular), { FieldOfView = 28 }):Play()
+	_ctask = _camera.new(-45, 3600, TweenInfo.new(0.8, Enum.EasingStyle.Circular))
+	_ctask:Play()
 end)
 
 mouse.Button1Up:Connect(function()
-	ts:Create(camera, TweenInfo.new(0.8, Enum.EasingStyle.Circular), { FieldOfView = 70 }):Play()
+	_ctask:Stop()
+end)
+
+player.InHand.ChildRemoved:Connect(function(child)
+	if child.Name == "DC-17Manual" then
+		idle:Stop(0.4)
+
+		char.Humanoid:UnequipTools()
+		camera.CameraType = Enum.CameraType.Custom
+
+		if connection ~= nil then connection:Disconnect() end
+		if inputConnection ~= nil then inputConnection:Disconnect() end
+
+		char.Humanoid.AutoRotate = true
+
+		screenGui:Destroy()
+
+		rs.ItemInfo["DC-17Manual"].UnfreezeMePlease:FireServer()
+
+		ts:Create(char["Right Arm"], TweenInfo.new(0.9, Enum.EasingStyle.Quint), { Transparency = 0 }):Play()
+        ts:Create(char["Left Arm"], TweenInfo.new(0.9, Enum.EasingStyle.Quint), { Transparency = 0 }):Play()
+
+		if _ctask ~= nil then _ctask:Stop() end
+	end
 end)
 
 task.wait(1.4)
@@ -53,7 +83,6 @@ ts:Create(char["Right Arm"], TweenInfo.new(0.9, Enum.EasingStyle.Quint), { Trans
 ts:Create(char["Left Arm"], TweenInfo.new(0.9, Enum.EasingStyle.Quint), { Transparency = 0.75 }):Play()
 
 char.Humanoid.AutoRotate = false
-local connection = nil
 connection = rns.RenderStepped:Connect(function(delta)
 	local mp = Vector2.new(mouse.X, mouse.Y)
 	local centre = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
@@ -104,13 +133,11 @@ end)
 
 task.wait(1.8)
 
-UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
+inputConnection = UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 	if gameProcessedEvent then return end
 
-	local done = false
 	if input.KeyCode == Enum.KeyCode.Q then
-		if done then return end
-		done = true
+		inputConnection:Disconnect()
 
 		ts:Create(char["Right Arm"], TweenInfo.new(0.9, Enum.EasingStyle.Quint), { Transparency = 0 }):Play()
         ts:Create(char["Left Arm"], TweenInfo.new(0.9, Enum.EasingStyle.Quint), { Transparency = 0 }):Play()
@@ -123,7 +150,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 
 		connection:Disconnect()
 
-		ts:Create(camera, TweenInfo.new(0.6), { CFrame = char.Head.CFrame }):Play()
+		ts:Create(camera, TweenInfo.new(0.6), { CFrame = char.Head.CFrame + char.Head.CFrame.UpVector }):Play()
 		task.delay(0.7, function() camera.CameraType = Enum.CameraType.Custom end)
 
 		callback.Event:Once(function()
@@ -131,11 +158,11 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 			screenGui:Destroy()
 			
 			rs.ItemInfo["DC-17Manual"].UnfreezeMePlease:FireServer()
-	
-			char.Humanoid.AutoRotate = true
-			char.Humanoid:UnequipTools()
 
-			ts:Create(camera, TweenInfo.new(0.8, Enum.EasingStyle.Circular), { FieldOfView = 70 }):Play()
+			char.Humanoid:UnequipTools()
+			char.Humanoid.AutoRotate = true
+
+			if _ctask ~= nil then _ctask:Stop() end
 			tool:Destroy()
 		end)
 	end

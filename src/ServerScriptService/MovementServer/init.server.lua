@@ -25,16 +25,9 @@ pl.PlayerAdded:Connect(function(player)
 
 	player.CharacterAdded:Connect(function(character)
 		_walkState.ChangeWalkSpeed(player, 16)
-
-		rs.RemoteEvents.Movement.BobbleEvent:FireClient(player, "Ended")
-		
 		stamina.Value = MaxStamina
 		
-		character.Humanoid.Died:Connect(function()
-			_walkState.ChangeWalkSpeed(player, 0)
-
-			rs.RemoteEvents.Movement.BobbleEvent:FireClient(player, "Ended")
-		end)
+		character.Humanoid.Died:Connect(function() _walkState.ChangeWalkSpeed(player, 0) end)
 	end)
 end)
 
