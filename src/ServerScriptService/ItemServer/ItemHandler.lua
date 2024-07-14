@@ -40,6 +40,26 @@ ItemActions["EquipDC-17Manual"] = function(player): ()
     end)
 end
 
+ItemActions["PickUpDC-17Manual"] = function(player, callback): ()
+    local tool = ReplicatedStorage.ItemInfo["DC-17Manual"]:FindFirstChildOfClass("Tool"):Clone()
+    tool.Parent = player.Character
+
+    for _, v in tool:GetDescendants() do
+        if v:IsA("BasePart") then
+            v.CanCollide = false 
+            v.CanQuery = false
+        end
+    end
+
+    player.Character:FindFirstChildOfClass("Humanoid"):EquipTool(tool)
+    callback.OnServerEvent:Once(function()
+        task.wait(0.6)
+
+        player.Character:FindFirstChildOfClass("Humanoid"):UnequipTools()
+        callback:Destroy()
+    end)
+end
+
 ItemActions.DropItemsAndReset = function(player: Player): ()
     local char = player.Character
     if char == nil then return end

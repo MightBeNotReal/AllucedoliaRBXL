@@ -232,6 +232,7 @@ local function Animation(deathGui: ScreenGui)
 			task.cancel(loadTask)
 
 			sef:ModifyLifetime(0)
+			sef:ModifyIntensity(0)
 
 			sounds.Typing.Fan:Stop()
 			sounds.Death.WAKEUP:Play()
@@ -397,6 +398,8 @@ local function Animation(deathGui: ScreenGui)
 		task.wait(12)
 	
 		sef:ModifyLifetime(0)
+		sef:ModifyIntensity(0)
+		
 		for _, v in deathGui.LoadingFrame:GetDescendants() do
 			if v:IsA("UIStroke") then
 				task.spawn(function()

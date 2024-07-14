@@ -38,15 +38,15 @@ local skipStaticFrames = {
 
 local intenPerEvent = {
     TrailStatic = 0.02,
-    GUIBlink = 0.04,
-    GUIJump = 0.07,
-    Blackout = 0.2,
-    ERROR = 0.27,
+    GUIBlink = 0.09,
+    GUIJump = 0.18,
+    Blackout = 0.27,
+    ERROR = 0.40,
 }
 
 local StaticEvents = {} do
     StaticEvents.RollEvents = function(self): string
-        if self.intensity <= 0 then return nil end
+        if self.intensity <= intenPerEvent["TrailStatic"] then return nil end
 
         local event = nil
         repeat

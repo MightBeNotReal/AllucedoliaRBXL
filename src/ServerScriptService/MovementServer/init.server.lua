@@ -33,7 +33,7 @@ end)
 
 rs.RemoteEvents.Movement.PlayerCameraUpdateEvent.OnServerEvent:Connect(function(_, neck, value)
 	if neck == nil or neck.C0 == nil then return end
-	ts:Create(neck, TweenInfo.new(0.13), { C0 = value }):Play()
+	neck.C0 = value
 end)
 
 rs.RemoteEvents.Movement.SprintEvent.OnServerEvent:Connect(function(player, state)

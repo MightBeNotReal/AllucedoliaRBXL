@@ -3,12 +3,15 @@ local char = player.Character
 
 local humanoid = char:WaitForChild("Humanoid")
 local HumanoidRootPart = char:WaitForChild("HumanoidRootPart")
+local Lighting = game:GetService("Lighting")
 
 local RunService = game:GetService("RunService")
 local rs = game:GetService("ReplicatedStorage")
 local uis = game:GetService("UserInputService")
 local gs = game:GetService("GuiService")
 local ts = game:GetService("TweenService")
+
+local _shake = require(rs.CameraShake)
 
 local _camera = require(script:WaitForChild("CameraManager"))
 local _ctask = nil
@@ -33,10 +36,13 @@ local interactingAnimations = {
 
 local camera = workspace.CurrentCamera
 
+local cameraRate = .4
 local rate = .005
 local runEffectsRate = 3
+
 local clonesCount = 3
 
+local lastUpdateCamera = 0
 local lastUpdate = 0
 local lastUpdateRunEffects = 0
 
@@ -81,6 +87,9 @@ end)
 
 uis.InputBegan:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.LeftShift and humanoid.MoveDirection.Magnitude > 0 then
+		for _, v in humanoid.Animator:GetPlayingAnimationTracks() do
+			if table.find(aimingAnimations, v.Animation.AnimationId) or table.find(interactingAnimations, v.Animation.AnimationId) then return end
+		end
 		rs.RemoteEvents.Movement.SprintEvent:FireServer("Began")
 	end
 end)
@@ -145,6 +154,12 @@ RunService.RenderStepped:Connect(function(step)
 
 	ts:Create(cursor.Crosshair, TweenInfo.new(0.2), { Rotation = turn * 2.7 }):Play()
 
+	if turn < 0 then
+		Lighting.TurnBlur.Size = turn * -2.1
+	else
+		Lighting.TurnBlur.Size = turn * 2.1
+	end
+
 	local currentTime = tick()
 	if humanoid.MoveDirection.Magnitude > 0 and humanoid.Health > 0 then
 		local bobbleX = math.cos(currentTime * 10) * bobblespeed
@@ -187,29 +202,33 @@ RunService.RenderStepped:Connect(function(step)
 			ts:Create(gui.Cursor.Stroke.UIStroke, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { Thickness = 0 }):Play()
 
 		elseif not aiming and gui.Cursor.Crosshair.ImageTransparency ~= 1 then
-			task.wait(2)
-
-			ts:Create(gui.Cursor.Crosshair, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { ImageTransparency = 1 }):Play()
-			ts:Create(gui.Cursor.Stroke.UIStroke, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { Thickness = 3 }):Play()
+			task.delay(2, function()
+				ts:Create(gui.Cursor.Crosshair, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { ImageTransparency = 1 }):Play()
+				ts:Create(gui.Cursor.Stroke.UIStroke, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { Thickness = 3 }):Play()
+			end)
 
 		end	
 
 		if interacting then
 			local interactDirection = HumanoidRootPart.CFrame:ToObjectSpace(CFrame.new(interactionInterestPos)).LookVector
             local changeValueL = CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(-90), 0) 
-				* CFrame.Angles(math.asin(interactDirection.X), 0, -math.asin(interactDirection.Y))
+				* CFrame.Angles(math.asin(interactDirection.X), 0, math.asin(interactDirection.Y))
 
+			lShoulder.C0 = changeValueL
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, changeValueL)
 
 		end
 
 		if aiming then
 			local changeValueL = CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(-90), 0) 
-				* CFrame.Angles(math.asin(camDirection.X), 0, -math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, math.rad(turn))
+				* CFrame.Angles(math.asin(camDirection.X), 0, -math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, math.rad(turn) / 3.4)
 
 			local changeValueR = CFrame.new(rx, ry, rz) * CFrame.Angles(0, math.rad(90), 0)
 				* CFrame.Angles(math.asin(camDirection.X), 0, math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, -math.rad(turn))
 			
+			lShoulder.C0 = changeValueL
+			rShoulder.C0 = changeValueR
+
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, changeValueL)
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(rShoulder, changeValueR)
 			
@@ -280,7 +299,25 @@ RunService.PreRender:Connect(function()
 		table.insert(cursorClones, 1, newClone)
 	end
 	
+	if now - lastUpdateCamera >= cameraRate then
+		if humanoid.MoveDirection.Magnitude > 0 and humanoid.WalkSpeed > 0 then
+			lastUpdateCamera = now
+
+			local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
+				camera.CFrame = camera.CFrame * cfShake
+			end)
+			cs:Start()
+			if humanoid.WalkSpeed > 16 then
+				cs:ShakeOnce(1.7, 3, 0.07, 0.17, Vector3.new(0.5, 0, 0.5), Vector3.new(1.7, 0, 1.7))
+			else
+				cs:ShakeOnce(1, 2, 0.14, 0.26, Vector3.new(0.4, 0, 0.4), Vector3.new(1, 0, 1))
+			end
+		end
+	end
+
 	if now - lastUpdateRunEffects >= runEffectsRate then
+		lastUpdateRunEffects = now
+
 		local RunBlur = game:GetService("Lighting").RunBlur
 		local ColorCorrection = game:GetService("Lighting").RunCorrectionEffects
 

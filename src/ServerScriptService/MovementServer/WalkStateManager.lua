@@ -29,8 +29,8 @@ Manager.SpeedState = {
 Manager.SpeedValues = {
     [0] = 4,
     [1] = 16,
-    [2] = 27,
-    [3] = 32
+    [2] = 32,
+    [3] = 27
 }
 
 Manager.WeightStaminaConsumption = {
@@ -68,6 +68,13 @@ Manager.GetWalkState = function(player: Player): number
     return Manager.SpeedState.Downed
 end
 
+Manager.GetWalkStateData = function(player: Player): WalkStateData
+    for _, v in currentStoredStates do
+        if v.Player == player then return v end
+    end
+    return nil
+end
+
 Manager.GetClosestThreshold = function(table, value): number
     for i, v in pairs(table) do
         if i >= value then return v end
@@ -89,7 +96,10 @@ Manager.GetStaminaRegen = function(player: Player): number
 end
 
 Manager.GetSpeedLose = function(player: Player): number
-    return Manager.GetClosestThreshold(Manager.WeightStaminaConsumption, _mobState.Weight(player))
+    local modifier = 1
+    if Manager.GetWalkStateData(player).AdrenalineRush > 0 then modifier = 2 end
+
+    return Manager.GetClosestThreshold(Manager.WeightStaminaConsumption, _mobState.Weight(player)) / modifier
 end
 
 Manager.newStateData = function(player: Player): WalkStateData
@@ -107,13 +117,6 @@ Manager.newStateData = function(player: Player): WalkStateData
     }, Manager)
 
     return self
-end
-
-Manager.GetWalkStateData = function(player: Player): WalkStateData
-    for _, v in currentStoredStates do
-        if v.Player == player then return v end
-    end
-    return nil
 end
 
 Manager.ChangeWalkSpeed = function(player: Player, walkSpeed: number, independent: false): ()
@@ -170,7 +173,7 @@ Manager.UpdateRunningState = function(player: Player): ()
 
     if data.CurrentState == Manager.SpeedState.Downed then return 
     elseif data.CurrentState == Manager.SpeedState.Walking then
-        if _mobState.Stamina(player) <= LOW_EXHAUSTION_THRESHOLD then 
+        if player.Stamina.Value <= LOW_EXHAUSTION_THRESHOLD then 
             hum.WalkSpeed = Manager.SpeedValues[Manager.SpeedState.RunningLow] - Manager.GetSpeedLose(player)
             data.CurrentState = Manager.SpeedState.RunningLow
         else 
@@ -196,6 +199,11 @@ RunService.Heartbeat:Connect(function()
             v.Player.Stamina.Value = math.clamp(v.Player.Stamina.Value - Manager.GetStaminaCost(v.Player), 0, 2500)
             if v.Player.Stamina.Value <= LATE_EXHAUSTION_THRESHOLD then v.HardDamage = math.clamp(v.HardDamage + (LATE_EXHAUSTION_THRESHOLD - v.Player.Stamina.Value) / 175, 0, 2) end
             
+            if v.Player.Stamina.Value <= LOW_EXHAUSTION_THRESHOLD then
+                v.Player.Character.Humanoid.WalkSpeed = Manager.SpeedValues[Manager.SpeedState.RunningLow] - Manager.GetSpeedLose(v.Player)
+                v.CurrentState = Manager.SpeedState.RunningLow
+            end
+
             if v.Player.Stamina.Value <= 0 then Manager.UpdateRunningState(v.Player) end
         else 
             v.Player.Stamina.Value = math.clamp(v.Player.Stamina.Value + Manager.GetStaminaRegen(v.Player), 0, 2500)

@@ -13,6 +13,10 @@ local inventoryEvents = events.Inventory
 
 local bindEvents = sss.ServerBindables
 
+local inAnimationTable = {
+    "rbxassetid://18189557586"
+}
+
 events.ItemActions.EquipItemAction.OnServerEvent:Connect(function(player, itemName) _handler["Equip".. itemName](player) end)
 
 local function FindItemInPlayer(player, itemName): boolean
@@ -37,6 +41,10 @@ callback.OnInvoke = function(player: Player, item)
         return player, false
     end
 
+    for _, v in player.Character.Humanoid.Animator:GetPlayingAnimationTracks() do
+        if table.find(inAnimationTable, v.Animation.AnimationId) then return player, false end
+    end
+
     if player.InHand:FindFirstChildOfClass("Model") then return player, false end
 
     if _itemInfo[itemName].OnlyOne and FindItemInPlayer(player, itemName) then 
@@ -56,4 +64,11 @@ callback.OnInvoke = function(player: Player, item)
     else rs.RemoteEvents.Inventory.InteractionInterestUpdate:FireClient(player, item.Position) end
 
     return player, true
+end
+
+rs.RemoteEvents.ItemActions.UpdatePickupAnim.OnServerInvoke = function(player, itemName)
+    local evCallback = Instance.new("RemoteEvent", rs)
+    _handler["PickUp".. itemName](player, evCallback)
+
+    return evCallback
 end

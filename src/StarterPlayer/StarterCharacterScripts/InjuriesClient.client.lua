@@ -350,14 +350,14 @@ rs.RemoteEvents.Injuries.AdrenalineRush.OnClientEvent:Connect(function(state)
 	if state and not adrenalineRush then
 		if connection ~= nil then task.cancel(connection) end
 
-		adrenalineRushEffect.Brightness, adrenalineRushEffect.Contrast, adrenalineRushEffect.Saturation = -0.075, -0.040, -0.05
+		adrenalineRushEffect.Brightness, adrenalineRushEffect.Contrast, adrenalineRushEffect.Saturation = -0.08, -0.040, -0.05
 		adrenalineRushEffect.TintColor = Color3.fromRGB(210, 230, 255)
 
-		ts:Create(adrenalineRushEffect, TweenInfo.new(1.2, Enum.EasingStyle.Exponential), { Brightness = -0.155, Contrast = -0.075, Saturation = -0.1 }):Play()
+		ts:Create(adrenalineRushEffect, TweenInfo.new(1.2, Enum.EasingStyle.Exponential), { Brightness = -0.16, Contrast = -0.08, Saturation = -0.1 }):Play()
 
 		ctask = _camera.new(-17, 3600, TweenInfo.new(0.8, Enum.EasingStyle.Exponential))
 		ctask:Play()
-		
+
 	elseif not state then
 		connection = task.spawn(function()
 			ts:Create(adrenalineRushEffect, TweenInfo.new(4, Enum.EasingStyle.Exponential), { 

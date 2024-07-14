@@ -165,8 +165,6 @@ uis.InputBegan:Connect(function(input, chat)
 
 		reloadWeapon:FireServer(gun)
 
-		aimingDebounce = 3
-
 	end
 	
 	if input.UserInputType == Enum.UserInputType.MouseButton3 then

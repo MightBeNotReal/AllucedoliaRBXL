@@ -217,7 +217,7 @@ local function OnInput(input, Chat)
 
 	local GetKeyCode = input.KeyCode
 	if GetKeyCode == Enum.KeyCode.Q then
-		if not PDAOutState and Humanoid.WalkSpeed == 0 then return end
+		if (not PDAOutState and Humanoid.WalkSpeed == 0) or pl.InHand:FindFirstChildOfClass("BoolValue") then return end
 		if debounces[1] ~= nil or combatMode then return end
 		
 		if currentAnimTrack ~= nil then
@@ -543,29 +543,17 @@ pl.Inventory.ChildAdded:Connect(function(child)
 		blocked = true
 
 		local callback = Instance.new("BindableEvent")
-		callback.Event:Once(function()
-			blocked = false
-
-			task.wait(0.6)
-
-			character:FindFirstChildOfClass("Humanoid"):UnequipTools()
-		end)
-
 		_animate.new("rbxassetid://18189557586", character:FindFirstChildOfClass("Humanoid").Animator, { speed = 0.7, eventCallback = _animate.AnimationEvents.Keyframe,
 	        targetKeyframe = "PullBack", callbackEvent = callback }):Play(0.6)
 
+		local sCallback = rs.RemoteEvents.ItemActions.UpdatePickupAnim:InvokeServer("DC-17Manual")
+		callback.Event:Once(function() 
+			blocked = false 
+			
+			sCallback:FireServer()
 
-		local tool = rs.ItemInfo["DC-17Manual"]:FindFirstChildOfClass("Tool"):Clone()
-		tool.Parent = character
-
-		for _, v in tool:GetDescendants() do
-			if v:IsA("BasePart") then
-				v.CanCollide = false 
-				v.CanQuery = false
-			end
-		end
-
-		character:FindFirstChildOfClass("Humanoid"):EquipTool(tool)
+			callback:Destroy()
+		end)
 	end
 end)
 

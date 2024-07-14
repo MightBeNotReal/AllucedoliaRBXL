@@ -12,6 +12,8 @@ local _injury = require(sss.InjuryServer.InjuryModule)
 local _data = require(script.Parent.WeaponData)
 local _itemInfo = require(rs.ItemInfo.ItemInfo)
 
+local _walkState = require(sss.MovementServer.WalkStateManager)
+
 local _animate = require(rs.AnimatingModule)
 -- ]]
 
@@ -33,6 +35,7 @@ local ServerAimedEv =        sss.ServerBindables.WeaponBeingAimed
 local animTasks = {}
 local storedGrips = {}
 local smokeTasks = {}
+local storedSmokes = {}
 -- ]]
 
 -- [[ Rigs 'nd stuff
@@ -254,7 +257,7 @@ local WeaponHelpers = {} do
 
         player.Character.Humanoid:UnequipTools()
 
-        AnimUpdateEv:FireClient(player, "UnequipDC-17", "SubscribeOnEvent", { event = "Stopped" })
+        AnimUpdateEv:FireClient(player, "UnequipDC-17", "SubscribeOnEvent", { event = _animate.AnimationEvents.Stopped })
     
         return "Stopped"
     end
@@ -274,10 +277,13 @@ local WeaponHelpers = {} do
             WeaponUIUpdate:FireClient(player, weapon.MovingFrame.JammedStateLabel.JammedState, true)
         end
     
+        local speedModifier = 1
+        if _walkState.GetWalkStateData(player).AdrenalineRush > 0 then speedModifier = 2 end
+
         coroutine.yield("FirstSwoosh")
     
         AnimUpdateEv:FireClient(player, "InspectDC-17", "SubscribeOnEvent", { event = _animate.AnimationEvents.Keyframe, targetKeyframe = "SecondSwoosh", pauseOnTrigger = true })
-        AnimUpdateEv:FireClient(player, "InspectDC-17", "Resume", { speed = 0.5 })
+        AnimUpdateEv:FireClient(player, "InspectDC-17", "Resume", { speed = 0.5 * speedModifier })
     
         local sound = player.Character.PlayedSounds:FindFirstChild("DC-17Inspect")
         if sound then sound:Resume() end
@@ -287,7 +293,7 @@ local WeaponHelpers = {} do
         coroutine.yield("SecondSwoosh")
 
         AnimUpdateEv:FireClient(player, "InspectDC-17", "SubscribeOnEvent", { event = _animate.AnimationEvents.Keyframe, targetKeyframe = "MagOut", pauseOnTrigger = true })
-        AnimUpdateEv:FireClient(player, "InspectDC-17", "Resume", { speed = 0.5 })
+        AnimUpdateEv:FireClient(player, "InspectDC-17", "Resume", { speed = 0.5 * speedModifier })
         
         WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17MagOut", Vector2.new(0, 0))
     
@@ -329,7 +335,7 @@ local WeaponHelpers = {} do
         WeaponHelpers.WeldThing(magWeld, weldPart, magWeld.WeldPart.Value.CFrame:Inverse() * magWeld.CFrame)
         magWeld.Parent = player.Character
 
-        task.delay(0.6, function()
+        task.delay(1.2, function()
             magWeld.Parent = workspace
             magWeld.Weld:Destroy()
     
@@ -392,12 +398,20 @@ local WeaponHandler = {} do
     WeaponHandler.__index = WeaponHandler
 
     function WeaponHandler.HandleEquiping(player, itemName): ()
+        if player.Character:FindFirstChildOfClass("Tool") then return end
+
+        local inAnim = Instance.new("BoolValue", player.InHand)
+        inAnim.Name = "InventoryAnimation"
+
 		local item = player.Inventory:FindFirstChild(itemName)
 		if item then require(item.Data).Aiming = false
         else error("[!> WEAPON HANDLER ERROR <!]: NO ITEM DETECTED IN INVENTORY. DEBUG TRACE: itemName: ".. itemName.. " | player: ".. player.Name) end
 
+        local speedModifier = 1
+        if _walkState.GetWalkStateData(player).AdrenalineRush > 0 then speedModifier = 2 end
+
         AnimUpdateEv:FireClient(player, "Equip".. itemName, "new", { 
-			animationId = WeaponHelpers.GetAnimation(itemName, "Equip"), animator = player.Character.Humanoid.Animator, speed = 1, 
+			animationId = WeaponHelpers.GetAnimation(itemName, "Equip"), animator = player.Character.Humanoid.Animator, speed = 1 * speedModifier, 
             eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "ShowWeapon", responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
 		AnimUpdateEv:FireClient(player, "Equip".. itemName, "Play", { transitionTime = 0.4 })
 
@@ -444,6 +458,8 @@ local WeaponHandler = {} do
 
                 require(item.Data).AdditionalJamChance = 0
                 require(item.Data).AdditionalMuzzleChance = 0
+
+                inAnim:Destroy()
 
                 connection:Disconnect()
                 connection2:Disconnect()
@@ -500,10 +516,13 @@ local WeaponHandler = {} do
         ServerAimedEv:Fire(player, true)
         require(InHandItem.Data).Softblocked = true
 
+        local speedModifier = 1
+        if _walkState.GetWalkStateData(player).AdrenalineRush > 0 then speedModifier = 2 end
+
         AnimUpdateEv:FireClient(player, "Reload".. tool.Name, "new", { 
-			animationId = WeaponHelpers.GetAnimation(tool.Name, "Reload"), animator = player.Character.Humanoid.Animator, speed = 0.5, 
+			animationId = WeaponHelpers.GetAnimation(tool.Name, "Reload"), animator = player.Character.Humanoid.Animator, speed = 0.87 * speedModifier, 
             eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "MagOut", responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
-		AnimUpdateEv:FireClient(player, "Reload".. tool.Name, "Play", { transitionTime = 0.75 })
+		AnimUpdateEv:FireClient(player, "Reload".. tool.Name, "Play", { transitionTime = 0.27 })
 
         WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Swing", Vector2.new(1, 2))
 
@@ -553,14 +572,17 @@ local WeaponHandler = {} do
             WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Swing", Vector2.new(1, 2))
             sound:Play()
     
-            task.delay(0.5, function()
+            local speedModifier = 1
+            if _walkState.GetWalkStateData(player).AdrenalineRush > 0 then speedModifier = 2 end
+
+            task.delay(0.5 / speedModifier, function()
                 sound:Pause()
             end)
-    
+
             AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "new", { 
-                animationId = WeaponHelpers.GetAnimation(tool.Name, "Inspect"), animator = player.Character.Humanoid.Animator, speed = 0.5, 
+                animationId = WeaponHelpers.GetAnimation(tool.Name, "Inspect"), animator = player.Character.Humanoid.Animator, speed = 0.5 * speedModifier, 
                 eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "FirstSwoosh", pauseOnTrigger = true, responseEvent = AnimUpdateEv })
-            AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "Play", { transitionTime = 0.75 })
+            AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "Play", { transitionTime = 0.4 })
     
             local taskCoro = coroutine.create(WeaponHelpers["Inspect".. tool.Name])
             coroutine.resume(taskCoro, player, model)
@@ -581,9 +603,12 @@ local WeaponHandler = {} do
                 task.cancel(animTasks[tool])
             end
 
+            local speedModifier = 1
+            if _walkState.GetWalkStateData(player).AdrenalineRush > 0 then speedModifier = 2 end
+
             AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "SubscribeOnEvent", { event = _animate.AnimationEvents.Stopped })
             AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "UpdateClientCallback", { callbackEvent = AnimQueueUpd })
-            AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "Resume", { speed = 0.5 })
+            AnimUpdateEv:FireClient(player, "Inspect".. tool.Name, "Resume", { speed = 0.5 * speedModifier })
     
             local mag = player.Character:FindFirstChild("Mag".. tool.Name)
     
@@ -642,7 +667,7 @@ local WeaponHandler = {} do
             AnimUpdateEv:FireClient(player, "SafetyStart".. tool.Name, "new", { 
                 animationId = WeaponHelpers.GetAnimation(tool.Name, "SafetyStart"), animator = player.Character.Humanoid.Animator, speed = 1, 
                 eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "End", pauseOnTrigger = true, responseEvent = AnimUpdateEv })
-            AnimUpdateEv:FireClient(player, "SafetyStart".. tool.Name, "Play", { transitionTime = 0.4 })
+            AnimUpdateEv:FireClient(player, "SafetyStart".. tool.Name, "Play", { transitionTime = 0.37 })
 
             local connection = nil
             connection = AnimUpdateEv.OnServerEvent:Connect(function(pl, trigger)
@@ -693,19 +718,19 @@ local WeaponHandler = {} do
             require(inHandItem.Data).Aiming = true
             storedGrips[tool] = tool.Grip
     
-            ts:Create(tool, TweenInfo.new(0.7, Enum.EasingStyle.Quad), { Grip = WeaponsStuffRig[tool.Name.. "BetterGrip"].Grip}):Play()
+            ts:Create(tool, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Grip = WeaponsStuffRig[tool.Name.. "BetterGrip"].Grip}):Play()
     
             AnimUpdateEv:FireClient(player, "StartAim".. tool.Name, "new", { 
                 animationId = WeaponHelpers.GetAnimation(tool.Name, "StartAim"), animator = player.Character.Humanoid.Animator, speed = 1, 
                 eventCallback = _animate.AnimationEvents.None, responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
-            AnimUpdateEv:FireClient(player, "StartAim".. tool.Name, "Play", { transitionTime = 0.24 })
+            AnimUpdateEv:FireClient(player, "StartAim".. tool.Name, "Play", { transitionTime = 0.14 })
     
             WeaponHelpers.UpdateFiringState(player, tool.Name, inHandItem)
             ServerAimedEv:Fire(player, true)
         else
-            require(inHandItem.Data).Aiming = false
+            task.delay(1, function() require(inHandItem.Data).Aiming = false end)
     
-            ts:Create(tool, TweenInfo.new(0.7, Enum.EasingStyle.Quad), { Grip = storedGrips[tool] }):Play()
+            ts:Create(tool, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Grip = storedGrips[tool] }):Play()
     
             WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Swing", Vector2.new(1, 2))
     
@@ -737,7 +762,7 @@ local WeaponHandler = {} do
             WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Slide", Vector2.new(0, 0))
 
             AnimUpdateEv:FireClient(player, "Slide".. tool.Name, "new", { 
-                animationId = WeaponHelpers.GetAnimation(tool.Name, "Slide"), animator = player.Character.Humanoid.Animator, speed = 1, 
+                animationId = WeaponHelpers.GetAnimation(tool.Name, "Slide"), animator = player.Character.Humanoid.Animator, speed = 0.7, 
                 eventCallback = _animate.AnimationEvents.None, responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
             AnimUpdateEv:FireClient(player, "Slide".. tool.Name, "Play", { transitionTime = 0.4 })
         
@@ -800,13 +825,18 @@ local WeaponHandler = {} do
         end
     
         local damage = _data[tool.Name].Damage
-        if char then damage *= 5 end
+        if char then damage *= 4 end
 
         local range = _data[tool.Name].Range
     
         local bulletSpawnPoint = tool.Model.MovingFrame.BulletSpawnHere
     
         local direction = (mousePos - bulletSpawnPoint.Position) * range
+        if player.Character.Humanoid.MoveDirection.Magnitude > 0 then
+            local actualPos = mousePos + Vector3.new(math.random(1, 4), math.random(1, 4), math.random(1, 4))
+
+            direction = (actualPos - bulletSpawnPoint.Position) * range
+        end
     
         local rayParams = RaycastParams.new()
         rayParams.FilterDescendantsInstances = {player.Character}
@@ -839,9 +869,7 @@ local WeaponHandler = {} do
     
         if flashCreated then
             for _, v in tool.Model.Barrel.MuzzleFlash:GetChildren() do
-                task.spawn(function()
-                    ts:Create(v, TweenInfo.new(0.2), { Transparency = math.random(0.02, 0.3) }):Play()
-                end)
+                v.Transparency = 0.02
             end
             tool.Model.Barrel.MuzzleFlash.FrontFace.ShootLight.Enabled = true
             tool.Model.Barrel.MuzzleFlash.FrontFace.Attachment.Funny.Enabled = true
@@ -851,20 +879,22 @@ local WeaponHandler = {} do
         gunSmoke:Emit(70)
         
         if flashCreated then
-            task.delay(0.25, function()
+            task.delay(0.2, function()
                 if tool:FindFirstChild("Model") == nil then return end
     
                 for _, v in tool.Model.Barrel.MuzzleFlash:GetChildren() do
                     task.spawn(function()
-                        ts:Create(v, TweenInfo.new(0.2), { Transparency = 1 }):Play()
+                        ts:Create(v, TweenInfo.new(0.3), { Transparency = 1 }):Play()
                     end)
                 end
         
-                ts:Create(tool.Model.Barrel.MuzzleFlash.FrontFace.ShootLight, TweenInfo.new(0.2), { Brightness = 0 }):Play()
-                ts:Create(tool.Model.Barrel.MuzzleFlash.FrontFace.Attachment.Funny, TweenInfo.new(0.25), { Brightness = 0 }):Play()
+                task.delay(0.14, function()
+                    ts:Create(tool.Model.Barrel.MuzzleFlash.FrontFace.ShootLight, TweenInfo.new(0.26), { Brightness = 0 }):Play()
+                    ts:Create(tool.Model.Barrel.MuzzleFlash.FrontFace.Attachment.Funny, TweenInfo.new(0.26), { Brightness = 0 }):Play()
+                end)
             end)
             data.AdditionalMuzzleChance = math.clamp(data.AdditionalMuzzleChance - 0.12, 0, 1)
-        else data.AdditionalMuzzleChance = math.clamp(data.AdditionalMuzzleChance + 0.08, 0, 1) end
+        else data.AdditionalMuzzleChance = math.clamp(data.AdditionalMuzzleChance + 0.17, 0, 1) end
     
         WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Shoot", Vector2.new(0, 0))
     
@@ -991,15 +1021,29 @@ local WeaponHandler = {} do
     
         local smoke = tool.Model.MovingFrame.GunSmoke.SmokeEffect
         local chamberSmoke = tool.Model.MovingFrame.AdditionalGunSmoke.SmokeEffect
-        local realSmoke = tool.Model.MovingFrame.MuzzleFlash.Smoke
     
         if smokeTasks[tool] ~= nil then
             task.cancel(smokeTasks[tool])
         end
-    
+
         smokeTasks[tool] = task.spawn(function()
-            realSmoke.Enabled = true
-    
+            local leftoverSmoke = storedSmokes[tool]
+            if leftoverSmoke == nil then
+                leftoverSmoke = tool.Model.MovingFrame.MuzzleFlash:Clone()
+                leftoverSmoke.Anchored = true
+                leftoverSmoke.Parent = workspace
+
+                storedSmokes[tool] = leftoverSmoke
+
+                ds:AddItem(leftoverSmoke, 20)
+                leftoverSmoke.Destroying:Once(function()
+                    storedSmokes[tool] = nil
+                end)
+            else
+                ds:AddItem(leftoverSmoke, 20)
+            end
+            
+            leftoverSmoke.Smoke.Enabled = true
             task.wait(2)
     
             smoke.Enabled = true
@@ -1012,7 +1056,7 @@ local WeaponHandler = {} do
     
             task.wait(2)
     
-            realSmoke.Enabled = false
+            leftoverSmoke.Smoke.Enabled = false
 
             data.AdditionalJamChance = 0
             data.AdditionalMuzzleChance = 0
