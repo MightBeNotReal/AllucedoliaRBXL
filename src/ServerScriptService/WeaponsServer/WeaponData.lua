@@ -54,7 +54,20 @@ local WeaponData = {} do
         JamChance = 0.03,
         AddJamChancePerShot = 0.006,
 
-        PenetrationChance = 0.75
+        PenetrationChance = 0.75,
+
+        Animations = {
+            Equip = "rbxassetid://16725542792",
+            Unequip = "rbxassetid://16723389411",
+            Slide = "rbxassetid://16643616095",
+            Reload = "rbxassetid://18484878432",
+            Inspect = "rbxassetid://16762920486",
+            SafetyStart = "rbxassetid://18104633675",
+            SafetyEnd = "rbxassetid://17898031675",
+            StartAim = "rbxassetid://16643661830",
+            StopAim = "rbxassetid://16643667052",
+            Fire = "rbxassetid://18261211604"
+        }
     }
 
     function WeaponData.GetWeaponType(weapon): string

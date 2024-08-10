@@ -54,8 +54,10 @@ local BASE_STAMINA_COST = 4
 local BASE_STAMINA_REGEN = 3
 
 Manager.GetWalkState = function(player: Player): number
+    if player == nil then return end
+
+    if player.Character == nil then return Manager.SpeedState.Downed end
     local char = player.Character
-    if char == nil then return Manager.SpeedState.Downed end
 
     local hum = char:FindFirstChildOfClass("Humanoid")
     if hum == nil then return Manager.SpeedState.Downed end
@@ -120,8 +122,8 @@ Manager.newStateData = function(player: Player): WalkStateData
 end
 
 Manager.ChangeWalkSpeed = function(player: Player, walkSpeed: number, independent: false): ()
+    if player.Character == nil then return Manager.SpeedState.Downed end
     local char = player.Character
-    if char == nil then return end
 
     local hum = char:FindFirstChildOfClass("Humanoid")
     if hum == nil then return end
@@ -132,7 +134,9 @@ Manager.ChangeWalkSpeed = function(player: Player, walkSpeed: number, independen
         table.insert(currentStoredStates, data)
     end
 
-    hum.WalkSpeed = math.clamp(walkSpeed, 0, 32)
+    if independent then hum.WalkSpeed = math.clamp(walkSpeed, 0, 32)
+    else hum.WalkSpeed = math.clamp(walkSpeed, 0, 32) - (Manager.GetSpeedLose(player) + _mobState.GetInjuriesMovementDebuff(player)) end
+    
     if not independent then data.CurrentState = Manager.GetWalkState(player) end
 end
 
@@ -157,8 +161,8 @@ Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
 end
 
 Manager.UpdateRunningState = function(player: Player): ()
+    if player.Character == nil then return Manager.SpeedState.Downed end
     local char = player.Character
-    if char == nil then return end
 
     local hum = char:FindFirstChildOfClass("Humanoid")
     if hum == nil then return end

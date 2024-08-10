@@ -75,7 +75,7 @@ local function bleedingAnimation(player)
         BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
         Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
 
-    sss.ServerBindables.StopPlayerFromMoving:Fire(player, true)
+    _walkState.ChangeWalkSpeed(player, 0)
     rs.RemoteEvents.Injuries.UpdateUIBobble:FireClient(player, player)
 
     coroutine.yield("FirstCough")
@@ -353,7 +353,7 @@ pls.PlayerAdded:Connect(function(player)
     
                                     coroutine.resume(taskCoro, player)
                                     if keyframe == "DasEnde" then
-                                        sss.ServerBindables.StopPlayerFromMoving:Fire(player, false)
+                                        _walkState.ChangeWalkSpeed(player, 16)
                                         rs.RemoteEvents.Injuries.UpdateUIBobble:FireClient(player, player)
     
                                         connection:Disconnect()
@@ -373,7 +373,7 @@ pls.PlayerAdded:Connect(function(player)
                                 local velocity = math.max(math.floor(value * 0.75))
     
                                 _sparkles.new({ CFrame = injuries.Parent.Parent.CFrame }, { Xmin = velocity, Xmax = velocity }, { rate = math.random(1, 2), 
-                                size = math.max(0.07 * value, 0.27), color = ColorSequence.new(Color3.fromRGB(170, 0, 0),Color3.fromRGB(140, 0, 0)), 
+                                size = math.max(0.07 * value, 0.14), color = ColorSequence.new(Color3.fromRGB(170, 0, 0),Color3.fromRGB(140, 0, 0)), 
                                 collideable = true, trailLT = 0.07, lightEmission = 0, lifetime = 2, touchedEvent = sss.ServerBindables.Injuries.BloodHitGround }):Emit("Spray")
     
                                 task.delay(0.8, function()

@@ -81,6 +81,7 @@ ItemActions.DropItemsAndReset = function(player: Player): ()
     item:SetPrimaryPartCFrame(char.HumanoidRootPart.CFrame + char.HumanoidRootPart.CFrame.LookVector * 2)
     item.Parent = workspace
 
+    ReplicatedStorage.RemoteEvents.Inventory.PDAPullOutEvent:FireClient(player)
     char:FindFirstChildOfClass("Humanoid"):UnequipTools()
 
     local events = {}

@@ -12,6 +12,7 @@ export type GlitchAction = {
 	TweenInfo: TweenInfo,
 	GlitchCharacters: {string},
 	Suffix: string,
+	Prefix: string,
 	Reversed: boolean,
 	SingleGlitch: boolean,
 	Completed: boolean,
@@ -91,7 +92,9 @@ local StylesFunction = {} do
 
 		while not self.Completed do
 			local Suffix = self.MaintainEndTextAfterGlitch and (Int.Value == #FullString and '' or Suffix) or Suffix
-			self.TextDisplay.Text = FullString:sub(1, Int.Value) .. Suffix
+
+			if self.Prefix ~= nil then self.TextDisplay.Text = self.Prefix.. FullString:sub(1, Int.Value) .. Suffix
+		    else self.TextDisplay.Text = FullString:sub(1, Int.Value) .. Suffix end
 
 			local Letter = FullString:sub(Int.Value, Int.Value)
 
@@ -152,6 +155,7 @@ local StringAction = {} do
 		self.UnglitchedEvent = Instance.new 'BindableEvent'
 
 		self.Suffix = info.Suffix or ''
+		self.Prefix = info.Prefix or ''
 
 		self.TweenInfo = info.TweenInfo or TweenInfo.new(1)
 

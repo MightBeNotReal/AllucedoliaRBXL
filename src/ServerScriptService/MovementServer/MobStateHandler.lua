@@ -7,8 +7,8 @@ Things.MobState = {
     Alive = 3
 }
 
-Things.Stamina = function(player): number return player.Stamina.Value end
-Things.Weight = function(player): number return player.WeightInt.Value end
+Things.Stamina = function(player): number return player:WaitForChild("Stamina").Value end
+Things.Weight = function(player): number return player:WaitForChild("WeightInt").Value end
 
 Things.GetMobState = function(player): ()
     local char = player.Character

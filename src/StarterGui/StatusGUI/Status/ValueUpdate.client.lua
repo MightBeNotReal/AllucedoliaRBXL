@@ -45,12 +45,8 @@ local state = false
 local waitTime = 0
 local bounceWaitTime = 0
 
-local function ScaleToOffset(Scale)
-	local ViewPortSize = workspace.Camera.ViewportSize
-	return ({ViewPortSize.X * Scale[1], ViewPortSize.Y * Scale[2]})
-end
-
 local function GetScaleBasedOnHealth(health)
+	if health <= 0 then return UDim2.fromScale(0, ProgressBar.Size.Y.Scale) end
 	local unit = defaultSize / 100
 	local size = unit * health
 	
@@ -71,7 +67,8 @@ local function UpdateGraphics(health)
 			GetScaleBasedOnHealth(health), 
 			Enum.EasingDirection.InOut,
 			Enum.EasingStyle.Quint,
-			health / 50
+			health / 50,
+			true
 		)
 	
 		fanSound:Play()
@@ -80,7 +77,7 @@ local function UpdateGraphics(health)
 	
 		local healthS = string.format("%.1f", health).. "%"
 		for i = Index, #healthS do
-			if currentAnimation ~= health then return end
+			if currentAnimation ~= health then break end
 	
 			if l then
 				PlaceholderValue.Text = prefix.. string.sub(healthS, 1, Index).. "|"
@@ -115,9 +112,7 @@ local function UpdateGraphics(health)
 		end
 	
 		while task.wait(0.3) do
-			if Index == #healthS or currentAnimation ~= health then 
-				break
-			end
+			if Index == #healthS or currentAnimation ~= health then  break end
 	
 			if l then
 				PlaceholderValue.Text = prefix.. string.sub(healthS, 1, Index)
@@ -141,7 +136,8 @@ hum.Died:Connect(function()
 		fanSound.Volume = 0.5
 	end)
 
-	currentAnimation = -100
+	task.wait(4)
+	script:Destroy()
 end)
 
 hum.HealthChanged:Connect(function(health)
@@ -180,10 +176,7 @@ hum.HealthChanged:Connect(function(health)
 		
 		return
 	end
-	
-	local CSNSMsg = CSNS.FetchMessage("YOU WERE TOO LATE", "healthPlaceholder", player, {
-		IsWarning = false, MessageColor = Color3.fromRGB(0, 0, 0)
-	})
+
 	if health <= 35 and health > 10 then
 		local first = warnMsg.Text ~= "!"
 		
@@ -255,7 +248,8 @@ hum.HealthChanged:Connect(function(health)
 			UDim2.new(0, 0, ProgressBar.Size.Y.Scale, 0), 
 			Enum.EasingDirection.InOut,
 			Enum.EasingStyle.Quint,
-			1
+			1,
+			true
 		)
 		
 		task.wait(math.random(60, 120) / 100)
@@ -302,7 +296,7 @@ hum.HealthChanged:Connect(function(health)
 			fanSound:Stop()
 			fanSound.Volume = 0.5
 			
-			CSNSMsg = CSNS.FetchMessage("System #s8 is not supported anymore. Please visit the closest NSRA MC for maintenance.", "#s8Death", player, {
+			CSNS.FetchMessage("System #s8 is not supported anymore. Please visit the closest NSRA MC for maintenance.", "#s8Death", player, {
 				IsWarning = false, MessageColor = Color3.fromRGB(36, 67, 124)
 			}):PushMessage()
 			

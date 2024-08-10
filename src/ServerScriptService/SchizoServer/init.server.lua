@@ -7,10 +7,13 @@ local SS =        game:GetService("ServerStorage")
 local RS =        game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local _textGlitch = require(RS.EvenSillierTextGlitchEffect)
+
 local _wretch =   require(script.WretchModule)
 local _hallu =    require(script.HallucinationsModule)
 
-local _injury =   require(script.Parent.InjuryServer.InjuryModule)
+local _injury =   require(sss.InjuryServer.InjuryModule)
+local _walk =     require(sss.MovementServer.WalkStateManager)
 
 local _CSNS =     require(RS.CSNSModule)
 
@@ -116,18 +119,20 @@ events.Schizo.CorpseSpotted.OnServerEvent:Connect(function(player)
 end)
 
 local ITISSUFFERING = {
-	"[ WILL YOU HELP IT? ]",
-	"[ CAN YOU HELP IT? ]",
-	"[ MAKE THE PAIN EASIER ]",
-	"[ HELP IT ]",
-	"[ YOU CAN DO IT ]",
-	"[ JUST DO IT ]",
-	"[ IT'S VERY EASY ]"
+	"> WILL YOU HELP IT?",
+	"> CAN YOU HELP IT?",
+	"> MAKE THE PAIN EASIER",
+	"> HELP IT",
+	"> YOU CAN DO IT",
+	"> JUST DO IT",
+	"> IT'S VERY EASY"
 }
 
 events.Safety.ModsCensorThisGuy.OnServerEvent:Connect(function(player, item, msg)
 	if msg == "WoolfieWithNoCaffeine" then
-		sss.ServerBindables.StopPlayerFromMoving:Fire(player, true)
+		_walk.ChangeWalkSpeed(player, 0)
+
+		require(sss.ItemServer.ItemHandler).DropItemsAndReset(player)
 
 		local censorship = RS.Effects.ITISSUFFERING:Clone()
 		censorship.Parent = player.Character.Head
@@ -137,14 +142,22 @@ events.Safety.ModsCensorThisGuy.OnServerEvent:Connect(function(player, item, msg
 		sound:Play()
 
 		for i = 1, 4 do
+			local text = ITISSUFFERING[math.random(1, #ITISSUFFERING)]
+			local effect = _textGlitch.new(text, censorship[i].TextLabel, 0.062, {text})
+
 			censorship[i].Position = UDim2.fromScale(math.random(-300, 1300) / 1000, math.random(-300, 1300) / 1000)
-			censorship[i].TextLabel.Text = ITISSUFFERING[math.random(1, #ITISSUFFERING)]
+			censorship[i].TextLabel.TextTransparency = math.random(200, 450) / 1000
+
+			effect:Play()
+
 			task.spawn(function()
 				for _ = 0, 36 do
 					task.wait(0.125)
 
+					local newText = ITISSUFFERING[math.random(1, #ITISSUFFERING)]
+					effect:ModifyText(newText)
+
 					censorship[i].Position = UDim2.fromScale(math.random(-300, 1300) / 1000, math.random(-300, 1300) / 1000)
-					censorship[i].TextLabel.Text = ITISSUFFERING[math.random(1, #ITISSUFFERING)]
 				end
 
 				censorship[i]:Destroy()
@@ -153,17 +166,17 @@ events.Safety.ModsCensorThisGuy.OnServerEvent:Connect(function(player, item, msg
 
 		task.wait(4)
 
-		TweenService:Create(sound, TweenInfo.new(1.59, Enum.EasingStyle.Elastic), { Volume = 0 }):Play()
+		TweenService:Create(sound, TweenInfo.new(1.6, Enum.EasingStyle.Elastic), { Volume = 0 }):Play()
 
 		task.wait(1.6)
 
 		censorship:Destroy()
 		sound:Destroy()
 
-		sss.ServerBindables.StopPlayerFromMoving:Fire(player, false)
+		_walk.ChangeWalkSpeed(player, 16)
 		
 	elseif msg == "BadThoughts" then
-		sss.ServerBindables.StopPlayerFromMoving:Fire(player, true)
+		_walk.ChangeWalkSpeed(player, 0)
 
 		require(player.InHand[item.Name].Data).Softblocked = true
 	
@@ -190,7 +203,12 @@ events.Safety.ModsCensorThisGuy.OnServerEvent:Connect(function(player, item, msg
 	
 		if player.Character ~= nil then
 			local hum = player.Character:FindFirstChildOfClass("Humanoid")
-			if hum.Health > 0 then hum.Health = 0 end
+			if hum.Health > 0 then
+				local causeOfDeath = player.Character:FindFirstChild("CauseOfDeath")
+				if causeOfDeath then player.Character.CauseOfDeath.Value = "Why?" end
+				
+				_injury.CreateInjury(_injury.DamageType.Piercing, 100, player, player.Character.Head, true)
+			end
 		end
 	
 		task.wait(12)
@@ -215,21 +233,24 @@ rns.Heartbeat:Connect(function(deltaTime)
 
 			local value = stage.Value
 			if value == 2 then
-				_injury.CreateInjury(_injury.DamageType.BleedingButInternal, 12, nil, i.HumanoidRootPart)
-				_CSNS.FetchMessage("Minor skin infestation detected. It is recommended to take action.", "minorWretch", pls:GetPlayerFromCharacter(i), {
-					IsWarning = false, MessageColor = Color3.fromRGB(36, 67, 124) }):PushMessage()
+				_injury.CreateInjury(_injury.DamageType.BleedingButInternal, 12, nil, i.HumanoidRootPart, false)
+				_CSNS.FetchMessage("Minor skin infestation detected due to parasitical intervention. It is recommended to take action.", 
+					"minorWretch", pls:GetPlayerFromCharacter(i), { IsWarning = false, MessageColor = Color3.fromRGB(36, 67, 124) }):PushMessage()
 			elseif value == 3 then
-				_injury.CreateInjury(_injury.DamageType.BleedingButInternal, 18, nil, i.HumanoidRootPart)
+				require(pls:GetPlayerFromCharacter(i).PlayerData).Rogue = true
+
+				_injury.CreateInjury(_injury.DamageType.BleedingButInternal, 18, nil, i.HumanoidRootPart, false)
 				_CSNS.FetchMessage("Serious parasitic infection detected. Take action immediately.", "seriousWretch", pls:GetPlayerFromCharacter(i), {
 					IsWarning = true, MessageColor = Color3.fromRGB(36, 67, 124) }):PushMessage()
 			elseif value == 4 then
+				require(pls:GetPlayerFromCharacter(i).PlayerData).Role = "WRT"
 				currentWretchInfections[i] = nil
 
 				local causeOfDeath = i:FindFirstChild("CauseOfDeath")
 				if causeOfDeath then
 					causeOfDeath.Value = "Wretched"
 				end
-				i:FindFirstChildOfClass("Humanoid").Health = 0
+				_injury.CreateInjury(_injury.DamageType.BleedingButInternal, 100, pls:GetPlayerFromCharacter(i), i.HumanoidRootPart, false)
 
 				-- TODO: Das Ende, Transformation
 			end

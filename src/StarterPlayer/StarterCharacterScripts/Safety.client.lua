@@ -30,12 +30,19 @@ local errorColorCorrect = ls.ErrorColorCorrection
 local scaryDarkEffect = ls.SCARYDARKEFFECT
 local blur = ls.GOINGBALLISTIC
 
+local weaponNames = {
+    "DC-17",
+    "MKAR-35"
+}
+
 local safeWeaponTexts = {
     "Grab?..",
+    "Pick up?..",
     "I don't need it.",
     "Why?",
     "No need.",
-    "I am safe."
+    "I am safe.",
+    "I don't have to."
 }
 
 local unsafeWeaponNames = {
@@ -43,7 +50,8 @@ local unsafeWeaponNames = {
     "PEACE",
     "HER GIFT",
     "[SAFETY]",
-    "THE WAY OUT"
+    "THE WAY OUT",
+    "THE WANTED"
 }
 
 local unsafeWeaponTexts = {
@@ -52,28 +60,31 @@ local unsafeWeaponTexts = {
     "GRAB IT",
     "THE ONLY WAY",
     "I AM NOT SAFE",
-    "USE IT"
+    "USE IT",
+    "PICK IT UP"
 }
 
 workspace.DescendantAdded:Connect(function(v)
     if v:HasTag("Prompt") then
         if v:IsA("ProximityPrompt") then
             table.insert(proximityPrompts, v)
-            if v:HasTag("WeaponPrompt") and not string.find(v.Parent.Name, "Mag") then table.insert(trackedWeapons, v.Parent) end
+            if v:HasTag("WeaponPrompt") then 
+                if table.find(weaponNames, v.Name) then table.insert(trackedWeapons, v.Parent) end
 
-            if script:GetAttribute("FeelingSafe") == true then
-                v:SetAttribute("Theme", "WeaponSafe")
-                
-                if v.Parent:FindFirstChild("NameV") then
-                    v.ObjectText = v.Parent.NameV.Value
-                else v.ObjectText = v.Parent.Name end
-
-                v.ActionText = safeWeaponTexts[math.random(1, 5)]
-            else
-                v:SetAttribute("Theme", "WeaponUnsafe")
-                v.ObjectText = unsafeWeaponNames[math.random(1, 5)]
-                v.ActionText = unsafeWeaponTexts[math.random(1, 6)]
-            end
+                if script:GetAttribute("FeelingSafe") == true then
+                    v:SetAttribute("Theme", "WeaponSafe")
+                    
+                    if v.Parent:FindFirstChild("NameV") then
+                        v.ObjectText = v.Parent.NameV.Value
+                    else v.ObjectText = v.Parent.Name end
+    
+                    v.ActionText = safeWeaponTexts[math.random(1, #safeWeaponTexts)]
+                else
+                    v:SetAttribute("Theme", "WeaponUnsafe")
+                    v.ObjectText = unsafeWeaponNames[math.random(1, #unsafeWeaponNames)]
+                    v.ActionText = unsafeWeaponTexts[math.random(1, #unsafeWeaponTexts)]
+                end
+            else return end
         end
     end
 end)
@@ -87,7 +98,7 @@ end)
 for _, v in pairs(cs:GetTagged("Prompt")) do
     if v:IsA("ProximityPrompt") then
         table.insert(proximityPrompts, v)
-        if v:HasTag("WeaponPrompt") and not string.find(v.Parent.Name, "Mag") then table.insert(trackedWeapons, v.Parent) end
+        if v:HasTag("WeaponPrompt") and table.find(weaponNames, v.Name) then table.insert(trackedWeapons, v.Parent) else continue end
     end
 end
 
@@ -103,11 +114,11 @@ script:GetAttributeChangedSignal("FeelingSafe"):Connect(function()
                     v.ObjectText = v.Parent.NameV.Value
                 else v.ObjectText = v.Parent.Name end
 
-                v.ActionText = safeWeaponTexts[math.random(1, 5)]
+                v.ActionText = safeWeaponTexts[math.random(1, #safeWeaponTexts)]
             else
                 v:SetAttribute("Theme", "WeaponUnsafe")
-                v.ObjectText = unsafeWeaponNames[math.random(1, 5)]
-                v.ActionText = unsafeWeaponTexts[math.random(1, 6)]
+                v.ObjectText = unsafeWeaponNames[math.random(1, #unsafeWeaponNames)]
+                v.ActionText = unsafeWeaponTexts[math.random(1, #unsafeWeaponTexts)]
             end
         end
     end
@@ -178,7 +189,10 @@ local function Goobery(text, tool)
         deathGui.MainFrame.BackgroundTransparency = 0.001
 
     elseif funnyCounter == 14 then
-        rs.RemoteEvents.Safety.ModsCensorThisGuy:FireServer(tool)
+        rs.RemoteEvents.Safety.ModsCensorThisGuy:FireServer(tool, "BadThoughts")
+
+        require(pl.PlayerScripts.DeathClient.CoolTypewriter).ModifyData("Goodness", -1)
+        require(pl.PlayerScripts.DeathClient.CoolTypewriter).ModifyData("Tiredness", 1)
 
         deathGui.MainFrame.TheCondemned.Text = "YOU REALLY WANT IT?"
 
@@ -213,12 +227,12 @@ local function Goobery(text, tool)
 
         task.wait(1.4)
 
-        local ogCFrame = Vector3.new(currentCamera.CFrame:ToEulerAnglesXYZ())
+        local lookVector = currentCamera.CFrame.LookVector.Unit:Dot(Vector3.new(0, -1, 0))
+        local change = lookVector * 78
 
         currentCamera.CameraType = Enum.CameraType.Scriptable
         ts:Create(currentCamera, TweenInfo.new(1.2, Enum.EasingStyle.Exponential), { 
-            CFrame = CFrame.new(currentCamera.CFrame.Position) * 
-            CFrame.Angles(27, ogCFrame.Y, ogCFrame.Z) }):Play()
+            CFrame = currentCamera.CFrame * CFrame.Angles(math.rad(34 + change), 0, 0) }):Play()
         
         pl.PlayerGui.WeaponRelatedUI.MainFrame.Visible = true
 
@@ -256,6 +270,7 @@ local funnyTexts = {
     "DO NOT.",
     "WHY?",
     "REALLY?",
+    "OF COURSE.",
     "YOU CAN'T.",
     "YOU WON'T.",
     "NOT SO."
@@ -263,6 +278,7 @@ local funnyTexts = {
 
 local funnierTexts = {
     "STOP TRYING.",
+    "IT WON'T DO.",
     "WON'T HELP.",
     "YOU ARE SAFE.",
     "SCARED?",
@@ -284,6 +300,7 @@ rs.RemoteEvents.Weapons.ClientBindables.AnotherSafetyEvent.Event:Connect(functio
     if funnyCounter == 4 then
 
         rs.Sounds.Death.StaticAndGlitching:Play()
+        rs.Sounds.Death.StaticAndGlitching.TimePosition = math.random(1000, 16000) / 1000
 
         task.spawn(function() DONOT(0.7) end)
         Goobery(funnyTexts[math.random(1, 6)])
@@ -291,6 +308,7 @@ rs.RemoteEvents.Weapons.ClientBindables.AnotherSafetyEvent.Event:Connect(functio
     elseif funnyCounter == 9 then
 
         rs.Sounds.Death.StaticAndGlitching:Play()
+        rs.Sounds.Death.StaticAndGlitching.TimePosition = math.random(1000, 16000) / 1000
 
         task.spawn(function() DONOT(1.1) end)
         Goobery(funnierTexts[math.random(1, 5)])
@@ -298,6 +316,7 @@ rs.RemoteEvents.Weapons.ClientBindables.AnotherSafetyEvent.Event:Connect(functio
     elseif funnyCounter == 13 then
 
         rs.Sounds.Death.StaticAndGlitching:Play()
+        rs.Sounds.Death.StaticAndGlitching.TimePosition = math.random(1000, 16000) / 1000
 
         task.spawn(function() DONOT(1.47) end)
         Goobery(lastTexts[math.random(1, 5)])
@@ -305,6 +324,7 @@ rs.RemoteEvents.Weapons.ClientBindables.AnotherSafetyEvent.Event:Connect(functio
     elseif funnyCounter == 14 then
 
         rs.Sounds.Death.StaticAndGlitching:Play()
+        rs.Sounds.Death.StaticAndGlitching.TimePosition = math.random(1000, 16000) / 1000
 
         task.spawn(function() DONOT(2) end)
         Goobery("...", tool)

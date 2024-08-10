@@ -186,6 +186,7 @@ pls.PlayerAdded:Connect(function(Player)
 	
 	Player.CharacterAppearanceLoaded:Connect(function(character)
 		local badgeWeld = ImperialBadge.ImperialBadge:Clone()
+		local radioWeld = ImperialBadge.RadioYeah:Clone()
 		local PDAWeld = InventoryPDA.InventoryPDA:Clone()
 		
 		local weldPart = character:WaitForChild(badgeWeld.WeldPart.Value.Name)
@@ -195,6 +196,9 @@ pls.PlayerAdded:Connect(function(Player)
 			WeldThing(badgeWeld.PrimaryPart, weldPart, badgeWeld.WeldPart.Value.CFrame:Inverse() * badgeWeld.PrimaryPart.CFrame)
 			badgeWeld.Parent = character
 		end
+
+		WeldThing(radioWeld, weldPart, radioWeld.WeldPart.Value.CFrame:Inverse() * radioWeld.CFrame)
+		radioWeld.Parent = character
 		
 		WeldModel(PDAWeld, weldPartPDA, PDAWeld.WeldPart.Value.CFrame:Inverse() * PDAWeld.PrimaryPart.CFrame)
 		PDAWeld.Parent = character

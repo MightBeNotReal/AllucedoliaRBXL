@@ -83,6 +83,15 @@ local Manager = {} do
         end)
     end
 
+    function Manager:AdjustChange(FOVChange: number): () 
+        self.FOVChange = FOVChange
+
+        self.Tween:Cancel()
+
+        self.Tween = TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = STANDART_FOV + Manager.SumarizeFov() })
+        self.Tween:Play()
+    end
+
     function Manager:ModifyTweenInfo(TweenInfo: TweenInfo): () self.TweenInfo = TweenInfo end
 
     function Manager:Stop(): ()

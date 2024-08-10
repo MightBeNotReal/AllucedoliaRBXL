@@ -37,6 +37,8 @@ events.CSNS.CSNSMassMessageEvent.OnClientEvent:Connect(function(messageType, tar
 	if messageType == "CrewmateDeath" then
 		if target.Character == nil then return end
 
+		if char.Safety:GetAttribute("FeelingSafe") == false then return end
+ 
 		corpsesToTrack[target] = target.Character
 
 		for _, v in target.Character:GetDescendants() do

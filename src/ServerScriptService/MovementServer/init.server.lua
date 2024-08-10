@@ -32,8 +32,8 @@ pl.PlayerAdded:Connect(function(player)
 end)
 
 rs.RemoteEvents.Movement.PlayerCameraUpdateEvent.OnServerEvent:Connect(function(_, neck, value)
-	if neck == nil or neck.C0 == nil then return end
-	neck.C0 = value
+	if neck == nil then return end
+	ts:Create(neck, TweenInfo.new(0.13, Enum.EasingStyle.Linear), { C0 = value }):Play()
 end)
 
 rs.RemoteEvents.Movement.SprintEvent.OnServerEvent:Connect(function(player, state)
@@ -42,6 +42,11 @@ rs.RemoteEvents.Movement.SprintEvent.OnServerEvent:Connect(function(player, stat
 	if state == "Began" and humanoid:GetState() ~= Enum.HumanoidStateType.RunningNoPhysics and humanoid.MoveDirection.Magnitude > 0
 		and humanoid.MoveDirection:Dot(player.Character:WaitForChild("HumanoidRootPart").CFrame.LookVector) >= 0.6 then
 		if _mobState.Stamina(player) <= 0 then return end
+
+		local item = player.InHand:FindFirstChildOfClass("Model")
+		if item and item:FindFirstChild("Data") then
+			if require(item.Data).Softblocked then return end
+		end
 
 		_walkState.UpdateRunningState(player)
 		rs.RemoteEvents.Movement.BobbleEvent:FireClient(player, state)

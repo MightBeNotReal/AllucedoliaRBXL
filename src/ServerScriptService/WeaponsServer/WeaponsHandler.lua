@@ -20,7 +20,6 @@ local _animate = require(rs.AnimatingModule)
 -- [[ Events, etc
 local events =               rs.RemoteEvents.Weapons
 
-local FiringStateChanged =   events.GunStateChanged
 local WeaponValueChanged =   events.ValueUpdateMessage
 
 local WeaponUIUpdate =       events.GunUIUpdate
@@ -68,13 +67,23 @@ local WeaponHelpers = {} do
         weldConstraint.Parent = model.PrimaryPart
     end
 
-    WeaponHelpers.UpdatePhysicalComposition = function(mag, bulletsCount, bulletsCap): ()
-        if bulletsCount < bulletsCap then
-            mag.Bullet.Shell.Transparency = 1
-            mag.Bullet.PewPewThing.Transparency = 1
+    WeaponHelpers.UpdatePhysicalComposition = function(mag, bulletsCount, bulletsCap, reverse: false): ()
+        if reverse then
+            if bulletsCount <= 0 then
+                mag.Bullet.Shell.Transparency = 1
+                mag.Bullet.PewPewThing.Transparency = 1
+            else
+                mag.Bullet.Shell.Transparency = 0
+                mag.Bullet.PewPewThing.Transparency = 0
+            end
         else
-            mag.Bullet.Shell.Transparency = 0
-            mag.Bullet.PewPewThing.Transparency = 0
+            if bulletsCount < bulletsCap then
+                mag.Bullet.Shell.Transparency = 1
+                mag.Bullet.PewPewThing.Transparency = 1
+            else
+                mag.Bullet.Shell.Transparency = 0
+                mag.Bullet.PewPewThing.Transparency = 0
+            end  
         end
     end
 
@@ -82,14 +91,14 @@ local WeaponHelpers = {} do
         return _data[weapon].Animations[action]
     end
 
-    WeaponHelpers.TrySimulatePiercing = function(result, origin, direction, weapon, player): ()
+    WeaponHelpers.TrySimulatePiercing = function(result, origin, direction, weapon, player, char): ()
         if origin == nil then return end
 
         local weaponData = _data[weapon]
         local limbType = _injury.GetLimbType(result.Instance)
         
         if math.random(0, 100) / 100 <= (weaponData.PenetrationChance + _data.PenetrationPenaltyBodyParts[limbType]) then
-            _injury.CreateInjury(_injury.DamageType.NotPiercing, weaponData.Damage, player, result.Instance)
+            _injury.CreateInjury(_injury.DamageType.NotPiercing, weaponData.Damage, player, result.Instance, false)
 
             local params = RaycastParams.new()
             params.FilterDescendantsInstances = {result.Instance.Parent}
@@ -106,17 +115,23 @@ local WeaponHelpers = {} do
 
             local humanoid = result.Instance.Parent:FindFirstChild("Humanoid")
             if humanoid then
-                WeaponHelpers.GenerateSparklesOnImpact(result, nil, nil, player, nil, 6, math.random(1, 2), 0.27, 2, true, true)
+                WeaponHelpers.GenerateSparklesOnImpact(result, nil, nil, player, nil, 6, math.random(1, 2), 0.27, 2, true, char, true)
         
                 local causeOfDeath = result.Instance.Parent:FindFirstChild("CauseOfDeath")
                 if causeOfDeath then
-                    causeOfDeath.Value = "FriendlyFireRanged"
+                    if char then causeOfDeath.Value = "Why?" else
+                        if require(pls:GetPlayerFromCharacter(result.Instance.Parent).PlayerData).Rogue then
+                            causeOfDeath.Value = "FriendlyFireRogue"
+                        else
+                            causeOfDeath.Value = "FriendlyFireRanged"
+                        end
+                    end
                 end
                 
                 if result.Instance.Name == "Head" then
-                    _injury.CreateInjury(_injury.DamageType.Piercing, weaponData.Damage * (math.random(24, 32) / 10), player, result.Instance)
+                    _injury.CreateInjury(_injury.DamageType.Piercing, weaponData.Damage * (math.random(24, 32) / 10), player, result.Instance, true)
                 else
-                    _injury.CreateInjury(_injury.DamageType.Piercing, weaponData.Damage / 2, player, result.Instance)
+                    _injury.CreateInjury(_injury.DamageType.Piercing, weaponData.Damage / 2, player, result.Instance, true)
                 end
         
                 local soundImpact = WeaponSounds.Parent.Injuries["FleshImpact".. tostring(math.random(1, 5))]:Clone()
@@ -126,7 +141,7 @@ local WeaponHelpers = {} do
                 task.wait(soundImpact.TimeLength + 0.5)
                 soundImpact:Destroy()
             else
-                WeaponHelpers.GenerateSparklesOnImpact(result, nil, nil, player, nil, 40, 18, 0.1, 1.4, true)
+                WeaponHelpers.GenerateSparklesOnImpact(result, nil, nil, player, nil, 40, 18, 0.1, 1.4, true, char)
         
                 -- todo: terrain impact sound
                 local soundImpact: Sound = nil
@@ -146,7 +161,7 @@ local WeaponHelpers = {} do
         end
     end
 
-    WeaponHelpers.GenerateSparklesOnImpact = function(result, origin, direction, player, weapon, velocity, rate, size, lifetime, collideable, humanoid: false): ()
+    WeaponHelpers.GenerateSparklesOnImpact = function(result, origin, direction, player, weapon, velocity, rate, size, lifetime, collideable, char, humanoid: false): ()
         if humanoid then
             local effect = rs.Effects.Injuries.BloodEffect:Clone()
             effect.CFrame = CFrame.lookAt(result.Position, result.Normal) * CFrame.Angles(0, 0, math.rad(90))
@@ -167,7 +182,7 @@ local WeaponHelpers = {} do
             end
 
             sss.ServerBindables.Injuries.FunnyDamageEvent:Fire(result.Instance.Parent)
-            WeaponHelpers.TrySimulatePiercing(result, origin, direction, weapon, player)
+            WeaponHelpers.TrySimulatePiercing(result, origin, direction, weapon, player, char)
             
             _sparkles.new({ Position = result.Position, Normal = result.Normal}, { Xmin = velocity, Xmax = velocity }, 
             { rate = rate, size = size, color = ColorSequence.new(Color3.fromRGB(170, 0, 0), Color3.fromRGB(140, 0, 0)),
@@ -191,20 +206,20 @@ local WeaponHelpers = {} do
     -- ]]
 
     -- [[ Weapon State Management
-    WeaponHelpers.UpdateFiringState = function(player, weapon, instance): boolean
+    WeaponHelpers.GetFiringState = function(player, weapon, instance): boolean
+        local state = false
+
         local gunItem = player.Character:FindFirstChild(weapon)
         if gunItem then
-            local state = false
-
             if instance:FindFirstChild("Data") then
                 local data = require(instance:FindFirstChild("Data"))
                 if data.Feeded and data.Aiming and data.CurrentFiringMode ~= "Safe" and not data.Softblocked and not data.Jammed then state = true end
             else
                 error("[!> WEAPON HANDLER ERROR <!]: NO INSTANCE DATA DETECTED. DEBUG TRACE: weapon: ".. weapon.. " | player: ".. player.Name.. " | instance: ".. instance.Name)
             end
-
-            FiringStateChanged:FireClient(player, state, gunItem)
         end
+
+        return state
     end
 
     WeaponHelpers.WeaponBlocked = function(instance): boolean
@@ -222,25 +237,31 @@ local WeaponHelpers = {} do
     -- ]]
 
     -- [[ Sound Management
-    WeaponHelpers.PlaySound = function(char, weapon, sound, variety): ()
-        local number = math.random(variety.X, variety.Y)
-        local soundItem = nil
+    WeaponHelpers.PlaySound = function(char, weapon, sound): ()
+        local maxVariety = 0
+        for _, v in rs.Sounds.Weapons[_data.GetWeaponType(weapon)]:GetChildren() do
+            if string.find(v.Name, sound) or v.Name == sound then maxVariety += 1 end
+        end
 
-        if number == 0 then
+        if maxVariety <= 0 then return end
+        local variety = math.random(1, maxVariety)
+
+        local soundItem = nil
+        if maxVariety == 1 then
             soundItem = char.PlayedSounds:FindFirstChild(sound)
             if not soundItem then
                 soundItem = rs.Sounds.Weapons[_data.GetWeaponType(weapon)][sound]:Clone()
                 soundItem.Parent = char.PlayedSounds
             end
         else
-            soundItem = char.PlayedSounds:FindFirstChild(sound.. tostring(number))
+            soundItem = char.PlayedSounds:FindFirstChild(sound.. tostring(variety))
             if not soundItem then
-                soundItem = rs.Sounds.Weapons[_data.GetWeaponType(weapon)][sound.. tostring(number)]:Clone()
+                soundItem = rs.Sounds.Weapons[_data.GetWeaponType(weapon)][sound.. tostring(variety)]:Clone()
                 soundItem.Parent = char.PlayedSounds
             end
         end
 
-        soundItem:Play()
+        if soundItem ~= nil then soundItem:Play() end
     end
     -- ]]
 
@@ -251,7 +272,7 @@ local WeaponHelpers = {} do
             eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "HideWeapon", responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
 		AnimUpdateEv:FireClient(player, "UnequipDC-17", "Play", { transitionTime = 0.2 })
     
-        WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Draw", Vector2.new(1, 2))
+        WeaponHelpers.PlaySound(player.Character, "DC-17", "Draw")
     
         coroutine.yield("HideWeapon")
 
@@ -295,15 +316,13 @@ local WeaponHelpers = {} do
         AnimUpdateEv:FireClient(player, "InspectDC-17", "SubscribeOnEvent", { event = _animate.AnimationEvents.Keyframe, targetKeyframe = "MagOut", pauseOnTrigger = true })
         AnimUpdateEv:FireClient(player, "InspectDC-17", "Resume", { speed = 0.5 * speedModifier })
         
-        WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17MagOut", Vector2.new(0, 0))
+        WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17MagOut")
     
         animTasks[weapon] = task.spawn(function()
             local magWeld = WeaponsStuffRig:FindFirstChild("Mag".. weapon.Parent.Name):Clone()
             local weldPart = player.Character:WaitForChild(magWeld.WeldPart.Value.Name)
 
-            WeaponHelpers.UpdatePhysicalComposition(magWeld, require(gunInHand.Data).Mag, _data[weapon.Parent.Name].MagCap)
-
-            WeaponHelpers.UpdateFiringState(player, weapon.Parent.Name, gunInHand)
+            WeaponHelpers.UpdatePhysicalComposition(magWeld, require(gunInHand.Data).Mag, _data[weapon.Parent.Name].MagCap, true)
     
             WeaponHelpers.WeldThing(magWeld, weldPart, magWeld.WeldPart.Value.CFrame:Inverse() * magWeld.CFrame)
             magWeld.Parent = player.Character
@@ -320,16 +339,14 @@ local WeaponHelpers = {} do
 
     -- [[ Reload Animations
     WeaponHelpers["ReloadDC-17"] = function(player, tool, usedMag): ()
-        WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17MagOut", Vector2.new(0, 0))
+        WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17MagOut")
 
         local magWeld = WeaponsStuffRig:FindFirstChild("ReloadMag".. tool.Name):Clone()
         local weldPart = player.Character:WaitForChild(magWeld.WeldPart.Value.Name)
 
         local gunInHand = player.InHand:FindFirstChild(tool.Name)
         if gunInHand then
-            WeaponHelpers.UpdatePhysicalComposition(magWeld, require(gunInHand.Data).Mag, _data[tool.Name].MagCap)
-
-            WeaponHelpers.UpdateFiringState(player, tool.Name, gunInHand)
+            WeaponHelpers.UpdatePhysicalComposition(magWeld, require(gunInHand.Data).Mag, _data[tool.Name].MagCap, true)
         end
 
         WeaponHelpers.WeldThing(magWeld, weldPart, magWeld.WeldPart.Value.CFrame:Inverse() * magWeld.CFrame)
@@ -367,7 +384,7 @@ local WeaponHelpers = {} do
 
         coroutine.yield("MagDraw")
 
-        WeaponHelpers.PlaySound(player.Character, "DC-17", "MagPullOut", Vector2.new(0, 0))
+        WeaponHelpers.PlaySound(player.Character, "DC-17", "MagPullOut")
 
         magWeld = WeaponsStuffRig:FindFirstChild("ReloadMag".. tool.Name):Clone()
         weldPart = player.Character:WaitForChild(magWeld.WeldPart.Value.Name)
@@ -379,7 +396,7 @@ local WeaponHelpers = {} do
 
         coroutine.yield("MagIn")
 
-        WeaponHelpers.PlaySound(player.Character, "DC-17", "MagReloadIn", Vector2.new(0, 0))
+        WeaponHelpers.PlaySound(player.Character, "DC-17", "MagReloadIn")
 
         require(gunInHand.Data).Mag = usedMag:GetAttribute("Mag")
         magWeld:Destroy()
@@ -396,6 +413,10 @@ end
 
 local WeaponHandler = {} do
     WeaponHandler.__index = WeaponHandler
+
+    function WeaponHandler.GetGunState(player, weapon, inHand): boolean
+        return WeaponHelpers.GetFiringState(player, weapon, inHand)
+    end
 
     function WeaponHandler.HandleEquiping(player, itemName): ()
         if player.Character:FindFirstChildOfClass("Tool") then return end
@@ -419,12 +440,10 @@ local WeaponHandler = {} do
 		connection = AnimUpdateEv.OnServerEvent:Connect(function(pl, trigger)
 			if trigger ~= "Keyframe" or pl ~= player then return end
 
-			WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Draw", Vector2.new(1, 2))
+			WeaponHelpers.PlaySound(player.Character, itemName, "Draw")
 
 			local equipTool = rs.ItemInfo:FindFirstChild(itemName):FindFirstChildOfClass("Tool"):Clone()
 			equipTool.Parent = player.Character
-
-            WeaponHelpers.UpdateFiringState(player, itemName, item)
 
 			player.Character.Humanoid:EquipTool(equipTool)
             item.Parent = player.InHand
@@ -444,10 +463,10 @@ local WeaponHandler = {} do
                 equipTool.Model.MovingFrame.JamShell:Destroy()
             end
 
-			AnimUpdateEv:FireClient(player, "Equip".. itemName, "SubscribeOnEvent", { event = _animate.AnimationEvents.Stopped, nil })
+			AnimUpdateEv:FireClient(player, "Equip".. itemName, "SubscribeOnEvent", { event = _animate.AnimationEvents.Stopped })
 
-			task.delay(0.15, function()
-				WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Swing", Vector2.new(1, 2))
+			task.delay(0.2 / speedModifier, function()
+				WeaponHelpers.PlaySound(player.Character, itemName, "Swing")
 			end)
 
             local connection2 = nil
@@ -473,14 +492,12 @@ local WeaponHandler = {} do
             if WeaponHelpers.WeaponBlocked(item) then return end
 
             sss.ServerBindables.Inventory.ItemPickUpEvent:Fire(item, player)
-
-            WeaponHelpers.UpdateFiringState(player, itemName, item)
             require(item.Data).Softblocked = true
         else
             error("[!> WEAPON HANDLER ERROR <!]: NO IN HAND ITEM DETECTED. DEBUG TRACE: itemName: ".. itemName.. " | player: ".. player.Name)
         end
 
-        WeaponHelpers.PlaySound(player.Character, itemName, "DC-17Swing", Vector2.new(1, 2))
+        WeaponHelpers.PlaySound(player.Character, itemName, "Swing")
 
         local taskCoro = coroutine.create(WeaponHelpers["Unequip".. itemName])
         coroutine.resume(taskCoro, player)
@@ -500,10 +517,7 @@ local WeaponHandler = {} do
 
     function WeaponHandler.HandleReloading(player, tool): ()
         local InHandItem = player.InHand:FindFirstChild(tool.Name)
-        if not InHandItem then 
-            error("[!> WEAPON HANDLER ERROR <!]: NO IN HAND ITEM DETECTED. DEBUG TRACE: tool: ".. tool.Name.. " | player: ".. player.Name)
-            return 
-        end
+        if not InHandItem then return end
 
         if not InHandItem:FindFirstChild("Data") then return end
         if WeaponHelpers.WeaponBlocked(InHandItem) then return end
@@ -524,7 +538,7 @@ local WeaponHandler = {} do
             eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "MagOut", responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
 		AnimUpdateEv:FireClient(player, "Reload".. tool.Name, "Play", { transitionTime = 0.27 })
 
-        WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Swing", Vector2.new(1, 2))
+        WeaponHelpers.PlaySound(player.Character, tool.Name, "Swing")
 
         local taskCoro = coroutine.create(WeaponHelpers["Reload".. tool.Name])
         coroutine.resume(taskCoro, player, tool, mag)
@@ -569,7 +583,7 @@ local WeaponHandler = {} do
 
             ServerAimedEv:Fire(player, true)
     
-            WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Swing", Vector2.new(1, 2))
+            WeaponHelpers.PlaySound(player.Character, tool.Name, "Swing")
             sound:Play()
     
             local speedModifier = 1
@@ -591,7 +605,7 @@ local WeaponHandler = {} do
             connection = AnimUpdateEv.OnServerEvent:Connect(function(pl, trigger)
                 if trigger ~= "Keyframe" or pl ~= player then return end
     
-                task.wait(0.6)
+                task.wait(0.6 / speedModifier)
         
                 local _, result = coroutine.resume(taskCoro, player, model)
                 if result == "MagOut" then
@@ -616,12 +630,12 @@ local WeaponHandler = {} do
             WeaponUIUpdate:FireClient(player, model.MovingFrame.FeedingStateLabel.FeedingState, false)
             WeaponUIUpdate:FireClient(player, model.MovingFrame.JammedStateLabel.JammedState, false)
     
-            WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17MagIn", Vector2.new(0, 0))
+            task.delay(0.2 / speedModifier, function() WeaponHelpers.PlaySound(player.Character, tool.Name, tool.Name.. "MagIn") end)
     
             if mag and mag:FindFirstChild("MagState") then
                 WeaponUIUpdate:FireClient(player, mag.MagState, false)
                 task.delay(0.7, function()
-                    mag.MagState.Parent = model.Mag
+                    if mag:FindFirstChild("MagState") then mag.MagState.Parent = model.Mag end
                     mag:Destroy()
                 end)
             elseif mag and not mag:FindFirstChild("MagState") then
@@ -630,39 +644,38 @@ local WeaponHandler = {} do
                 end)
             end
     
-            local connection = nil
-            connection = AnimUpdateEv.OnServerEvent:Connect(function(pl, trigger)
+            local connection2 = nil
+            connection2 = AnimUpdateEv.OnServerEvent:Connect(function(pl, trigger)
                 if trigger ~= "Stopped" or pl ~= player then return end
     
                 local gunInHand = player.InHand:FindFirstChild(tool.Name)
-                if gunInHand then
-                    require(gunInHand.Data).Softblocked = false
-
-                    WeaponHelpers.UpdateFiringState(player, tool.Name, gunInHand)
-                end
+                if gunInHand then require(gunInHand.Data).Softblocked = false end
 
                 ServerAimedEv:Fire(player, false)
     
-                connection:Disconnect()
+                connection2:Disconnect()
             end)
         end
     end
 
     function WeaponHandler.HandleSafety(player, tool, msg): ()
         local inHandItem = player.InHand:FindFirstChild(tool.Name)
-        if not inHandItem then
-            error("[!> WEAPON HANDLER ERROR <!]: NO IN HAND ITEM DETECTED. DEBUG TRACE: tool: ".. tool.Name.. " | player: ".. player.Name)
-            return 
-        end
+        if not inHandItem then return end
 
         if not inHandItem:FindFirstChild("Data") then return end
         if require(inHandItem.Data).Softblocked and msg == "SSS" then return end
+
+        for _, v in player.Character.Humanoid.Animator:GetPlayingAnimationTracks() do
+            if v.Animation.AnimationId == WeaponHelpers.GetAnimation(tool.Name, "Slide") then return end
+        end
 
         WeaponValueChanged:FireClient(player, "Safety", require(inHandItem.Data).CurrentFiringMode, tool.Model)
         WeaponUIUpdate:FireClient(player, tool.Model.SafetyState.SafetyState, true)
 
         if msg == "SSS" then
             require(inHandItem.Data).Softblocked = true
+
+            WeaponHelpers.PlaySound(player.Character, tool.Name, "Swing")
 
             AnimUpdateEv:FireClient(player, "SafetyStart".. tool.Name, "new", { 
                 animationId = WeaponHelpers.GetAnimation(tool.Name, "SafetyStart"), animator = player.Character.Humanoid.Animator, speed = 1, 
@@ -678,7 +691,7 @@ local WeaponHandler = {} do
             end)
             
         else
-            WeaponHelpers.PlaySound(player.Character, tool.Name, "DC-17Safety", Vector2.new(0, 0))
+            WeaponHelpers.PlaySound(player.Character, tool.Name, tool.Name.. "Safety")
 
             AnimUpdateEv:FireClient(player, "SafetyStart".. tool.Name, "Stop", { transitionTime = 0 })
 
@@ -694,16 +707,12 @@ local WeaponHandler = {} do
             WeaponUIUpdate:FireClient(player, tool.Model.SafetyState.SafetyState, false)
 
             require(inHandItem.Data).Softblocked = false
-            WeaponHelpers.UpdateFiringState(player, "DC-17", inHandItem)
         end 
     end
 
     function WeaponHandler.HandleAiming(player, tool, state): ()
         local inHandItem = player.InHand:FindFirstChild(tool.Name)
-        if not inHandItem then 
-            error("[!> WEAPON HANDLER ERROR <!]: NO IN HAND ITEM DETECTED. DEBUG TRACE: tool: ".. tool.Name.. " | player: ".. player.Name)
-            return 
-        end
+        if not inHandItem then return end
 
         if not inHandItem:FindFirstChild("Data") then
             error("[!> WEAPON HANDLER ERROR <!]: NO IN HAND ITEM DATA DETECTED. DEBUG TRACE: tool: ".. tool.Name.. " | player: ".. player.Name)
@@ -713,7 +722,7 @@ local WeaponHandler = {} do
         if require(inHandItem.Data).Softblocked then return end
 
         if state then
-            WeaponHelpers.PlaySound(player.Character, tool.Name, "DC-17Swing", Vector2.new(1, 2))
+            WeaponHelpers.PlaySound(player.Character, tool.Name, "Swing")
     
             require(inHandItem.Data).Aiming = true
             storedGrips[tool] = tool.Grip
@@ -723,49 +732,49 @@ local WeaponHandler = {} do
             AnimUpdateEv:FireClient(player, "StartAim".. tool.Name, "new", { 
                 animationId = WeaponHelpers.GetAnimation(tool.Name, "StartAim"), animator = player.Character.Humanoid.Animator, speed = 1, 
                 eventCallback = _animate.AnimationEvents.None, responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
-            AnimUpdateEv:FireClient(player, "StartAim".. tool.Name, "Play", { transitionTime = 0.14 })
+            AnimUpdateEv:FireClient(player, "StartAim".. tool.Name, "Play", { transitionTime = 0.24 })
     
-            WeaponHelpers.UpdateFiringState(player, tool.Name, inHandItem)
             ServerAimedEv:Fire(player, true)
         else
             task.delay(1, function() require(inHandItem.Data).Aiming = false end)
     
             ts:Create(tool, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Grip = storedGrips[tool] }):Play()
     
-            WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Swing", Vector2.new(1, 2))
+            WeaponHelpers.PlaySound(player.Character, tool.Name, "Swing")
     
             AnimUpdateEv:FireClient(player, "StopAim".. tool.Name, "new", { 
                 animationId = WeaponHelpers.GetAnimation(tool.Name, "StopAim"), animator = player.Character.Humanoid.Animator, speed = 1, 
                 eventCallback = _animate.AnimationEvents.None, responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
-            AnimUpdateEv:FireClient(player, "StopAim".. tool.Name, "Play", { transitionTime = 0 })
+            AnimUpdateEv:FireClient(player, "StopAim".. tool.Name, "Play", { transitionTime = 0.24 })
     
-            WeaponHelpers.UpdateFiringState(player, tool.Name, inHandItem)
             ServerAimedEv:Fire(player, false)
         end
     end
 
     function WeaponHandler.HandleReadyingUp(player, tool): ()
         local inHandGun = player.InHand:FindFirstChild(tool.Name)
-        if not inHandGun then 
-            error("[!> WEAPON HANDLER ERROR <!]: NO IN HAND ITEM DETECTED. DEBUG TRACE: tool: ".. tool.Name.. " | player: ".. player.Name)
-            return 
-        end
+        if not inHandGun then return end
 
         if not inHandGun:FindFirstChild("Data") then return end
         if require(inHandGun.Data).Softblocked then return end
 
         for _, v in player.Character.Humanoid.Animator:GetPlayingAnimationTracks() do
-            if v.Animation.AnimationId == "rbxassetid://16643616095" then return end
+            if v.Animation.AnimationId == WeaponHelpers.GetAnimation(tool.Name, "Slide") then return end
         end
 
         if require(inHandGun.Data).Mag > 0 and require(inHandGun.Data).Feeded == false then
-            WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Slide", Vector2.new(0, 0))
+            WeaponHelpers.PlaySound(player.Character, tool.Name, tool.Name.. "Slide")
 
             AnimUpdateEv:FireClient(player, "Slide".. tool.Name, "new", { 
                 animationId = WeaponHelpers.GetAnimation(tool.Name, "Slide"), animator = player.Character.Humanoid.Animator, speed = 0.7, 
                 eventCallback = _animate.AnimationEvents.None, responseEvent = AnimUpdateEv, callbackEvent = AnimQueueUpd })
             AnimUpdateEv:FireClient(player, "Slide".. tool.Name, "Play", { transitionTime = 0.4 })
-        
+
+            local anim = tool.Model.AnimationController.Animator:LoadAnimation(tool.Model.AnimationController.Shooting)
+    
+            anim:Play()
+            anim:AdjustSpeed(2)
+
             if require(inHandGun.Data).Jammed then
                 local jamShell = tool.Model.MovingFrame:FindFirstChild("JamShell")
                 if jamShell then jamShell:Destroy() end
@@ -803,8 +812,6 @@ local WeaponHandler = {} do
 
             require(inHandGun.Data).Feeded = true
             require(inHandGun.Data).Mag -= 1
-    
-            WeaponHelpers.UpdateFiringState(player, "DC-17", inHandGun)
         end
     end
 
@@ -820,13 +827,11 @@ local WeaponHandler = {} do
     
         if data.Shooting or mousePos == nil then return end
         if not data.Feeded then
-            WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17NoFeed", Vector2.new(0, 0))
+            WeaponHelpers.PlaySound(player.Character, tool.Name, tool.Name.. "NoFeed")
             return
         end
     
         local damage = _data[tool.Name].Damage
-        if char then damage *= 4 end
-
         local range = _data[tool.Name].Range
     
         local bulletSpawnPoint = tool.Model.MovingFrame.BulletSpawnHere
@@ -896,7 +901,7 @@ local WeaponHandler = {} do
             data.AdditionalMuzzleChance = math.clamp(data.AdditionalMuzzleChance - 0.12, 0, 1)
         else data.AdditionalMuzzleChance = math.clamp(data.AdditionalMuzzleChance + 0.17, 0, 1) end
     
-        WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17Shoot", Vector2.new(0, 0))
+        WeaponHelpers.PlaySound(player.Character, tool.Name, tool.Name.. "Shoot")
     
         RecoilEvent:FireClient(player, 5, 0.1, 0.5)
         AnimUpdateEv:FireClient(player, "Fire".. tool.Name, "new", { 
@@ -910,9 +915,9 @@ local WeaponHandler = {} do
         anim:AdjustSpeed(2)
     
         _sparkles.new({ Position = bulletSpawnPoint.Position, CFrame = tool.Model.MovingFrame.EjectionPoint.CFrame}, 
-        { Xmin = 27, Xmax = 45, Ymin = -12, Ymax = 12, Zmin = 26, Zmax = 55 }, { rate = math.random(18, 35), size = 0.1, 
+        { Xmin = 40, Xmax = 92, Ymin = -16, Ymax = 16, Zmin = 32, Zmax = 58 }, { rate = math.random(18, 35), size = 0.1, 
         color = ColorSequence.new(Color3.fromRGB(255, 130, 120), Color3.fromRGB(235, 170, 140)),
-        collideable = false, lightEmission = 0.7, lifetime = 2, trailLT = 0.07, client = player }):Emit("Shoot")
+        collideable = true, lightEmission = 1, lifetime = 1.4, trailLT = 0.04, client = player }):Emit("Shoot")
     
         local jammed = (math.random(0, 100) / 100) <= _data[tool.Name].JamChance + data.AdditionalJamChance
         if not jammed then
@@ -946,6 +951,8 @@ local WeaponHandler = {} do
                 anim:AdjustSpeed(0)
             end)
 
+            WeaponHelpers.PlaySound(player.Character, tool.Name, tool.Name.. "ChamberOut")
+
             WeaponUIUpdate:FireClient(player, tool.Model.MovingFrame.JammedStateLabel.JammedState, true, true)
 
             if source then
@@ -961,7 +968,7 @@ local WeaponHandler = {} do
 
             local animationContrl = inHandGun:FindFirstChild("AnimationController")
             if not animationContrl then 
-                animationContrl = rs.ItemInfo["DC-17"]["DC-17"].Model.AnimationController:Clone()
+                animationContrl = rs.ItemInfo[tool.Name][tool.Name].Model.AnimationController:Clone()
                 animationContrl.Parent = inHandGun
             end
 
@@ -987,7 +994,7 @@ local WeaponHandler = {} do
 
             animS.TimePosition = 0.28
 
-            local partA = rs.ItemInfo["DC-17"]["DC-17"].Model.MovingFrame.JamShell:Clone()
+            local partA = rs.ItemInfo[tool.Name][tool.Name].Model.MovingFrame.JamShell:Clone()
             partA.MovingFrame:Destroy()
 
             local partB = inHandGun:FindFirstChild(partA.WeldPart.Value.Name)
@@ -1004,8 +1011,6 @@ local WeaponHandler = {} do
     
         data.Feeded = false
         data.Shooting = true
-        
-        WeaponHelpers.UpdateFiringState(player, tool.Name, inHandGun)
     
         ts:Create(bullet, TweenInfo.new(bulletLifeTime),
             { CFrame = CFrame.new(mousePos) * bulletSpawnPoint.CFrame.Rotation, Size = Vector3.new(bullet.Size.X, bullet.Size.Y, 10) }):Play()
@@ -1035,12 +1040,13 @@ local WeaponHandler = {} do
 
                 storedSmokes[tool] = leftoverSmoke
 
-                ds:AddItem(leftoverSmoke, 20)
+                ds:AddItem(leftoverSmoke, 30)
                 leftoverSmoke.Destroying:Once(function()
                     storedSmokes[tool] = nil
+                    if smokeTasks[tool] ~= nil then task.cancel(smokeTasks[tool]) end
                 end)
             else
-                ds:AddItem(leftoverSmoke, 20)
+                ds:AddItem(leftoverSmoke, 30)
             end
             
             leftoverSmoke.Smoke.Enabled = true
@@ -1054,12 +1060,13 @@ local WeaponHandler = {} do
             smoke.Enabled = false
             chamberSmoke.Enabled = false
     
-            task.wait(2)
-    
-            leftoverSmoke.Smoke.Enabled = false
-
             data.AdditionalJamChance = 0
             data.AdditionalMuzzleChance = 0
+
+            task.wait(7)
+
+            leftoverSmoke.Smoke.Enabled = false
+
         end)
     
         if data.Mag > 0 and not data.Jammed then
@@ -1071,33 +1078,54 @@ local WeaponHandler = {} do
                 data.Feeded = true
 
                 data.Shooting = false
-
-                WeaponHelpers.UpdateFiringState(player, "DC-17", inHandGun)
             end)
         else
-            WeaponHelpers.PlaySound(player.Character, "DC-17", "DC-17ChamberOut", Vector2.new(0, 0))
+            WeaponHelpers.PlaySound(player.Character, tool.Name, tool.Name.. "ChamberOut")
             
             data.Shooting = false
     
             tool.Model.MovingFrame.Bullet.Shell.Transparency = 1
             tool.Model.MovingFrame.Bullet.PewPewThing.Transparency = 1
     
-            local smoke = tool.Model.MovingFrame.GunSmoke.SmokeEffect
-            local chamberSmoke = tool.Model.MovingFrame.AdditionalGunSmoke.SmokeEffect
-            local realSmoke = tool.Model.MovingFrame.MuzzleFlash.Smoke
+            if smokeTasks[tool] ~= nil then
+                task.cancel(smokeTasks[tool])
+            end
     
-            smoke.Enabled = true
-            chamberSmoke.Enabled = true
+            smokeTasks[tool] = task.spawn(function()
+                local leftoverSmoke = storedSmokes[tool]
+                if leftoverSmoke == nil then
+                    leftoverSmoke = tool.Model.MovingFrame.MuzzleFlash:Clone()
+                    leftoverSmoke.Anchored = true
+                    leftoverSmoke.Parent = workspace
     
-            realSmoke.Enabled = true
+                    storedSmokes[tool] = leftoverSmoke
     
-            task.delay(3, function()
-                chamberSmoke.Enabled = false
-    
-                task.wait(2)
-    
+                    ds:AddItem(leftoverSmoke, 30)
+                    leftoverSmoke.Destroying:Once(function()
+                        storedSmokes[tool] = nil
+                        if smokeTasks[tool] ~= nil then task.cancel(smokeTasks[tool]) end
+                    end)
+                else
+                    ds:AddItem(leftoverSmoke, 30)
+                end
+                
+                leftoverSmoke.Smoke.Enabled = true
+        
+                smoke.Enabled = true
+                chamberSmoke.Enabled = true
+        
+                task.wait(3)
+        
                 smoke.Enabled = false
-                realSmoke.Enabled = false
+                chamberSmoke.Enabled = false
+        
+                data.AdditionalJamChance = 0
+                data.AdditionalMuzzleChance = 0
+    
+                task.wait(7)
+    
+                leftoverSmoke.Smoke.Enabled = false
+    
             end)
         end
     
@@ -1111,17 +1139,30 @@ local WeaponHandler = {} do
 
         local humanoid = result.Instance.Parent:FindFirstChild("Humanoid")
         if humanoid then
-            WeaponHelpers.GenerateSparklesOnImpact(result, bulletSpawnPoint.Position, direction, player, tool.Name, 6, math.random(1, 2), 0.27, 2, true, true)
+            WeaponHelpers.GenerateSparklesOnImpact(result, bulletSpawnPoint.Position, direction, player, tool.Name, 6, math.random(1, 2), 0.27, 2, true, char, true)
     
             local causeOfDeath = result.Instance.Parent:FindFirstChild("CauseOfDeath")
             if causeOfDeath then
-                if char then causeOfDeath.Value = "Why?" else causeOfDeath.Value = "FriendlyFireRanged" end
+                if char then causeOfDeath.Value = "Why?" else
+                    if require(pls:GetPlayerFromCharacter(result.Instance.Parent).PlayerData).Rogue then
+                        causeOfDeath.Value = "FriendlyFireRogue"
+                    else
+                        causeOfDeath.Value = "FriendlyFireRanged"
+                    end
+                end
             end
             
+            local targetPlr = pls:GetPlayerFromCharacter(result.Instance.Parent)
+            if targetPlr ~= nil then
+                if require(targetPlr.PlayerData).Rogue == false then
+                    require(player.PlayerData).Rogue = true
+                end
+            end
+
             if result.Instance.Name == "Head" then
-                _injury.CreateInjury(_injury.DamageType.Piercing, damage * (math.random(30, 40) / 10), player, result.Instance)
+                _injury.CreateInjury(_injury.DamageType.Piercing, damage * 5, player, result.Instance, true)
             else
-                _injury.CreateInjury(_injury.DamageType.Piercing, damage, player, result.Instance)
+                _injury.CreateInjury(_injury.DamageType.Piercing, damage, player, result.Instance, true)
             end
     
             local soundImpact = WeaponSounds.Parent.Injuries["FleshImpact".. tostring(math.random(1, 5))]:Clone()
@@ -1133,7 +1174,7 @@ local WeaponHandler = {} do
             task.wait(soundImpact.TimeLength + 0.5)
             soundImpact:Destroy()
         else
-            WeaponHelpers.GenerateSparklesOnImpact(result, bulletSpawnPoint.Position, direction, player, tool.Name, 40, 18, 0.1, 1.4, true)
+            WeaponHelpers.GenerateSparklesOnImpact(result, bulletSpawnPoint.Position, direction, player, tool.Name, 40, 18, 0.1, 1.4, true, char)
     
             -- todo: terrain impact sound
             local soundImpact: Sound = nil

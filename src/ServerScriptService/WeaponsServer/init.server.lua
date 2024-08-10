@@ -17,6 +17,8 @@ local ReadyUpWeaponEv =      events.ReadyUpGunEvent
 local ShootEvent =           events.CoolShootEvent
 local ReloadEvent =          events.WeaponReloading
 
+local GunStateCheck =        events.GetGunState
+
 local HolstersRig =          ss.EquipmentRigs.HolstersRig
 -- ]]
 
@@ -83,6 +85,13 @@ EquipSecondaryEvent.OnServerEvent:Connect(function(player, itemName)
 		handler.HandleUnequiping(player, itemName)
 	end
 end)
+
+GunStateCheck.OnServerInvoke = function(player, itemName)
+	local InHand = player.InHand:FindFirstChild(itemName)
+	if InHand == nil then return false end
+
+	return handler.GetGunState(player, itemName, InHand)
+end
 
 InspectWeaponEvent.OnServerEvent:Connect(handler.HandleInspecting)
 SafetyChangedEv.OnServerEvent:Connect(handler.HandleSafety)

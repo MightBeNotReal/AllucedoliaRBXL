@@ -10,6 +10,8 @@ local cs = game:GetService("ContentProvider")
 local deathCauses = require(rs.DeathCauses)
 local typewriter = require(rs.TextGlitchEffect)
 
+local coolTypewrite = require(script.CoolTypewriter)
+
 local _static = require(rs.StaticModule)
 -- ]]
 
@@ -21,13 +23,10 @@ repeat char = pl.Character task.wait()
 until char ~= nil
 
 local hum = char:WaitForChild("Humanoid")
-
-local deathGui = pl.PlayerGui:WaitForChild("DeathGUI")
 -- ]]
 
 -- [[ Sounds
 local sounds = rs.Sounds
-local soundsTyping = sounds.Typing
 
 local windBackground = sounds.Outside.WindSecondary
 local backgroundSfx = sounds.Death.BackgroundDeathSound
@@ -54,7 +53,7 @@ local skipping = false
 -- ]]
 
 local function UpdateCrewData()
-	deathGui = pl.PlayerGui.DeathGUI
+	local deathGui = pl.PlayerGui.DeathGUI
 
 	local list = deathGui.LoadingFrame.CrewData.List
 	for _, c in pairs(list:GetChildren()) do
@@ -198,7 +197,8 @@ end
 local THEGREATANIMATIONSTABLE = {
 	"rbxassetid://16725542792", "rbxassetid://16723389411", "rbxassetid://16643616095", "rbxassetid://18360440002", "rbxassetid://16762920486", "rbxassetid://18104633675", 
 	"rbxassetid://17898031675", "rbxassetid://16643661830", "rbxassetid://16643667052", "rbxassetid://18261211604", "rbxassetid://17251648577", "rbxassetid://16781996516",
-	"rbxassetid://18219606919", "rbxassetid://18215446273", "rbxassetid://18220577617", "rbxassetid://18375421303"
+	"rbxassetid://18219606919", "rbxassetid://18215446273", "rbxassetid://18220577617", "rbxassetid://18375421303", "rbxassetid://18861025096", "rbxassetid://18859698855",
+	"rbxassetid://18859708188"
 }
 local function Animation(deathGui: ScreenGui)
 	UpdateCrewData()
@@ -224,15 +224,16 @@ local function Animation(deathGui: ScreenGui)
 	ts:Create(deathGui.LoadingFrame.SKIP, TweenInfo.new(4.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
 
 	local skipButton = deathGui.LoadingFrame.SKIP
-	skipButton.MouseButton1Click:Connect(function()
+	local connect = nil
+	connect = skipButton.MouseButton1Click:Connect(function()
 		if skipping then
+			task.cancel(loadTask)
 			task.cancel(goodJob)
 
 			skipping = false
-			task.cancel(loadTask)
+			connect:Disconnect()
 
 			sef:ModifyLifetime(0)
-			sef:ModifyIntensity(0)
 
 			sounds.Typing.Fan:Stop()
 			sounds.Death.WAKEUP:Play()
@@ -381,6 +382,7 @@ local function Animation(deathGui: ScreenGui)
 		PushCodeLine(deathGui.LoadingFrame.CodeList, "2:77", "INTERACTION SET-UP COMPLETE IN ".. string.sub(tostring(math.abs(worldsStart - tick())), 0, 6).. " s.;")
 
 		skipButton.Visible = false
+		connect:Disconnect()
 	
 		PushCodeLine(deathGui.LoadingFrame.CodeList, "3:21", "SHOWING UP CREW DATA OF THE [NP-S-01].;")
 		UpdateCrewData()
@@ -444,75 +446,15 @@ local function Animation(deathGui: ScreenGui)
 	end)
 end
 
-local function Typewrite(causeOfDeath: string, textLabel: TextLabel, Intercepted: false)
-	if Intercepted then
-		local phrasesS = deathCauses["Intercepted"]
-		for i = 1, #phrasesS do
-			local phraseS = phrasesS[i]
-			for ii = 0, #phraseS do
-				textLabel.Text = string.sub(phraseS, 1, ii).. "|"
-	
-				local rndnumber = math.random(1, 4)
-				local sound = "Click".. rndnumber
-				local sounditem = soundsTyping:FindFirstChild(sound)
-		
-				sns:PlayLocalSound(sounditem)
-	
-				task.wait(math.random(20, 30) / 100)
-		
-				if ii == #phraseS then
-					textLabel.Text = string.sub(phraseS, 1, ii)
-				end
-				
-				local waitTime = math.random(15, 25) / 100
-				if textLabel.Text == "..." then
-					waitTime = math.random(70, 120) / 100
-				end
-				task.wait(waitTime)
-			end
-	
-			task.wait(math.random(70, 120) / 100)
-		end
-	
-		task.wait(math.random(70, 80) / 100)
-	end
-
-	local phrasesS = deathCauses[causeOfDeath]
-	for i = 1, #phrasesS do
-		local phraseS = phrasesS[i]
-		for ii = 0, #phraseS do
-			textLabel.Text = string.sub(phraseS, 1, ii).. "|"
-
-			local rndnumber = math.random(1, 4)
-			local sound = "Click".. rndnumber
-			local sounditem = soundsTyping:FindFirstChild(sound)
-	
-			sns:PlayLocalSound(sounditem)
-
-			task.wait(math.random(20, 30) / 100)
-	
-			if ii == #phraseS then
-				textLabel.Text = string.sub(phraseS, 1, ii)
-			end
-			
-			local waitTime = math.random(15, 25) / 100
-			if textLabel.Text == "..." then
-				waitTime = math.random(70, 120) / 100
-			end
-			task.wait(waitTime)
-		end
-
-		task.wait(math.random(70, 120) / 100)
-	end
-
-	task.wait(math.random(70, 80) / 100)
-
-	rs.RemoteEvents.Death.DeathAnimationPlayed:FireServer()
+local function Typewrite(causeOfDeath: string, textLabel: TextLabel)
+	local textPool = causeOfDeath
+	if pl.Character:FindFirstChild("WretchStage") and causeOfDeath ~= "Wretched" and not require(pl.PlayerData).Rogue then textPool = "WretchedFalsely" end
 
 	textLabel.Text = ""
 
-	pl.PlayerGui.DeathGUI.Enabled = false
-	pl.PlayerGui.DeathGUI.MainFrame.Visible = false
+	for i, v in deathCauses[textPool].ValueModifications do coolTypewrite.ModifyData(i, v) end
+
+	coolTypewrite.Typewrite(coolTypewrite.GetMood(textPool), textPool) 
 end
 
 repeat 
@@ -528,13 +470,14 @@ for _, v in pairs(Textures) do
 	ImageLabel.BackgroundTransparency = 1
 	ImageLabel.ImageTransparency = 0.14
 	ImageLabel.Visible = true
+	ImageLabel.ZIndex = 12
 	ImageLabel.Size = UDim2.new(1, 0, 1, 0)
-	ImageLabel.Parent = deathGui.MainFrame
+	ImageLabel.Parent = pl.PlayerGui.DeathGUI.MainFrame
 	Frames[#Frames+1] = ImageLabel
 end
 
 task.spawn(function()
-	Animation(deathGui)
+	Animation(pl.PlayerGui.DeathGUI)
 end)
 
 local function DiedAnimation(deathGui)
@@ -551,27 +494,12 @@ local function DiedAnimation(deathGui)
 
 	local deathCause = pl.Character.CauseOfDeath.Value
 
-	local table = {
-		["TrailStatic"] = 100
+	local tableC = {
+		["TrailStatic"] = 80,
+		["GUIJump"] = 20,
+		["Blackout"] = 1
 	}
-	_static.new(200, 30, deathGui.MainFrame, table, { updateRate = 7 }):Play()
-
-	if deathGui.Enabled then
-		backgroundSfx:Play()
-		windBackground:Play()
-
-		task.wait(3)
-
-		deathGui.MainFrame.Visible = true
-
-		task.wait(2)
-
-		local staticEffect = ts:Create(backgroundSfx.ReverbSoundEffect, TweenInfo.new(24), { DryLevel = 12 })
-		staticEffect:Play()
-	
-		Typewrite(deathCause, deathGui.MainFrame.TheCondemned, true)
-		return
-	end
+	_static.new(200, 30, deathGui.MainFrame, tableC, { updateRate = 5 }):Play()
 
 	deathSfx:Play()
 	backgroundSfx:Play()
@@ -582,14 +510,14 @@ local function DiedAnimation(deathGui)
 
 	task.wait(2)
 
-	local staticEffect = ts:Create(backgroundSfx.ReverbSoundEffect, TweenInfo.new(24), { DryLevel = 12 })
+	local staticEffect = ts:Create(backgroundSfx.ReverbSoundEffect, TweenInfo.new(40), { DryLevel = 8 })
 	staticEffect:Play()
 
 	Typewrite(deathCause, deathGui.MainFrame.TheCondemned)
 end
 
 hum.Died:Once(function()
-	DiedAnimation(deathGui)
+	DiedAnimation(pl.PlayerGui.DeathGUI)
 end)
 
 pl.CharacterAdded:Connect(function(char)

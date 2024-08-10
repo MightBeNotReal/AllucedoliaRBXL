@@ -19,6 +19,8 @@ local _ctask = nil
 local bobblespeed = .40
 local stamina = player:WaitForChild("Stamina")
 
+local lastMoveSpeedChange = false
+
 local cursorClones = {}
 
 local fuckTheseAccessories = 
@@ -27,7 +29,8 @@ local fuckTheseAccessories =
 
 local aimingAnimations = {
 	"rbxassetid://16643661830",
-	"rbxassetid://16762299008"
+	"rbxassetid://16762299008",
+	"rbxassetid://18261211604"
 }
 
 local interactingAnimations = {
@@ -101,6 +104,9 @@ uis.InputEnded:Connect(function(input)
 end)
 
 humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+	if humanoid.WalkSpeed <= 0 then task.delay(1.2, function() lastMoveSpeedChange = not lastMoveSpeedChange end)
+	else lastMoveSpeedChange = not lastMoveSpeedChange end
+	
 	if humanoid.WalkSpeed > 16 then
 		bobblespeed = .80
 
@@ -137,14 +143,16 @@ end
 
 RunService.RenderStepped:Connect(function(step)
 	local mouseDelta = uis:GetMouseDelta()
-	
-	local ray = Ray.new(char.Head.Position, ((char.Head.CFrame + char.Head.CFrame.LookVector * 2) - char.Head.Position).Position.Unit)
-	local ignoreList = char:GetChildren()
 
-	local hit, pos = game.Workspace:FindPartOnRayWithIgnoreList(ray, ignoreList)
+	local rayParams = RaycastParams.new()
+	rayParams.FilterDescendantsInstances = {char}
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 
-	if hit then
-		char.Humanoid.CameraOffset = Vector3.new(0, 0, -(char.Head.Position - pos).magnitude)
+	local result = 
+		workspace:Raycast(char.Head.Position, ((char.Head.CFrame + char.Head.CFrame.LookVector * 2) - char.Head.Position).Position.Unit, rayParams)
+
+	if result then
+		char.Humanoid.CameraOffset = Vector3.new(0, 0, -(char.Head.Position - result.Position).Magnitude)
 	else
 		char.Humanoid.CameraOffset = Vector3.new(0, 0, -1)
 	end
@@ -181,8 +189,10 @@ RunService.RenderStepped:Connect(function(step)
 			* CFrame.Angles(-math.asin(camDirection.Y), 0, -math.asin(camDirection.X))
 
 		elseif humanoid.WalkSpeed == 0 and player.InHand:FindFirstChildOfClass("Model") == nil then
-			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi, 0, math.pi) 
-			* CFrame.Angles(-math.asin(camDirection.Y) + math.rad(-140), 0, math.rad(37) - math.asin(camDirection.X))
+			if lastMoveSpeedChange == true then
+				changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi, 0, math.pi) 
+				* CFrame.Angles(-math.asin(camDirection.Y) + math.rad(-140), 0, math.rad(37) - math.asin(camDirection.X))
+			end
 
 		else
 			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi/2, 0, math.pi) 
@@ -211,7 +221,7 @@ RunService.RenderStepped:Connect(function(step)
 
 		if interacting then
 			local interactDirection = HumanoidRootPart.CFrame:ToObjectSpace(CFrame.new(interactionInterestPos)).LookVector
-            local changeValueL = CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(-90), 0) 
+            local changeValueL = (CFrame.new(lx, ly, lz) + HumanoidRootPart.CFrame.RightVector * 0.3) * CFrame.Angles(0, math.rad(-90), 0) 
 				* CFrame.Angles(math.asin(interactDirection.X), 0, math.asin(interactDirection.Y))
 
 			lShoulder.C0 = changeValueL
@@ -235,6 +245,9 @@ RunService.RenderStepped:Connect(function(step)
 		end
 
 		if aiming == false and interacting == false then
+			ts:Create(lShoulder, TweenInfo.new(0.13, Enum.EasingStyle.Linear), { C0 = origLC0 }):Play()
+			ts:Create(rShoulder, TweenInfo.new(0.13, Enum.EasingStyle.Linear), { C0 = origRC0 }):Play()
+
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, origLC0)
 			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(rShoulder, origRC0)
 		end
@@ -303,9 +316,11 @@ RunService.PreRender:Connect(function()
 		if humanoid.MoveDirection.Magnitude > 0 and humanoid.WalkSpeed > 0 then
 			lastUpdateCamera = now
 
+			if camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0)) <= -.53 then return end
 			local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
 				camera.CFrame = camera.CFrame * cfShake
 			end)
+
 			cs:Start()
 			if humanoid.WalkSpeed > 16 then
 				cs:ShakeOnce(1.7, 3, 0.07, 0.17, Vector3.new(0.5, 0, 0.5), Vector3.new(1.7, 0, 1.7))

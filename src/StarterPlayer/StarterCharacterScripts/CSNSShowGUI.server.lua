@@ -25,6 +25,7 @@ local SHARPs8Death = false
 Gui.Parent = char.Head
 
 local function GetScaleBasedOnHealth(health)
+	if health <= 0 then return UDim2.new(0, 0, healthGui.Progress.Size.Y.Scale, 0) end
 	local change = (healthGui.Background.Size.X.Scale / humanoid.MaxHealth) * health
 
 	return UDim2.new(change, 0, healthGui.Progress.Size.Y.Scale, 0)
@@ -36,7 +37,8 @@ local function UpdateGraphics(health)
 		GetScaleBasedOnHealth(health), 
 		Enum.EasingDirection.InOut,
 		Enum.EasingStyle.Quint,
-		health / 50
+		health / 50,
+		true
 	)
 
 	local healthS = string.format("%.1f", health).. "%"
@@ -59,6 +61,8 @@ elseif player.Name == "jeanmiep" then
 	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "JEAN"
 elseif player.Name == "igiwar" then
 	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "KVASS "
+elseif player.Name == "RandomDude_658765" then
+	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "| RND"
 end
 
 Gui.MainFrame.DisplayName.DisplayNameLabel.Text = player.DisplayName
@@ -77,10 +81,13 @@ humanoid.Died:Connect(function()
 	}):GlitchText()
 	
 	ris.RemoteEvents.CSNS.CSNSMassMessageEvent:FireAllClients("CrewmateDeath", player)
+
+	task.delay(4)
+	script:Destroy()
 end)
 
 humanoid.HealthChanged:Connect(function(health)
-	if math.floor(health) == lastRecordedHp and health > 0 then return end
+	if math.floor(health) == lastRecordedHp or health <= 0 then return end
 
 	lastRecordedHp = math.floor(health)
 
@@ -90,7 +97,8 @@ humanoid.HealthChanged:Connect(function(health)
 			UDim2.new(healthGui.Background.Size.X.Scale, 0, healthGui.Progress.Size.Y.Scale, 0), 
 			Enum.EasingDirection.InOut,
 			Enum.EasingStyle.Quint,
-			health / 50
+			health / 50,
+			true
 		)
 		
 		textGlitcher.new("[UNKNOWN]", healthGui.HealthState, {

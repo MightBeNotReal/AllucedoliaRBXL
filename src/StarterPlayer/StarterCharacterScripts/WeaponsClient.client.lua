@@ -200,6 +200,9 @@ rs.RemoteEvents.Weapons.RecoilEvent.OnClientEvent:Connect(function(intensity, in
 	ls.GOINGBALLISTIC.Size = 14
 	ts:Create(ls.GOINGBALLISTIC, TweenInfo.new(2, Enum.EasingStyle.Cubic), { Size = 2 }):Play()
 
+	ls.DarknessEffect.Saturation = 0
+	ts:Create(ls.DarknessEffect, TweenInfo.new(2, Enum.EasingStyle.Cubic), { Saturation = -0.25 }):Play()
+
 	for i = 0, Time, increment do
 		local goal = camera.CFrame * CFrame.Angles(math.rad(intensity), math.rad(math.random(-3, 3)), 0)
 		local newCF = camera.CFrame:Lerp(goal, i)
@@ -251,6 +254,8 @@ local function PlayAnimation()
 	if combatMode then
 		local Humanoid = player.Character.Humanoid
 		local animator = Humanoid.Animator
+
+		if player.Character.Humanoid.WalkSpeed <= 4 then return end
 
 		local itemName = player.InHand:FindFirstChildOfClass("Model").Name
 		local animationId, transitionTime = GetAnimation(itemName)

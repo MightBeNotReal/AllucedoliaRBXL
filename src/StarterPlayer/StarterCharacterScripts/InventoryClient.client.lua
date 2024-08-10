@@ -23,7 +23,7 @@ local blocked =            false
 
 local orientirLol =        nil
 
-local debounces =          {}
+local debounce =           0
 
 local Triggers =           {}
 
@@ -126,14 +126,14 @@ local function PlayPDAStartupAnim()
 	PDA.PDAStartup1Sound:Play()
 	PDAScreen.Enabled = true
 	
-	local table = {
+	local tableS = {
 		["TrailStatic"] = 600, -- 600
 		["GUIBlink"] = 120, -- 120
 		["GUIJump"] = 100, -- 100
 		["Blackout"] = 30, -- 30 
 		["ERROR"] = 1 -- 1 :t 851
 	}
-	sef = _static.new(200, 9999, PDAScreen.Inventory, table, { updateRate = 5 }) 
+	sef = _static.new(200, 9999, PDAScreen.Inventory, tableS, { updateRate = 5 }) 
 	sef:Play()
 
 	for _, v in pairs(PDAScreen:GetDescendants()) do
@@ -215,10 +215,13 @@ local function OnInput(input, Chat)
 	if Chat or blocked then return end
 	if pl.InHand:FindFirstChildOfClass("Model") ~= nil then return end
 
+	if pl.Character:FindFirstChild("RadioInhand") then return end
+	if PDAScreen:FindFirstChild("ERROR") and PDAScreen.ERROR.Visible then return end
+
 	local GetKeyCode = input.KeyCode
 	if GetKeyCode == Enum.KeyCode.Q then
 		if (not PDAOutState and Humanoid.WalkSpeed == 0) or pl.InHand:FindFirstChildOfClass("BoolValue") then return end
-		if debounces[1] ~= nil or combatMode then return end
+		if 0 < debounce or combatMode then return end
 		
 		if currentAnimTrack ~= nil then
 			currentAnimTrack:Stop(0.3)
@@ -242,12 +245,10 @@ local function OnInput(input, Chat)
 			
 		end
 		
-		if anim == nil then return end
-		
 		anim:Play(0.3)
 		
 		PDAOutState = not PDAOutState
-		table.insert(debounces, 1.5)
+		debounce = 1.7
 		
 		currentAnimTrack.Stopped:Once(function()
 			if PDAOutState then
@@ -326,7 +327,7 @@ local function LoadUpActions(Action, trigger, ItemName)
 			UpdateItemInfo("None")
 
 			PDAOutState = not PDAOutState
-			table.insert(debounces, 1.5)
+			debounce = 1.7
 			
 			local animation = character:FindFirstChild("PDAPullOut")
 			if not animation then
@@ -489,6 +490,51 @@ rs.RemoteEvents.Weapons.ClientBindables.SecondaryWeaponSet.Event:Connect(functio
 	recordedSecondary = itemName
 end)
 
+PDAPullOutEvent.OnClientEvent:Connect(function()
+	if not PDAOutState then return end
+
+	if currentAnimTrack ~= nil then
+		currentAnimTrack:Stop(0.3)
+		currentAnimTrack:Destroy()
+	end
+
+	local anim = Humanoid.Animator:LoadAnimation(script.PDAPullBack)
+	anim.Priority = Enum.AnimationPriority.Action2
+	
+	currentAnimTrack = anim
+	animated = false
+
+	anim:Play(0.3)
+
+	SecondaryWeaponRec:Fire(pl, recordedSecondary, true)
+				
+	if originCameraCFrame ~= nil then
+		PlayCameraPullOutTween(originCameraCFrame, 0.4, true)
+	end
+	
+	task.cancel(animationTask)
+	sef:ModifyLifetime(0)
+	
+	PDAScreen.Enabled = false
+	PDAScreen.Inventory.Visible = false
+	
+	pl.PlayerGui.PDAUI.TheIcon.Visible = false
+
+	PDA.PDAStartup2Sound:Stop()
+	PDA.PDAStartup3Sound:Stop()
+
+	ts:Create(PDA.PDAWorking, TweenInfo.new(0.5, Enum.EasingStyle.Linear), { Volume = 0 }):Play()
+	ts:Create(PDA.PDAStartup1Sound, TweenInfo.new(0.5, Enum.EasingStyle.Linear), { Volume = 0 }):Play()
+
+	task.wait(0.5)
+
+	PDA.PDAWorking:Stop()
+	PDA.PDAWorking.Volume = 0.5
+	
+	PDA.PDAStartup1Sound:Stop()
+	PDA.PDAStartup1Sound.Volume = 0.5
+end)
+
 InventoryEvent.OnClientEvent:Connect(function(ItemName) 
 	local ItemButton = pl.PlayerGui.PDAUI.Inventory.ItemFrame.ItemList:FindFirstChild("Sample"):Clone()
 	local ItemFrame = rs.InventoryFrames:FindFirstChild(ItemName):Clone()
@@ -603,15 +649,7 @@ Humanoid.Died:Connect(function()
 end)
 
 rns.Heartbeat:Connect(function(deltaTime)
-	if debounces[1] ~= nil then
-		for i, v in pairs(debounces) do
-			debounces[i] = v - deltaTime
-			
-			if v <= 0 then
-				table.remove(debounces, i)
-			end
-		end
-	end
+	if debounce > 0 then debounce -= deltaTime end
 end)
 
 while true do

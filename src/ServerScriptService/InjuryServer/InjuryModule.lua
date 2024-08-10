@@ -10,6 +10,8 @@ local currentMildBleedings = {}
 
 local canApplyIntegralBleed = {"HumanoidRootPart", "Torso", "Head"}
 
+local unrogueRoles = {"SEC", "WRT"}
+
 export type InjuryProto = {
     damageType: number,
     damage: number,
@@ -19,7 +21,10 @@ export type InjuryProto = {
     target: BasePart,
     targetHum: Humanoid,
     targetPlr: Player,
-    bleedingStage: number
+    bleedingStage: number,
+    credited: boolean,
+    direct: boolean,
+    mainCause: boolean
 }
 
 local InjuriesHelpers = {} do
@@ -111,11 +116,8 @@ local InjuriesHelpers = {} do
                     causeOfDeath.Value = "Bleeding"
                 end
 
+                if InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent) >= 100 then InjuriesHelpers.CreditKills(bleeding) end
                 bleeding.targetHum.Health = bleeding.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent)
-                local organData = bleeding.target.LimbData:FindFirstChild("OrganIntegrity")
-                if organData then
-                    organData.Value = 100 - InjuriesHelpers.GetAllDamageForOrgans(bleeding.target)
-                end
     
                 task.wait(math.random(4, 8))
             end
@@ -157,6 +159,7 @@ local InjuriesHelpers = {} do
                     causeOfDeath.Value = "Bleeding"
                 end
 
+                if InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent) >= 100 then InjuriesHelpers.CreditKills(bleeding) end
                 bleeding.targetHum.Health = bleeding.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent)
     
                 task.wait(math.random(6, 12))
@@ -180,12 +183,26 @@ local InjuriesHelpers = {} do
         task.spawn(function()
             for _ = bleedsAmount, 0, -1 do
                 _sparkles.new({ CFrame = bleeding.target.CFrame }, { Xmin = 7, Xmax = 9 }, { rate = math.random(1, 2), 
-                size = 0.27, color = ColorSequence.new(Color3.fromRGB(170, 0, 0), Color3.fromRGB(140, 0, 0)), collideable = true, 
+                size = 0.12, color = ColorSequence.new(Color3.fromRGB(170, 0, 0), Color3.fromRGB(140, 0, 0)), collideable = true, 
                 lightEmission = 0, trailLT = 0.07, lifetime = 2, touchedEvent = sss.ServerBindables.Injuries.BloodHitGround, client = bleeding.targetPlr }):Emit("Spray")
                 
                 task.wait(math.clamp(bleedsAmount / (bleeding.targetHum.MaxHealth - bleeding.targetHum.Health), 0.4, 8))
             end
         end)
+    end
+
+    function InjuriesHelpers.CreditKills(cause): ()
+        if cause.credited or cause.targetHum.Health <= 0 then return end
+        cause.credited = true
+
+        local playerData = require(cause.targetPlr.PlayerData)
+        for i, v in playerData.HitBy do
+            local attackerData = require(i.PlayerData)
+            if cause.targetPlr.Character:FindFirstChild("CauseOfDeath") == nil then continue end
+
+            if cause.direct then attackerData.AddKill(cause.targetPlr, v, playerData.Rogue, cause.plrInflicter == i, cause.targetPlr.Character.CauseOfDeath.Value)
+            else attackerData.AddKill(cause.targetPlr, v, playerData.Rogue, false, cause.targetPlr.Character.CauseOfDeath.Value) end
+        end
     end
 end
 
@@ -199,9 +216,17 @@ local InjuryApplying = {} do
 
         injuryValue.Value += self.damage
 
+        if InjuriesHelpers.GetAllDamageForBody(self.target.Parent) >= 100 then InjuriesHelpers.CreditKills(self) end
         self.targetHum.Health = self.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(self.target.Parent)
         self.target.LimbData.LimbIntegrity.Value = 100 - InjuriesHelpers.GetAllDamageForLimb(self.target)
-        
+
+        if self.mainCause then
+            local playerData = require(self.targetPlr.PlayerData)
+            local hitCounter = playerData["HitBy"][self.plrInflicter]
+            if hitCounter == nil then playerData.HitBy[self.plrInflicter] = 1
+            else playerData.HitBy[self.plrInflicter] += 1 end
+        end
+
         if self.targetPlr ~= nil then
             sss.ServerBindables.Injuries.InjuryCreated:Fire(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
             _walkState.UpdateAdrenalineRush(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
@@ -227,8 +252,16 @@ local InjuryApplying = {} do
 
         injuryValue.Value += self.damage
 
+        if InjuriesHelpers.GetAllDamageForBody(self.target.Parent) >= 100 then InjuriesHelpers.CreditKills(self) end
         self.targetHum.Health = self.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(self.target.Parent)
         self.target.LimbData.LimbIntegrity.Value = 100 - InjuriesHelpers.GetAllDamageForLimb(self.target)
+
+        if self.mainCause then
+            local playerData = require(self.targetPlr.PlayerData)
+            local hitCounter = playerData["HitBy"][self.plrInflicter]
+            if hitCounter == nil then playerData.HitBy[self.plrInflicter] = 1
+            else playerData.HitBy[self.plrInflicter] += 1 end
+        end
 
         if self.targetPlr ~= nil then
             sss.ServerBindables.Injuries.InjuryCreated:Fire(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
@@ -272,6 +305,7 @@ local InjuryApplying = {} do
                     causeOfDeath.Value = "Bleeding"
                 end
 
+                if InjuriesHelpers.GetAllDamageForBody(self.target.Parent) >= 100 then InjuriesHelpers.CreditKills(self) end
                 self.targetHum.Health = self.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(self.target.Parent)
             end
         
@@ -308,6 +342,7 @@ local InjuryApplying = {} do
                     causeOfDeath.Value = "Bleeding"
                 end
 
+                if InjuriesHelpers.GetAllDamageForBody(self.target.Parent) >= 100 then InjuriesHelpers.CreditKills(self) end
                 self.targetHum.Health = self.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(self.target.Parent)
             end
         
@@ -326,7 +361,7 @@ local InjuriesActions = {} do
         BleedingButInternal = 4
     }
 
-    function InjuriesActions.CreateInjury(damageType: number, damage: number, plrInflicter: Player, target: BasePart): InjuryProto
+    function InjuriesActions.CreateInjury(damageType: number, damage: number, plrInflicter: Player, target: BasePart, mainCause): InjuryProto
         if target == nil or not target.Parent:FindFirstChildOfClass("Humanoid") or not target:FindFirstChild("LimbData") then return end
 
         local self = setmetatable({}, InjuriesActions)
@@ -344,6 +379,11 @@ local InjuriesActions = {} do
         self.target = target
 
         self.bleedingStage = 0
+
+        self.credited = false
+        if self.damageType < 3 then self.direct = true else self.direct = false end
+
+        self.mainCause = mainCause
 
         InjuryApplying[damageType](self)
 

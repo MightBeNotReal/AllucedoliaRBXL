@@ -129,11 +129,23 @@ local anotherAntimotivationMsgs = {
 	[10] = "IS SHE WITH US?"
 }
 
+local placeholders = {
+	[1] = "ASK?",
+	[2] = "WHY?",
+	[3] = "WHO?",
+	[4] = "SHE?",
+	[5] = "WILL",
+	[6] = "YOU?"
+}
+
+local specDebounce = false
+
 local function GenerateErrorEffect(dmg)
 	if debounce > 0 then return end
 
-	if dmg >= 85 then
-		debounce = 36
+	if dmg >= 85 and not specDebounce then
+		specDebounce = true
+		debounce = 40
 
 		_animate.new("rbxassetid://18286404965", char.Humanoid.Animator, { speed = 1 }):Play(1)
 		rs.RemoteEvents.Safety.ModsCensorThisGuy:FireServer(nil, "WoolfieWithNoCaffeine")
@@ -155,7 +167,13 @@ local function GenerateErrorEffect(dmg)
 		ts:Create(deathGui.MainFrame.TheCondemned.CoolGradient, TweenInfo.new(3.5, Enum.EasingStyle.Linear), { BackgroundTransparency = 0.2 }):Play()
 
 		local i = 0
-		repeat PushCodeLine(codeList, "0:00", "WHO ARE YOU?") i += 1 deathGui.MainFrame.TheCondemned.Text = antimotivationMessages[i] task.wait(0.25)
+		repeat
+			i += 1
+
+			PushCodeLine(codeList, placeholders[math.random(1, #placeholders)], "WHO ARE YOU?")
+			deathGui.MainFrame.TheCondemned.Text = antimotivationMessages[i]
+			
+			task.wait(0.25)
 		until i == 9
 
 		deathGui.MainFrame.TheCondemned.TextColor3 = Color3.new(175, 0, 0)
@@ -172,7 +190,18 @@ local function GenerateErrorEffect(dmg)
 		deathGui.MainFrame.TheCondemned.Text = antimotivationMessages[13]
 		task.wait(0.25)
 		deathGui.MainFrame.TheCondemned.Text = antimotivationMessages[14]
+		task.wait(0.25)
 
+		deathGui.MainFrame.TheCondemned.Text = "YOU WILL LIVE"
+		task.wait(0.25)
+		deathGui.MainFrame.TheCondemned.Text = "IN ETERNAL FEAR"
+		task.wait(0.25)
+		deathGui.MainFrame.TheCondemned.Text = "OF YOUR VERY OWN ACTIONS"
+		task.wait(0.25)
+		deathGui.MainFrame.TheCondemned.Text = "AND THE GUILT"
+		task.wait(0.25)
+		deathGui.MainFrame.TheCondemned.Text = "WILL NEVER LEAVE"
+		for _, v in codeList:GetChildren() do if v.Name ~= "MSG" then continue end v:Destroy() end
 		task.wait(0.25)
 		deathGui.MainFrame.TheCondemned.Text = ""
 		deathGui.MainFrame.TheCondemned.TextColor3 = Color3.new(222, 222, 222)
@@ -187,13 +216,12 @@ local function GenerateErrorEffect(dmg)
 			ts:Create(deathGui.MainFrame.TheCondemned.CoolGradient, TweenInfo.new(2), { BackgroundTransparency = 1}):Play()
 		end
 
-		for _, v in codeList:GetChildren() do if v.Name ~= "MSG" then continue end v:Destroy() end
 		for _, vv: SoundGroup in SoundService:GetChildren() do
 			vv.Volume = vv.Volume * 2.4
 
 			vv:FindFirstChildOfClass("EqualizerSoundEffect"):Destroy()
 		end 
-	elseif dmg < 85 then
+	else
 		debounce = 12
 
 		local messages = {}
@@ -233,6 +261,7 @@ local function GenerateErrorEffect(dmg)
 				ii.Message.Text = anotherAntimotivationMsgs[math.random(1, 10)]
 	
 				ii.Position = UDim2.fromScale(ii.Position.X.Scale - math.random(-50, 50) / 1000, ii.Position.Y.Scale - math.random(-50, 50) / 1000) 
+				ii.Rotation = math.random(-24, 24)
 			end
 			
 			jumpskarGui.Static1.Visible = not jumpskarGui.Static1.Visible
@@ -265,14 +294,39 @@ local function GenerateErrorEffect(dmg)
 		jumpskarGui.Static2.Position = UDim2.fromScale(0, -0.5)
 
 		if _sef ~= nil then _sef:ModifyLifetime(0) end
-		local table = {
-			["TrailStatic"] = 80, -- 60
+		local tableC = {
+			["TrailStatic"] = 80, -- 80
 			["GUIJump"] = 15, -- 15
 			["Blackout"] = 5, -- 5 :t 100
 		}
-		_sef = _static.new(75, 30, jumpskarGui.StaticComesHere, table, { updateRate = 5 })
+		_sef = _static.new(75, 30, jumpskarGui.StaticComesHere, tableC, { updateRate = 5 })
 		_sef:Play()
 
+		task.spawn(function()
+			if jumpskarGui.StaticComesHere:FindFirstChild("SillyStatic") then
+				jumpskarGui.StaticComesHere.SillyStatic:Destroy() end
+
+			local static = Instance.new("ImageLabel")
+			static.BackgroundTransparency = 1
+			static.ImageTransparency = 0.78
+			static.ZIndex = 1
+			static.Visible = true
+			static.Size = UDim2.new(1.24, 0, 1.24, 0)
+			static.Position = UDim2.fromScale(-0.12, -0.12)
+			static.Parent = jumpskarGui.StaticComesHere
+
+			static.Name = "SillyStatic"
+
+			local accumulated = 0
+            while accumulated < 30 do
+                for _, v in pairs(Textures) do
+                    static.Image = "http://www.roblox.com/asset/?id=".. v
+                    accumulated += rns.Heartbeat:Wait()
+                end
+            end
+
+			static:Destroy()
+		end)
 	end
 end
 
@@ -355,7 +409,7 @@ rs.RemoteEvents.Injuries.AdrenalineRush.OnClientEvent:Connect(function(state)
 
 		ts:Create(adrenalineRushEffect, TweenInfo.new(1.2, Enum.EasingStyle.Exponential), { Brightness = -0.16, Contrast = -0.08, Saturation = -0.1 }):Play()
 
-		ctask = _camera.new(-17, 3600, TweenInfo.new(0.8, Enum.EasingStyle.Exponential))
+		ctask = _camera.new(12, 3600, TweenInfo.new(0.8, Enum.EasingStyle.Exponential))
 		ctask:Play()
 
 	elseif not state then

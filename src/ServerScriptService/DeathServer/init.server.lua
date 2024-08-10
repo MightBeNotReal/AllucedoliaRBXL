@@ -7,6 +7,9 @@ local _walkState = require(sss.MovementServer.WalkStateManager)
 local _injuries = require(sss.InjuryServer.InjuryModule)
 
 pl.PlayerAdded:Connect(function(player)
+	local data = script.PlayerData:Clone()
+	data.Parent = player
+
 	player.CharacterAdded:Connect(function(character)
 		local humanoid = character.Humanoid
 		humanoid.WalkSpeed = 0
@@ -86,6 +89,8 @@ rs.RemoteEvents.Death.DeathAnimationPlayed.OnServerEvent:Connect(function(player
 	char.Parent = workspace.Corpses
 
 	player:LoadCharacter()	
+
+	task.delay(4, function() _walkState.ChangeWalkSpeed(player, 16) end) --! TEMPORARY, REMOVE WHEN LOAD IN ANIMATION IS DONE
 
 	if char.Head:FindFirstChild("Information") then
 		local info = char.Head.Information

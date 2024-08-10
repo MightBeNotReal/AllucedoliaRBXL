@@ -29,6 +29,7 @@ end
 local callback = bindEvents.Inventory.ItemBeingPickedUp
 callback.OnInvoke = function(player: Player, item)
     local itemName = item.Name
+    if player.Character:FindFirstChild("RadioInhand") then return end
 
     local inHandItem = player.InHand:FindFirstChildOfClass("Model")
     if inHandItem and inHandItem:FindFirstChild("Data") then
