@@ -1,7 +1,7 @@
 local Data = {} do
     Data.Feeded = false
 
-    Data.Mag = 17
+    Data.Mag = 12
 
     Data.PossibleFiringModes = {
         "Safe",
@@ -15,6 +15,9 @@ local Data = {} do
     Data.Shooting = false
 
     Data.Jammed = false
+    Data.JamState = "NONE"
+
+    Data.LastAction = nil
 
     Data.AdditionalJamChance = 0
     Data.AdditionalMuzzleChance = 0

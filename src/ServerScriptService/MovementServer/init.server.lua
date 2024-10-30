@@ -13,6 +13,9 @@ pl.PlayerAdded:Connect(function(player)
 	stamina.Name = "Stamina"
 	
 	player.CharacterAppearanceLoaded:Connect(function(character)
+		_walkState.ChangeWalkSpeed(player, 16)
+		stamina.Value = MaxStamina
+
 		for _, v in pairs(character:GetDescendants()) do
 			v:AddTag("Character")
 
@@ -21,19 +24,21 @@ pl.PlayerAdded:Connect(function(player)
 				v.Handle.CanCollide = false
 			end
 		end
-	end)
 
-	player.CharacterAdded:Connect(function(character)
-		_walkState.ChangeWalkSpeed(player, 16)
-		stamina.Value = MaxStamina
-		
-		character.Humanoid.Died:Connect(function() _walkState.ChangeWalkSpeed(player, 0) end)
+		character.HumanoidRootPart.CanQuery = false
+		character.HumanoidRootPart.CanCollide = false
+		character.HumanoidRootPart.CanTouch = false
+
+		character.Humanoid.Died:Once(function() _walkState.ChangeWalkSpeed(player, 0) end)
 	end)
 end)
 
-rs.RemoteEvents.Movement.PlayerCameraUpdateEvent.OnServerEvent:Connect(function(_, neck, value)
-	if neck == nil then return end
-	ts:Create(neck, TweenInfo.new(0.13, Enum.EasingStyle.Linear), { C0 = value }):Play()
+rs.RemoteEvents.Movement.PlayerCameraUpdateEvent.OnServerEvent:Connect(function(_, neck, value, tween)
+	if neck == nil or value == nil then return end
+
+	if tween then
+		ts:Create(neck, TweenInfo.new(0.13, Enum.EasingStyle.Linear), { C0 = value }):Play()
+	else neck.C0 = value end
 end)
 
 rs.RemoteEvents.Movement.SprintEvent.OnServerEvent:Connect(function(player, state)

@@ -93,6 +93,24 @@ GunStateCheck.OnServerInvoke = function(player, itemName)
 	return handler.GetGunState(player, itemName, InHand)
 end
 
+rs.RemoteEvents.Weapons.GiveMeData.OnServerInvoke = function(player, dataType, weapon)
+	if dataType == "Grip" then return require(player.PlayerData).CurrentPrefferedGrip end
+	if weapon == "PickUpPlaceholder" then return false end
+	if require(script.WeaponData).GetWeaponType(weapon) == nil then return false end
+
+	local InHand = player.InHand:FindFirstChild(weapon)
+	if InHand == nil then return false end
+
+	if dataType == "Softblocked" and InHand:FindFirstChild("Data") == nil then return false end
+
+	local data = require(InHand.Data)
+	return data[dataType]
+end
+
+rs.RemoteEvents.Weapons.ChangeGripMode.OnServerEvent:Connect(handler.HandleGripMode)
+rs.RemoteEvents.Weapons.DiscardLeGun.OnServerEvent:Connect(handler.HandleDiscarding)
+rs.RemoteEvents.Weapons.GunbashPlease.OnServerEvent:Connect(handler.HandleMelee)
+
 InspectWeaponEvent.OnServerEvent:Connect(handler.HandleInspecting)
 SafetyChangedEv.OnServerEvent:Connect(handler.HandleSafety)
 AimingWeaponEvent.OnServerEvent:Connect(handler.HandleAiming)

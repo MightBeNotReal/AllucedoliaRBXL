@@ -141,13 +141,14 @@ local placeholders = {
 local specDebounce = false
 
 local function GenerateErrorEffect(dmg)
+	if humanoid:GetState() == Enum.HumanoidStateType.Ragdoll then return end
 	if debounce > 0 then return end
 
 	if dmg >= 85 and not specDebounce then
 		specDebounce = true
 		debounce = 40
 
-		_animate.new("rbxassetid://18286404965", char.Humanoid.Animator, { speed = 1 }):Play(1)
+		_animate.new("rbxassetid://18286404965", char.Humanoid.Animator, { speed = 1, priority = Enum.AnimationPriority.Action4 }):Play(0.2)
 		rs.RemoteEvents.Safety.ModsCensorThisGuy:FireServer(nil, "WoolfieWithNoCaffeine")
 
 		for _, vv: SoundGroup in SoundService:GetChildren() do
@@ -252,29 +253,30 @@ local function GenerateErrorEffect(dmg)
 		local R00, R11, R22 = 0.12, 0.12, 0.06
 
 		errorColorCorrect.Enabled = true
-		currentCamera.CameraType = Enum.CameraType.Scriptable
-		local i = 0
-		repeat 
-			i += 1 
-			
-			for ii, _ in pairs(messages) do
-				ii.Message.Text = anotherAntimotivationMsgs[math.random(1, 10)]
+		if currentCamera.CameraType ~= Enum.CameraType.Scriptable then
+			currentCamera.CameraType = Enum.CameraType.Scriptable
+			local i = 0
+			repeat 
+				i += 1 
+				
+				for ii, _ in pairs(messages) do
+					ii.Message.Text = anotherAntimotivationMsgs[math.random(1, 10)]
+		
+					ii.Position = UDim2.fromScale(ii.Position.X.Scale - math.random(-50, 50) / 1000, ii.Position.Y.Scale - math.random(-50, 50) / 1000) 
+					ii.Rotation = math.random(-24, 24)
+				end
+				
+				jumpskarGui.Static1.Visible = not jumpskarGui.Static1.Visible
 	
-				ii.Position = UDim2.fromScale(ii.Position.X.Scale - math.random(-50, 50) / 1000, ii.Position.Y.Scale - math.random(-50, 50) / 1000) 
-				ii.Rotation = math.random(-24, 24)
-			end
-			
-			jumpskarGui.Static1.Visible = not jumpskarGui.Static1.Visible
-
-			currentCamera.CFrame = currentCamera.CFrame * CFrame.new(math.random(100, 250) / 1000, math.random(100, 250) / 1000, math.random(100, 250) / 1000, R00, 0, 0, 0, R11, 0, 0, 0, R22)
-			R00 -= 0.04
-			R11 -= 0.04
-			R22 += 0.08
-
-			task.wait(0.125)
-		until i == 3
-		currentCamera.CameraType = Enum.CameraType.Custom
-		errorColorCorrect.Enabled = false
+				currentCamera.CFrame = currentCamera.CFrame * CFrame.new(math.random(100, 250) / 1000, math.random(100, 250) / 1000, math.random(100, 250) / 1000, R00, 0, 0, 0, R11, 0, 0, 0, R22)
+				R00 -= 0.04
+				R11 -= 0.04
+				R22 += 0.08
+	
+				task.wait(0.125)
+			until i == 3
+			currentCamera.CameraType = Enum.CameraType.Custom
+		end
 
 		task.wait(0.125)
 
@@ -283,6 +285,7 @@ local function GenerateErrorEffect(dmg)
 		end
 
 		task.wait(0.125)
+		errorColorCorrect.Enabled = false
 
 		sounds.Death.StaticAndGlitching:Stop()
 		for i, _ in pairs(messages) do
@@ -424,7 +427,94 @@ rs.RemoteEvents.Injuries.AdrenalineRush.OnClientEvent:Connect(function(state)
 	adrenalineRush = state
 end)
 
-rns.Heartbeat:Connect(function(deltaTime)
+rs.RemoteEvents.Injuries.HelloSirCritPlease.OnClientEvent:Connect(function()
+	local depthGUI = gui.DeathGUI
+	local critGUI = depthGUI.MainFrame.CritFrame
+
+	depthGUI.MainFrame.TheCondemned.Text = ""
+
+	char.Humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
+	char.Humanoid:ChangeState(Enum.HumanoidStateType.Ragdoll)
+
+	depthGUI.Enabled = true
+	critGUI.Visible = true
+
+	gui.PanicEffect.PanicEffectHorizontalShoot.ImageTransparency = 0
+	gui.PanicEffect.PanicEffectVerticalShoot.ImageTransparency = 0
+
+	rs.Sounds.Death.DeathSound:Play()
+	rs.Sounds.Death.BackgroundDeathSound:Play()
+
+	rs.Sounds.Injuries.SEEMSLIKEIWONTBESTANDINGUPAGAIN:Play()
+
+	for _, vv: SoundGroup in SoundService:GetChildren() do
+		vv.Volume = vv.Volume - vv.Volume / 2.4
+
+		local sfx = Instance.new("EqualizerSoundEffect", vv)
+		sfx.HighGain, sfx.MidGain, sfx.LowGain = -20, -12, 0
+	end
+
+	local accumulated = 0
+	local connectionH = nil
+	connectionH = rns.Heartbeat:Connect(function(deltaTime)
+		critGUI.LeDeathFrame.BackgroundColor3 = Color3.fromRGB(60, 80, 190):Lerp(Color3.new(80, 0, 0), -0.05 * (char.Humanoid.Health - 20))
+
+		accumulated += deltaTime
+		if accumulated > 1.2 then
+			accumulated = 0
+
+			rs.Sounds.Injuries.Heartbeat:Play()
+			task.delay(0.4, function() rs.Sounds.Injuries.Heartbeat:Stop() end)
+
+			local Clone = critGUI.heart:Clone()
+			Clone.Parent = critGUI
+			
+			local Tween = ts:Create(Clone, TweenInfo.new(0.8, Enum.EasingStyle.Quint), {
+				ImageTransparency = 1,
+				Size = UDim2.new(critGUI.heart.Size.X.Scale * 1.5, 0, critGUI.heart.Size.Y.Scale * 1.5, 0)
+			})
+			Tween:Play()
+			Tween.Completed:Once(function() Clone:Destroy() end)
+		end
+	end)
+	
+	humanoid.Died:Once(function()
+		connectionH:Disconnect()
+
+		ts:Create(rs.Sounds.Injuries.SEEMSLIKEIWONTBESTANDINGUPAGAIN, TweenInfo.new(2.4), { Volume = 0 }):Play()
+		task.delay(2.4, function() rs.Sounds.Injuries.SEEMSLIKEIWONTBESTANDINGUPAGAIN:Stop() rs.Sounds.Injuries.SEEMSLIKEIWONTBESTANDINGUPAGAIN.Volume = 0.5 end)
+
+		ts:Create(critGUI.eh, TweenInfo.new(4), { TextTransparency = 1 }):Play()
+		ts:Create(critGUI.welp, TweenInfo.new(4), { TextTransparency = 1 }):Play()
+
+		task.delay(2, function()
+			ts:Create(critGUI.LeDeathFrame, TweenInfo.new(6), { BackgroundTransparency = 1, BackgroundColor3 = Color3.fromRGB(80, 0, 0) }):Play()
+			for _, v in critGUI:GetChildren() do
+				if v:IsA("ImageLabel") then
+					ts:Create(v, TweenInfo.new(3), { ImageTransparency = 1 }):Play()
+				end
+			end
+		end)
+
+		task.delay(4, function() gui.PanicEffect.Enabled = false end)
+		for _, v in gui.PanicEffect:GetChildren() do
+			if v:IsA("ImageLabel") then
+				ts:Create(v, TweenInfo.new(4), { ImageTransparency = 1 }):Play()
+			end
+		end
+
+		for _, vv: SoundGroup in SoundService:GetChildren() do
+			vv.Volume = vv.Volume * 2.4
+
+			vv:FindFirstChildOfClass("EqualizerSoundEffect"):Destroy()
+		end 
+	end)
+end)
+
+local connec = nil
+connec = rns.Heartbeat:Connect(function(deltaTime)
+	humanoid.Died:Once(function() connec:Disconnect() end)
+
 	accumulatedTime += deltaTime
 	if accumulatedTime >= 1.6 then
 		if Heartbeat and bloodScreen.ImageTransparency ~= 1 then

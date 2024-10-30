@@ -9,6 +9,8 @@ export type KillInstance = {
 local Info = {}
 Info.__index = Info
 
+Info.CurrentPrefferedGrip = "Gun"
+
 Info.Pronouns = "She"
 
 Info["Kills"] = {}
@@ -16,6 +18,9 @@ Info["HitBy"] = {}
 
 Info.Rogue = false
 Info.Role = "NONE"
+
+Info.IsCritted = false
+Info.WasCritted = false
 
 Info.ImmuneToSafety = false
 

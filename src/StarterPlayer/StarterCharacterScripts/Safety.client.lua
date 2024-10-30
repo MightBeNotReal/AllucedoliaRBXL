@@ -212,7 +212,7 @@ local function Goobery(text, tool)
         deathGui.MainFrame.BackgroundTransparency = 0.001
 
         local animation = Instance.new("Animation", workspace)		
-		animation.AnimationId = "rbxassetid://17764188795"
+		animation.AnimationId = "rbxassetid://71948354547440"
 
 		local anim = pl.Character.Humanoid.Animator:LoadAnimation(animation)
 		anim.Priority = Enum.AnimationPriority.Action4
@@ -232,7 +232,7 @@ local function Goobery(text, tool)
 
         currentCamera.CameraType = Enum.CameraType.Scriptable
         ts:Create(currentCamera, TweenInfo.new(1.2, Enum.EasingStyle.Exponential), { 
-            CFrame = currentCamera.CFrame * CFrame.Angles(math.rad(34 + change), 0, 0) }):Play()
+            CFrame = currentCamera.CFrame * CFrame.Angles(math.rad(50 + change), 0, 0) }):Play()
         
         pl.PlayerGui.WeaponRelatedUI.MainFrame.Visible = true
 

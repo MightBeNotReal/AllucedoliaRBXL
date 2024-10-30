@@ -25,6 +25,23 @@ local function getRigScale()
 	end
 end
 
+function GetAllDamageForLimb(limb: BasePart): number
+	local damage = 0
+
+	local limbData = limb:FindFirstChild("LimbData")
+	if not limbData then return 0 end
+
+	for _, vv in limbData.InjuriesList:GetChildren() do
+		if vv.Name == "NotPiercing" then
+			damage += vv.Value * 1.75
+		elseif vv.Name == "Piercing" then
+			damage += vv.Value * 0.8
+		else continue end
+	end
+
+	return damage
+end
+
 local currentAnim = ""
 local currentAnimInstance = nil
 local currentAnimTrack = nil
@@ -38,6 +55,12 @@ local animNames = {
 	walk = 	{ 	
 		        { id = "rbxassetid://16478755069", weight = 10 } 
 	        }, 
+    walkInjuryR = { 	
+				{ id = "rbxassetid://71264780700073", weight = 10 } 
+			}, 
+	walkInjuryL = { 	
+				{ id = "rbxassetid://126908891590392", weight = 10 } 
+			}, 
 	sideR = {
 		        { id = "rbxassetid://16477499494", weight = 10}
 	        },
@@ -279,6 +302,10 @@ function playAnimation(animName, transitionTime, humanoid)
 		currentAnim = animName
 		currentAnimInstance = anim
 
+		if animName == "walkInjuryR" or animName == "walkInjuryL" then
+			currentAnimTrack:AdjustSpeed(0.74)
+		end
+
 		-- set up keyframe name triggers
 		if (currentAnimKeyframeHandler ~= nil) then
 			currentAnimKeyframeHandler:disconnect()
@@ -370,21 +397,21 @@ function onRunning(speed)
 		local direction = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.LookVector)
 		local sideDirection = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.RightVector)
 		if sideDirection < -0.7 then
-			if Humanoid.WalkSpeed > 16 then
+			if Humanoid.WalkSpeed > 21 then
 				playAnimation("runr", 0.1, Humanoid)
 			else
 				playAnimation("sideL", 0.1, Humanoid)
 			end
 
 		elseif sideDirection > 0.7 then
-			if Humanoid.WalkSpeed > 16 then
+			if Humanoid.WalkSpeed > 21 then
 				playAnimation("runr", 0.1, Humanoid)
 			else
 				playAnimation("sideR", 0.1, Humanoid)
 			end
 
 		elseif direction > 0.7 then
-			if Humanoid.WalkSpeed > 16 then
+			if Humanoid.WalkSpeed > 21 then
 				playAnimation("runr", 0.1, Humanoid)
 			else
 				playAnimation("walk", 0.1, Humanoid)
@@ -401,7 +428,7 @@ function onRunning(speed)
 		pose = "Running"
 	else
 		if emoteNames[currentAnim] == nil then
-			playAnimation("idle", 0.1, Humanoid)
+			playAnimation("idle", 0.4, Humanoid)
 			pose = "Standing"
 		end
 	end
@@ -520,32 +547,38 @@ function move(time)
 		playAnimation("sit", 0.5, Humanoid)
 		return
 	elseif (pose == "Running") then
-		local direction = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.LookVector)
-		local sideDirection = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.RightVector)
-		if sideDirection < -0.7 then
-			if Humanoid.WalkSpeed > 16 then
-				playAnimation("runr", 0.1, Humanoid)
-			else
-				playAnimation("sideL", 0.1, Humanoid)
+		local disabled = false
+		if GetAllDamageForLimb(Figure["Left Leg"]) > 39 then disabled = true playAnimation("walkInjuryL", 0.4, Humanoid) end
+		if GetAllDamageForLimb(Figure["Right Leg"]) > 39 then disabled = true playAnimation("walkInjuryR", 0.4, Humanoid) end
+
+		if not disabled then
+			local direction = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.LookVector)
+			local sideDirection = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.RightVector)
+			if sideDirection < -0.7 then
+				if Humanoid.WalkSpeed > 21 then
+					playAnimation("runr", 0.1, Humanoid)
+				else
+					playAnimation("sideL", 0.1, Humanoid)
+				end
+	
+			elseif sideDirection > 0.7 then
+				if Humanoid.WalkSpeed > 21 then
+					playAnimation("runr", 0.1, Humanoid)
+				else
+					playAnimation("sideR", 0.1, Humanoid)
+				end
+	
+			elseif direction > 0.7 then
+				if Humanoid.WalkSpeed > 21 then
+					playAnimation("runr", 0.1, Humanoid)
+				else
+					playAnimation("walk", 0.1, Humanoid)
+				end
+	
+			elseif direction < -0.7 then
+				playAnimation("backw", 0.1, Humanoid)
+	
 			end
-
-		elseif sideDirection > 0.7 then
-			if Humanoid.WalkSpeed > 16 then
-				playAnimation("runr", 0.1, Humanoid)
-			else
-				playAnimation("sideR", 0.1, Humanoid)
-			end
-
-		elseif direction > 0.7 then
-			if Humanoid.WalkSpeed > 16 then
-				playAnimation("runr", 0.1, Humanoid)
-			else
-				playAnimation("walk", 0.1, Humanoid)
-			end
-
-		elseif direction < -0.7 then
-			playAnimation("backw", 0.1, Humanoid)
-
 		end
 	elseif (pose == "Dead" or pose == "GettingUp" or pose == "FallingDown" or pose == "Seated" or pose == "PlatformStanding") then
 --		print("Wha " .. pose)
@@ -639,7 +672,7 @@ end
 -- main program
 
 -- initialize to idle
-playAnimation("idle", 0.1, Humanoid)
+playAnimation("idle", 0.4, Humanoid)
 pose = "Standing"
 
 while Figure.Parent ~= nil do

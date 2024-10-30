@@ -63,7 +63,7 @@ game.Players.PlayerAdded:Connect(function(Player)
 	Player.CharacterAppearanceLoaded:Connect(function(char)
 		Madness.Value = 300 -- 300
 
-		char:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+		char:FindFirstChildOfClass("Humanoid").Died:Once(function()
 			local wretchValue = char:FindFirstChild("WretchStage")
 			if wretchValue then
 				if wretchValue.Value ~= 4 then
@@ -179,6 +179,9 @@ events.Safety.ModsCensorThisGuy.OnServerEvent:Connect(function(player, item, msg
 		_walk.ChangeWalkSpeed(player, 0)
 
 		require(player.InHand[item.Name].Data).Softblocked = true
+		
+		player.Character.Torso.CanQuery = false
+		player.Character.Torso.CanCollide = false
 	
 		task.wait(1.8)
 	
@@ -188,26 +191,27 @@ events.Safety.ModsCensorThisGuy.OnServerEvent:Connect(function(player, item, msg
 		censorship.MainFrame.Nothing.Text = 'THERE IS NO "'.. player.DisplayName.. '"'
 	
 		player.Character.Head.Information:Destroy()
-		player.Character.CSNSShowGUI:Destroy()
 	
 		censorship.PlayerToHideFrom = player
 	
 		require(script.Parent.WeaponsServer.WeaponsHandler).HandleSafety(player, item, "Semi")
 		require(player.InHand[item.Name].Data).Feeded = true
+		require(player.InHand[item.Name].Data).Jammed = false
 	
-		task.wait(2.4)
+		task.wait(4)
 	
 		require(script.Parent.WeaponsServer.WeaponsHandler).HandleShooting(player, item, player.Character.Head.Position, false, true)
 	
 		task.wait(4)
 	
+		if true then return end
 		if player.Character ~= nil then
 			local hum = player.Character:FindFirstChildOfClass("Humanoid")
 			if hum.Health > 0 then
 				local causeOfDeath = player.Character:FindFirstChild("CauseOfDeath")
 				if causeOfDeath then player.Character.CauseOfDeath.Value = "Why?" end
 				
-				_injury.CreateInjury(_injury.DamageType.Piercing, 100, player, player.Character.Head, true)
+				_injury.CreateInjury(_injury.DamageType.Piercing, 120, player, player.Character.Head, true)
 			end
 		end
 	
@@ -235,13 +239,13 @@ rns.Heartbeat:Connect(function(deltaTime)
 			if value == 2 then
 				_injury.CreateInjury(_injury.DamageType.BleedingButInternal, 12, nil, i.HumanoidRootPart, false)
 				_CSNS.FetchMessage("Minor skin infestation detected due to parasitical intervention. It is recommended to take action.", 
-					"minorWretch", pls:GetPlayerFromCharacter(i), { IsWarning = false, MessageColor = Color3.fromRGB(36, 67, 124) }):PushMessage()
+					"minorWretch", pls:GetPlayerFromCharacter(i), { IsWarning = false, MessageColor = Color3.fromRGB(36, 67, 124) }):PushMessage(true)
 			elseif value == 3 then
 				require(pls:GetPlayerFromCharacter(i).PlayerData).Rogue = true
 
 				_injury.CreateInjury(_injury.DamageType.BleedingButInternal, 18, nil, i.HumanoidRootPart, false)
 				_CSNS.FetchMessage("Serious parasitic infection detected. Take action immediately.", "seriousWretch", pls:GetPlayerFromCharacter(i), {
-					IsWarning = true, MessageColor = Color3.fromRGB(36, 67, 124) }):PushMessage()
+					IsWarning = true, MessageColor = Color3.fromRGB(36, 67, 124) }):PushMessage(true)
 			elseif value == 4 then
 				require(pls:GetPlayerFromCharacter(i).PlayerData).Role = "WRT"
 				currentWretchInfections[i] = nil

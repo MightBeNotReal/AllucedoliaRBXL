@@ -1,4 +1,6 @@
 -- Services and systems
+local CollectionService =  game:GetService("CollectionService")
+local Lighting =           game:GetService("Lighting")
 local uis =                game:GetService("UserInputService")
 local rns =                game:GetService("RunService")
 local rs =                 game:GetService("ReplicatedStorage")
@@ -10,6 +12,8 @@ local TextGlitcher =       require(rs.TextGlitchEffect)
 local _itemInfo =          require(rs.ItemInfo.ItemInfo)
 local _animate =           require(rs.AnimatingModule)
 
+local _csns =              require(rs.CSNSModule)
+
 local _static =            require(rs.StaticModule)
 local sef =                nil
 
@@ -18,12 +22,16 @@ local sounds =             rs.Sounds.Inventory
 
 local PDAOutState =        false
 local animated =           false
-local combatMode =         false
 local blocked =            false
+local flashing =           false
+local noflashlight =       false
 
 local orientirLol =        nil
 
 local debounce =           0
+local flashDebounce =      0
+
+local flashAccumulated =   0
 
 local Triggers =           {}
 
@@ -33,6 +41,8 @@ local Humanoid =           character:WaitForChild("Humanoid")
 
 local mouse =              pl:GetMouse()
 local camera =             workspace.CurrentCamera
+
+local flashIdleAnim =      nil
 
 local originCameraCFrame = nil
 local recordedPrimary =    nil
@@ -80,6 +90,9 @@ for _, v in pairs(Textures) do
 	ImageLabel.Parent = pl.PlayerGui.PDAUI.CornerEffects
 	Frames[#Frames+1] = ImageLabel
 end
+
+script:SetAttribute("Accumulated", 0)
+rs.RemoteEvents.ItemActions.FlashLightAnimation:FireServer(flashAccumulated)
 
 pl.PlayerGui.PDAUI.Adornee = character:WaitForChild("InventoryPDA").ScreenPart
 PDA.ScreenPart.AUTHORITY:Destroy()
@@ -211,17 +224,31 @@ local function PlayPDAStartupAnim()
 	end
 end
 
+local function GetInput(action) 
+	return rs.RemoteEvents.Death.GiveMeKeyQuick:Invoke(action)
+end
+
+workspace.DescendantAdded:Connect(function(descendant)
+	if descendant:IsA("ProximityPrompt") and (pl:FindFirstChildOfClass("BoolValue") or flashing) and descendant:HasTag("UnTouchableUIElement") == false then
+		descendant.Enabled = false
+	end
+end)
+
 local function OnInput(input, Chat)
 	if Chat or blocked then return end
-	if pl.InHand:FindFirstChildOfClass("Model") ~= nil then return end
-
-	if pl.Character:FindFirstChild("RadioInhand") then return end
-	if PDAScreen:FindFirstChild("ERROR") and PDAScreen.ERROR.Visible then return end
+	if character:FindFirstChild("RadioInHand") or character:FindFirstChildOfClass("BoolValue") then return end
 
 	local GetKeyCode = input.KeyCode
-	if GetKeyCode == Enum.KeyCode.Q then
-		if (not PDAOutState and Humanoid.WalkSpeed == 0) or pl.InHand:FindFirstChildOfClass("BoolValue") then return end
-		if 0 < debounce or combatMode then return end
+	if GetKeyCode == GetInput("PDA") or 
+		(input.UserInputType == Enum.UserInputType.MouseButton3 and GetInput("PDA") == Enum.KeyCode.MouseMiddleButton) then
+		if pl.Character:FindFirstChild("FlashlightInhand") then return end
+		if (not PDAOutState and Humanoid.WalkSpeed == 0) then return end
+		if 0 < debounce then return end
+
+		if pl.InHand:FindFirstChildOfClass("Model") ~= nil then return end
+
+		if pl.Character:FindFirstChild("RadioInhand") then return end
+		if PDAScreen:FindFirstChild("ERROR") and PDAScreen.ERROR.Visible then return end
 		
 		if currentAnimTrack ~= nil then
 			currentAnimTrack:Stop(0.3)
@@ -299,8 +326,96 @@ local function OnInput(input, Chat)
 				PDA.PDAStartup1Sound.Volume = 0.5
 			end
 		end)
+	elseif GetKeyCode == GetInput("FLASHLIGHT") or 
+		(input.UserInputType == Enum.UserInputType.MouseButton3 and GetInput("FLASHLIGHT") == Enum.KeyCode.MouseMiddleButton) then
+		if flashDebounce > 0 or noflashlight then return end
+
+		if pl.Character.Humanoid.WalkSpeed <= 0 then return end
+		if flashing then
+			flashDebounce = 3
+			flashing = false
+
+			for _, v in workspace:GetDescendants() do
+				if v:IsA("ProximityPrompt") and v:HasTag("UnTouchableUIElement") == false then
+					v.Enabled = true
+				end
+			end
+
+			ts:Create(Lighting.Flashy, TweenInfo.new(2), { Contrast = 0, Saturation = 0 }):Play()
+
+			rs.RemoteEvents.ItemActions.FlashLightAnimation:FireServer("KILLTHISLIGHT")
+
+			_animate.new("rbxassetid://80069597074750", Humanoid.Animator, { speed = 1, eventCallback = _animate.AnimationEvents.Stopped, looped = false }):Play(0.2)
+
+			if flashIdleAnim ~= nil then flashIdleAnim:Stop(0.2) end
+			task.delay(0.6, function() rs.RemoteEvents.ItemActions.FlashLightAnimation:FireServer("UnWeldFlashlightPls") end)
+		else
+			local item = pl.InHand:FindFirstChildOfClass("Model")
+			if item and rs.RemoteEvents.Weapons.GiveMeData:InvokeServer("Softblocked", item.Name) then return end
+			if item and rs.RemoteEvents.Weapons.GiveMeData:InvokeServer("Aiming", item.Name) then return end
+			if item and rs.RemoteEvents.Weapons.GiveMeData:InvokeServer("Grip") == "Melee" then return end
+
+			flashDebounce = 3
+			flashing = true
+
+			for _, v in workspace:GetDescendants() do
+				if v:IsA("ProximityPrompt") and v:HasTag("UnTouchableUIElement") == false then
+					v.Enabled = false
+				end
+			end
+
+			local filler = Instance.new("BoolValue", character)
+			filler.Name = "FlashlightInhandPending"
+
+			local responseEvent = Instance.new("BindableEvent", rs.RemoteEvents.Radio.ClientBindables)
+			_animate.new("rbxassetid://87486688350180", Humanoid.Animator, { speed = 1, eventCallback = _animate.AnimationEvents.Stopped, 
+				callbackEvent = responseEvent, looped = false }):Play(0.2)
+
+			task.delay(0.4, function() 
+				rs.RemoteEvents.ItemActions.FlashLightAnimation:FireServer("WeldFlashlightPls")
+
+				pl.Character:WaitForChild("FlashlightInhand"):SetAttribute("Accumulated", flashAccumulated)
+			end)
+
+			responseEvent.Event:Once(function()
+				rs.RemoteEvents.ItemActions.FlashLightAnimation:FireServer("LIVETHISLIGHT")
+				ts:Create(Lighting.Flashy, TweenInfo.new(0.8), { Contrast = 0.4, Saturation = 1 }):Play()
+
+				flashIdleAnim = _animate.new("rbxassetid://89588242489655", Humanoid.Animator, { speed = 1, looped = true })
+				flashIdleAnim:Play(0)
+
+				responseEvent:Destroy()
+				filler:Destroy()
+			end)
+		end
 	end
 end
+
+rs.RemoteEvents.ItemActions.FlashLightAnimation.OnClientEvent:Connect(function(msg, charge)
+	if msg == "FlashlightUpdate" then
+		noflashlight = false
+		flashAccumulated = charge
+	
+		_animate.new("rbxassetid://80069597074750", Humanoid.Animator, { speed = 1, eventCallback = _animate.AnimationEvents.Stopped, looped = false }):Play(0.2)
+		task.delay(0.6, function() rs.RemoteEvents.ItemActions.FlashLightAnimation:FireServer("UnWeldFlashlightPls") end)
+	else
+		flashing = false
+		noflashlight = true
+
+		for _, v in workspace:GetDescendants() do
+			if v:IsA("ProximityPrompt") and v:HasTag("UnTouchableUIElement") == false then
+				v.Enabled = true
+			end
+		end
+	
+		for _, v in CollectionService:GetTagged("LightSurface") do
+			if v.PlayerToHideFrom == pl then v.PlayerToHideFrom = nil end
+		end
+	
+		if flashIdleAnim ~= nil then flashIdleAnim:Stop(0.2) end
+		ts:Create(Lighting.Flashy, TweenInfo.new(8), { Contrast = 0, Saturation = 0 }):Play()
+	end
+end)
 
 local function LoadUpActions(Action, trigger, ItemName)
 	local actionEvent = Action.Action
@@ -492,6 +607,7 @@ end)
 
 PDAPullOutEvent.OnClientEvent:Connect(function()
 	if not PDAOutState then return end
+	PDAOutState = false
 
 	if currentAnimTrack ~= nil then
 		currentAnimTrack:Stop(0.3)
@@ -577,12 +693,6 @@ rns.RenderStepped:Connect(function()
 	orientirLol = character.InventoryPDA.Camera.CFrame
 end)
 
-rs.RemoteEvents.Weapons.ClientBindables.CombatMode.Event:Connect(function(player, state)
-	if player.Name ~= pl.Name then return end
-	
-	combatMode = state
-end)
-
 pl.Inventory.ChildAdded:Connect(function(child)
 	if child.Name == "DC-17Manual" and table.find(animatedItems, "DC-17Manual") == nil then
 		table.insert(animatedItems, "DC-17Manual")
@@ -620,7 +730,7 @@ pl.WeightInt.Changed:Connect(function()
 	end
 end)
 
-Humanoid.Died:Connect(function()
+Humanoid.Died:Once(function()
 	if originCameraCFrame ~= nil then
 		PlayCameraPullOutTween(originCameraCFrame, 0.4, true)
 	end
@@ -648,8 +758,62 @@ Humanoid.Died:Connect(function()
 	PDA.PDAWorking.Volume = 0.5
 end)
 
+local noFlashlightTexts = {
+	"No flashlight?",
+	"The flashlight has ran out of power.",
+	"This flashlight is empty now.",
+	"I would need a new one. This is empty.",
+	"This flashlight has no power in it.",
+	"The flashlight is empty.",
+	"The flashlight has no power left."
+}
+
+local currentAcum = 0
+local nextStop = 0
 rns.Heartbeat:Connect(function(deltaTime)
 	if debounce > 0 then debounce -= deltaTime end
+	if flashDebounce > 0 then flashDebounce -= deltaTime end
+
+	if flashing then
+		flashAccumulated += deltaTime
+		rs.RemoteEvents.ItemActions.FlashLightAnimation:FireServer(flashAccumulated)
+	end
+	
+	if flashAccumulated <= 0 then flashAccumulated = 0 end
+	if flashAccumulated > 300 then
+		currentAcum += deltaTime
+		if currentAcum > nextStop then
+			currentAcum = 0 
+			nextStop = math.random(1, 12) / 10
+
+			rs.RemoteEvents.ItemActions.FlashLightAnimation:FireServer("StutterLight")
+		end
+	end
+	if flashAccumulated > 420 and not noflashlight then
+		flashing = false
+		noflashlight = true
+
+		rs.RemoteEvents.ItemActions.FlashLightAnimation:FireServer("LightDeath")
+
+		task.wait(2)
+		
+		_animate.new("rbxassetid://71433181682299", Humanoid.Animator, { 
+			speed = 0.7, eventCallback = _animate.AnimationEvents.Stopped, looped = false, priority = Enum.AnimationPriority.Action2 }):Play(0.4)
+		if flashIdleAnim ~= nil then flashIdleAnim:Stop(0.4) end
+
+		task.delay(3, function()
+			for _, v in workspace:GetDescendants() do
+				if v:IsA("ProximityPrompt") and v:HasTag("UnTouchableUIElement") == false then
+					v.Enabled = true
+				end
+			end
+		end)
+
+		task.delay(2.1, function() rs.RemoteEvents.ItemActions.FlashLightAnimation:FireServer("TOSSITOUTLOL") end)
+		task.delay(10, function() ts:Create(Lighting.Flashy, TweenInfo.new(2), { Contrast = 0, Saturation = 0 }):Play() end)
+
+		_csns.FetchNonCSNSMsg(noFlashlightTexts[math.random(1, #noFlashlightTexts)], "<font color='rgb(60,80,190)'>[".. "ETS".. "]:</font>", pl):PushMessage(false)
+	end
 end)
 
 while true do

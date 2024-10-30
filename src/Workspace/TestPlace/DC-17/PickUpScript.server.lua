@@ -16,5 +16,6 @@ prompt.PromptButtonHoldBegan:Connect(function(player)
 	
 	prompt.PromptButtonHoldEnded:Once(function(Player)
 		ReplicatedStorage.RemoteEvents.Animating.Stop:FireClient(Player, "PickUp", 0.2)
+		player.InHand.PickUpPlaceholder:Destroy()
 	end)
 end)

@@ -60,7 +60,7 @@ ItemActions["PickUpDC-17Manual"] = function(player, callback): ()
     end)
 end
 
-ItemActions.DropItemsAndReset = function(player: Player): ()
+ItemActions.DropItems = function(player: Player): ()
     local char = player.Character
     if char == nil then return end
 
@@ -80,8 +80,55 @@ ItemActions.DropItemsAndReset = function(player: Player): ()
 
     item:SetPrimaryPartCFrame(char.HumanoidRootPart.CFrame + char.HumanoidRootPart.CFrame.LookVector * 2)
     item.Parent = workspace
+    
+    char:FindFirstChildOfClass("Humanoid"):UnequipTools()
+
+    local events = {}
+    for _, v in item:GetDescendants() do
+        if v:IsA("BasePart") then
+            table.insert(events, v.Touched:Connect(function()
+                local sound = ReplicatedStorage.Sounds.Inventory.ItemFallSFX[itemInfo.FallSound.. math.random(itemInfo.VarietySoundX, itemInfo.VarietySoundY)]:Clone()
+                sound.Parent = v
+
+                sound:Play()
+
+                for _, vv in events do vv:Disconnect() end
+
+                sound.Played:Wait()
+                sound:Destroy()
+            end))
+        end
+    end
+    
+end
+
+ItemActions.ResetItems = function(player: Player): ()
+    ReplicatedStorage.RemoteEvents.Inventory.PDAPullOutEvent:FireClient(player)
+end
+
+ItemActions.DropItemsAndReset = function(player: Player): ()
+    local char = player.Character
+    if char == nil then return end
 
     ReplicatedStorage.RemoteEvents.Inventory.PDAPullOutEvent:FireClient(player)
+
+    local item = player.InHand:FindFirstChildOfClass("Model")
+    if not item then return end
+
+    local itemInfo = _itemInfo[item.Name]
+
+    local BonusWeight = 0
+    if item:FindFirstChild("Data") then
+        BonusWeight = (require(item.Data).Mag * _itemInfo[item.Name].BonusWeightPerBullet)
+        if require(item.Data).Feeded or require(item.Data).Jammed then BonusWeight += _itemInfo[item.Name].BonusWeightPerBullet end
+    end
+
+    player.WeightInt.Value -= _itemInfo[item.Name].Weight + BonusWeight
+    player.Items.Value -= 1
+
+    item:SetPrimaryPartCFrame(char.HumanoidRootPart.CFrame + char.HumanoidRootPart.CFrame.LookVector * 2)
+    item.Parent = workspace
+    
     char:FindFirstChildOfClass("Humanoid"):UnequipTools()
 
     local events = {}

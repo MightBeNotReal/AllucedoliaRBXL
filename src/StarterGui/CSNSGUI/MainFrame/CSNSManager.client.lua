@@ -26,7 +26,7 @@ end)
 RS.RemoteEvents.CSNS.CSNSMassMessageEvent.OnClientEvent:Connect(function(MessageType, Target: Player)
 	if MessageType == "CrewmateDeath" then
 		CSNS.FetchMessage("New ALCS notification detected. Crewmate ".. Target.DisplayName.. " just perished.", 
-			Target.Name.. "Death", player, { IsWarning = true, MessageColor = Color3.fromRGB(36, 67, 124) }):PushMessage()
+			Target.Name.. "Death", player, { IsWarning = true, MessageColor = Color3.fromRGB(36, 67, 124) }):PushMessage(true)
 	end
 end)
 

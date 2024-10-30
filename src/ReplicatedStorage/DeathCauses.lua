@@ -149,6 +149,59 @@ module.Bleeding = {
 	Questioning = false
 }
 
+module.MashedToDeath = {
+	ValueModifications = {
+		Goodness = -0.2,
+		Tiredness = 0,
+		Annoyance = 0.4,
+		Evilness = 0.04
+	},
+
+	PossibleStartingMessages = {
+		"Wow.",
+		"How?",
+		"Sad.",
+		"Slow...",
+		"So soon."
+	},
+
+	PossibleTips = {
+		[1] = {
+			[1] = "This is a rookie mistake by itself.. And it is very easy...",
+			[2] = "I would recommend to just keep your distance from gun mashes.",
+		},
+		[2] = {
+			[1] = "You really got killed like that? I would recommend to..",
+			[2] = "I would recommend.. To keep your distance from enemies.",
+		}
+	},
+
+	PossibleMoods = {
+		"PossiblyWoolfie",
+		"Normal",
+		"Mad",
+		"Tired",
+		"Annoyed"
+	},
+
+	Texts = {
+		[1] = "You.. Literally, got mashed to death.",
+		[2] = "Just beaten to death with a gun.",
+		[3] = "Did it hurt? I think it did.",
+		[4] = "[PAUSE]",
+		[5] = {
+			Mad = "I CAN'T DO ANYTHING BUT TELL YOU TO GET BETTER..",
+			Annoyed = "You really died from that? I.. Have no words...",
+			Normal = "Try to not get in melee range or just.. Shoot them.",
+			Tired = "Just NOT get in melee range.",
+			ProbablyWoolfie = "I believe you can do it next time! Don't give up!"
+		},
+		[6] = "Wake up."
+	},
+
+	Questioning = false
+}
+
 module.Wretched = {
 	ValueModifications = {
 		Goodness = -0.4,

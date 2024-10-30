@@ -5,10 +5,12 @@ local rs  = game:GetService("ReplicatedStorage")
 local _sparkles = require(rs.SparklesModule)
 local _walkState = require(sss.MovementServer.WalkStateManager)
 
+local _itemHandler = require(sss.ItemServer.ItemHandler)
+
 local currentBleedings = {}
 local currentMildBleedings = {}
 
-local canApplyIntegralBleed = {"HumanoidRootPart", "Torso", "Head"}
+local canApplyIntegralBleed = {"Torso", "Head"}
 
 local unrogueRoles = {"SEC", "WRT"}
 
@@ -26,6 +28,128 @@ export type InjuryProto = {
     direct: boolean,
     mainCause: boolean
 }
+
+local AnimationsTable = {
+    FlinchLeft = "rbxassetid://19002848037",
+    FlinchRight = "rbxassetid://19003415837",
+    FlinchTorso = "rbxassetid://19005254037",
+    FlinchLeftReverse = "rbxassetid://112193004732106",
+    FlinchRightReverse = "rbxassetid://128022139290347",
+    FlinchTorsoReverse = "rbxassetid://111223890031621",
+    PainLArm = "rbxassetid://19004067769",
+    PainRArm = "rbxassetid://19004114467",
+    PainLLeg = "rbxassetid://19004833021",
+    PainRLeg = "rbxassetid://19005000702",
+}
+
+local LimbHitDebuffs = {} do
+    LimbHitDebuffs.GetReverseState = function(self): boolean
+        if self.plrInflicter == nil then return true end
+
+        local lookVec = self.targetHum.Parent.HumanoidRootPart.CFrame.LookVector
+        local inflicterPosition = self.plrInflicter.Character.HumanoidRootPart.Position
+
+        if lookVec:Dot(inflicterPosition) < -0.17 then return true else return false end
+    end
+
+    LimbHitDebuffs.PlayAnimation = function(self, anim, responseEvent): ()
+        local speed = 1
+        if string.find(anim, "pain") then speed = 0.24 end
+
+        if LimbHitDebuffs.GetReverseState(self) == true and string.find(anim, "Flinch") then anim = anim.. "Reverse" end
+
+        local animating = rs.RemoteEvents.Animating
+        animating.new:FireClient(self.targetPlr, anim, AnimationsTable[anim], self.targetHum.Animator, {
+            speed = speed, eventCallback = 1, responseEvent = responseEvent, priority = Enum.AnimationPriority.Action2 })
+
+        animating.Play:FireClient(self.targetPlr, anim, 0)
+    end
+
+    LimbHitDebuffs["Arm"] = function(self, left): ()
+        if _walkState.GetWalkState(self.targetPlr) == 2 or _walkState.GetWalkState(self.targetPlr) == 3 then _walkState.UpdateRunningState(self.targetPlr) end
+        if left then
+            local thing = nil
+            if self.targetPlr.Character:FindFirstChild("FlashlightInhand") then
+                thing = self.targetPlr.Character.FlashlightInhand
+
+                thing.WeldConstraint:Destroy()
+                thing.Parent = workspace
+
+                thing.CanCollide = true
+                thing.CFrame = self.targetPlr.Character["Left Arm"].CFrame + self.targetPlr.Character["Left Arm"].CFrame.LookVector * -2
+                rs.RemoteEvents.ItemActions.FlashLightAnimation:FireClient(self.targetPlr)
+                
+            elseif self.targetPlr.Character:FindFirstChild("RadioInhand") then
+                thing = self.targetPlr.Character.RadioInhand
+
+                thing.WeldConstraint:Destroy()
+                thing.Parent = workspace
+
+                thing.CFrame = self.targetPlr.Character["Left Arm"].CFrame + self.targetPlr.Character["Left Arm"].CFrame.LookVector * -2
+                rs.RemoteEvents.Radio.UpdateAnimations:FireClient(self.targetPlr)
+            end
+            
+            rs.RemoteEvents.Weapons.PlayLocalAnimEvent:FireClient(self.targetPlr, "HandOccupy", "Stop", { transitionTime = 0.4 })
+            local weaponInhand = self.targetPlr.InHand:FindFirstChildOfClass("Model")
+            if weaponInhand then
+                if require(sss.WeaponsServer.WeaponData).GetWeaponType(weaponInhand.Name) ~= nil then
+                    task.delay(0.4, function() require(weaponInhand.Data).Softblocked = false end)
+                end
+            end
+
+            if thing then thing.Velocity = self.targetPlr.Character.HumanoidRootPart.CFrame.RightVector * -7 end
+
+            LimbHitDebuffs.PlayAnimation(self, "FlinchLeft")
+            task.delay(0.8, function() LimbHitDebuffs.PlayAnimation(self, "PainLArm") end)
+
+            rs.RemoteEvents.Weapons.UpdateGunningState:FireClient(self.targetPlr, "Tough")
+
+            local model = self.targetPlr.InHand:FindFirstChildOfClass("Model")
+            if model then 
+                if model:FindFirstChild("Data") == nil then _itemHandler.DropItemsAndReset(self.targetPlr)
+                else
+                    local _pewpewHandler = require(sss.WeaponsServer.WeaponsHandler)
+                    _pewpewHandler.ResetAnimations(self.targetPlr, self.targetPlr.Character:FindFirstChildOfClass("Tool"))
+
+                    if require(model.Data).Aiming then _pewpewHandler.HandleAiming(self.targetPlr, self.targetPlr.Character:FindFirstChildOfClass("Tool"), false) end
+
+                    require(model.Data).Softblocked = true
+                    task.delay(1.8, function() require(model.Data).Softblocked = false end)
+                end
+            else _itemHandler.DropItemsAndReset(self.targetPlr) end
+        else
+            _itemHandler.DropItemsAndReset(self.targetPlr)
+            LimbHitDebuffs.PlayAnimation(self, "FlinchRight")
+            task.delay(0.8, function() LimbHitDebuffs.PlayAnimation(self, "PainRArm") end)
+        end 
+
+        _walkState.AddDebounce(self.targetPlr, 4)
+    end
+
+    LimbHitDebuffs["Leg"] = function(self, left): ()
+        local coolEvent = Instance.new("RemoteEvent", rs)
+
+        if left then
+            LimbHitDebuffs.PlayAnimation(self, "FlinchLeft")
+            LimbHitDebuffs.PlayAnimation(self, "PainLLeg", coolEvent)
+        else
+            LimbHitDebuffs.PlayAnimation(self, "FlinchRight")
+            LimbHitDebuffs.PlayAnimation(self, "PainRLeg", coolEvent)
+        end
+
+        coolEvent.OnServerEvent:Once(function(player) _walkState.ChangeWalkSpeed(player, 16) end)
+
+        _walkState.ChangeWalkSpeed(self.targetPlr, 0)
+        _walkState.AddDebounce(self.targetPlr, 21)
+    end
+
+    LimbHitDebuffs["Torso"] = function(self): ()
+        if _walkState.GetWalkState(self.targetPlr) == 2 or _walkState.GetWalkState(self.targetPlr) == 3 then _walkState.UpdateRunningState(self.targetPlr) end
+
+        _walkState.AddDebounce(self.targetPlr, 12)
+        LimbHitDebuffs.PlayAnimation(self, "FlinchTorso")
+    end
+end
 
 local InjuriesHelpers = {} do
     function InjuriesHelpers.GetAllDamageForBody(body: Model): number
@@ -62,8 +186,6 @@ local InjuriesHelpers = {} do
     end
 
     function InjuriesHelpers.GetAllDamageForLimb(limb: BasePart): number
-        if limb == nil then return 0 end
-
         local damage = 0
 
         local limbData = limb:FindFirstChild("LimbData")
@@ -73,7 +195,7 @@ local InjuriesHelpers = {} do
             if vv.Name == "NotPiercing" then
                 damage += vv.Value * 1.75
             elseif vv.Name == "Piercing" then
-                damage += vv.Value * 0.55
+                damage += vv.Value * 0.8
             else continue end
         end
 
@@ -96,10 +218,6 @@ local InjuriesHelpers = {} do
         end
 
         local injuryValue = bleeding.target.LimbData.InjuriesList:FindFirstChild("BleedingButInternal")
-        if injuryValue and currentBleedings[bleeding] ~= nil then
-            task.cancel(currentBleedings[bleeding])
-        end
-
         currentBleedings[bleeding] = task.spawn(function()
             task.wait(bleeding.target.LimbData.LimbIntegrity.Value / bleeding.damage)
 
@@ -119,7 +237,7 @@ local InjuriesHelpers = {} do
                 if InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent) >= 100 then InjuriesHelpers.CreditKills(bleeding) end
                 bleeding.targetHum.Health = bleeding.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent)
     
-                task.wait(math.random(4, 8))
+                task.wait(math.random(5, 14))
             end
 
             bleeding.bleedingDamage *= 1.4
@@ -140,17 +258,13 @@ local InjuriesHelpers = {} do
         end
 
         local injuryValue = bleeding.target.LimbData.InjuriesList:FindFirstChild("Bleeding")
-        if injuryValue and currentMildBleedings[bleeding] ~= nil then
-            task.cancel(currentMildBleedings[bleeding])
-        end
-
         currentMildBleedings[bleeding] = task.spawn(function()
             task.wait(bleeding.target.LimbData.LimbIntegrity.Value / bleeding.damage)
             bleeding.bleedingStage += 1
 
             local updates = math.random(6, 12)
             for _ = 1, updates do
-                if injuryValue == nil then return end
+                if injuryValue == nil then break end
 
                 injuryValue.Value += (bleeding.bleedingDamageSoft / updates) + math.random(-(bleeding.bleedingDamageSoft / (updates * 8)), bleeding.bleedingDamageSoft  / (updates * 8))
         
@@ -162,10 +276,10 @@ local InjuriesHelpers = {} do
                 if InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent) >= 100 then InjuriesHelpers.CreditKills(bleeding) end
                 bleeding.targetHum.Health = bleeding.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent)
     
-                task.wait(math.random(6, 12))
+                task.wait(math.random(5, 14))
             end
 
-            bleeding.bleedingDamageSoft *= math.random(0.87, 1.45)
+            bleeding.bleedingDamageSoft *= math.random(0.67, 1.32)
             InjuriesHelpers.UpdateBleedingStage(bleeding)
         end)
     end
@@ -183,7 +297,7 @@ local InjuriesHelpers = {} do
         task.spawn(function()
             for _ = bleedsAmount, 0, -1 do
                 _sparkles.new({ CFrame = bleeding.target.CFrame }, { Xmin = 7, Xmax = 9 }, { rate = math.random(1, 2), 
-                size = 0.12, color = ColorSequence.new(Color3.fromRGB(170, 0, 0), Color3.fromRGB(140, 0, 0)), collideable = true, 
+                size = 0.07, color = ColorSequence.new(Color3.fromRGB(170, 0, 0), Color3.fromRGB(140, 0, 0)), collideable = true, 
                 lightEmission = 0, trailLT = 0.07, lifetime = 2, touchedEvent = sss.ServerBindables.Injuries.BloodHitGround, client = bleeding.targetPlr }):Emit("Spray")
                 
                 task.wait(math.clamp(bleedsAmount / (bleeding.targetHum.MaxHealth - bleeding.targetHum.Health), 0.4, 8))
@@ -204,6 +318,29 @@ local InjuriesHelpers = {} do
             else attackerData.AddKill(cause.targetPlr, v, playerData.Rogue, false, cause.targetPlr.Character.CauseOfDeath.Value) end
         end
     end
+
+    function InjuriesHelpers.ApplyLimbDebuff(self): ()
+        if self.targetPlr == nil then return end
+        if self.damage <= 24 then return end
+
+        local model = self.targetPlr.InHand:FindFirstChildOfClass("Model")
+        if model then 
+            if model:FindFirstChild("Data") ~= nil then
+                require(model.Data).Softblocked = true
+                task.delay(0.8, function() require(model.Data).Softblocked = false end)
+            end
+        else _itemHandler.DropItemsAndReset(self.targetPlr) end
+
+        if rs.RemoteEvents.Injuries.CheckForAdrenalineRush:Invoke(self.targetPlr) == true then
+            if string.find(self.target.Name, "Left") then LimbHitDebuffs.PlayAnimation(self, "FlinchLeft")
+            elseif string.find(self.target.Name, "Right") then LimbHitDebuffs.PlayAnimation(self, "FlinchRight")
+            else LimbHitDebuffs.PlayAnimation(self, "FlinchTorso") end
+        else
+            if string.find(self.target.Name, "Left") then LimbHitDebuffs[InjuriesHelpers.GetLimbType(self.target)](self, true)
+            elseif string.find(self.target.Name, "Right") then LimbHitDebuffs[InjuriesHelpers.GetLimbType(self.target)](self, false)
+            else LimbHitDebuffs["Torso"](self) end
+        end
+    end
 end
 
 local InjuryApplying = {} do
@@ -220,6 +357,8 @@ local InjuryApplying = {} do
         self.targetHum.Health = self.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(self.target.Parent)
         self.target.LimbData.LimbIntegrity.Value = 100 - InjuriesHelpers.GetAllDamageForLimb(self.target)
 
+        InjuriesHelpers.ApplyLimbDebuff(self)
+
         if self.mainCause then
             local playerData = require(self.targetPlr.PlayerData)
             local hitCounter = playerData["HitBy"][self.plrInflicter]
@@ -227,10 +366,7 @@ local InjuryApplying = {} do
             else playerData.HitBy[self.plrInflicter] += 1 end
         end
 
-        if self.targetPlr ~= nil then
-            sss.ServerBindables.Injuries.InjuryCreated:Fire(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
-            _walkState.UpdateAdrenalineRush(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
-        end
+        if self.targetPlr ~= nil then sss.ServerBindables.Injuries.InjuryCreated:Fire(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent)) end
 
         if math.random() > 0.5 and table.find(canApplyIntegralBleed, self.target.Name) ~= nil then
             self.bleedingDamage = (self.damage / 5) * (self.targetHum.MaxHealth / self.targetHum.Health)
@@ -263,10 +399,9 @@ local InjuryApplying = {} do
             else playerData.HitBy[self.plrInflicter] += 1 end
         end
 
-        if self.targetPlr ~= nil then
-            sss.ServerBindables.Injuries.InjuryCreated:Fire(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
-            _walkState.UpdateAdrenalineRush(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent))
-        end
+        InjuriesHelpers.ApplyLimbDebuff(self)
+
+        if self.targetPlr ~= nil then sss.ServerBindables.Injuries.InjuryCreated:Fire(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent)) end
 
         self.bleedingDamageSoft = (self.damage / 3) * (self.targetHum.MaxHealth / self.targetHum.Health)
         self.bleedingDamage = 0

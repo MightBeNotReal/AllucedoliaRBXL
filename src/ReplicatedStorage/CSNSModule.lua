@@ -106,7 +106,7 @@ local CSNSAction = {} do
 			textGlitcher.new(self.FullString, message.MessageText, {
 				TweenInfo = TweenInfo.new(1.4, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
 				Reversed = false, SingleGlitch = false }):GlitchText()
-		else
+		elseif not isCSNS then
 			local yapGui = self.Player.PlayerGui.CSNSGUI.YappingFrame
 
 			local message = yapGui.MessageExample:Clone()

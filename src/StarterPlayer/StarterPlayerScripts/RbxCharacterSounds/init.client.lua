@@ -17,6 +17,7 @@ local SOUND_DATA : { [string]: {[string]: any}} = {
 	Climbing = {
 		SoundId = "rbxasset://sounds/action_footsteps_plastic.mp3",
 		Looped = true,
+		Volume = 0,
 	},
 	Died = {
 		SoundId = "rbxassetid://3800734731",
@@ -28,25 +29,31 @@ local SOUND_DATA : { [string]: {[string]: any}} = {
 	},
 	GettingUp = {
 		SoundId = "rbxasset://sounds/action_get_up.mp3",
+		Volume = 0,
 	},
 	Jumping = {
 		SoundId = "rbxasset://sounds/action_jump.mp3",
+		Volume = 0,
 	},
 	Landing = {
 		SoundId = "rbxasset://sounds/action_jump_land.mp3",
+		Volume = 0,
 	},
 	Running = {
 		SoundId = "rbxasset://sounds/action_footsteps_plastic.mp3",
 		Looped = true,
 		Pitch = 1.85,
+		Volume = 0,
 	},
 	Splash = {
 		SoundId = "rbxasset://sounds/impact_water.mp3",
+		Volume = 0,
 	},
 	Swimming = {
 		SoundId = "rbxasset://sounds/action_swim.mp3",
 		Looped = true,
 		Pitch = 1.6,
+		Volume = 0,
 	},
 }
 

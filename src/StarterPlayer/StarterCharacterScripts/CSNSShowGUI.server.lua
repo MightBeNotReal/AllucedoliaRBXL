@@ -32,6 +32,7 @@ local function GetScaleBasedOnHealth(health)
 end
 
 local function UpdateGraphics(health)
+	if healthGui:FindFirstChild("Progress") == nil then return end
 	healthGui.Progress.BackgroundColor3 = normalHpColor:Lerp(lowHpColor, (humanoid.MaxHealth - health) / humanoid.MaxHealth)
 	healthGui.Progress:TweenSize(
 		GetScaleBasedOnHealth(health), 
@@ -70,10 +71,8 @@ Gui.MainFrame.DisplayName.DisplayNameLabel.Text = player.DisplayName
 currentAnimations[player.Name] = humanoid.MaxHealth
 UpdateGraphics(humanoid.MaxHealth)
 
-humanoid.Died:Connect(function()
-	local sound = script.DeathSound
-	sound.Parent = char.HumanoidRootPart
-	sound:Play()
+humanoid.Died:Once(function()
+	if healthGui:FindFirstChild("Progress") == nil then return end
 	
 	textGlitcher.new("> STATE: DEAD <", Gui.MainFrame.State, {
 		TweenInfo = TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
@@ -82,12 +81,16 @@ humanoid.Died:Connect(function()
 	
 	ris.RemoteEvents.CSNS.CSNSMassMessageEvent:FireAllClients("CrewmateDeath", player)
 
-	task.delay(4)
+	currentAnimations[player.Name] = 0
+	UpdateGraphics(0)
+
+	task.wait(2)
 	script:Destroy()
 end)
 
 humanoid.HealthChanged:Connect(function(health)
 	if math.floor(health) == lastRecordedHp or health <= 0 then return end
+	if healthGui.HealthState.Text == "[DECOMISSIONED]" then return end
 
 	lastRecordedHp = math.floor(health)
 

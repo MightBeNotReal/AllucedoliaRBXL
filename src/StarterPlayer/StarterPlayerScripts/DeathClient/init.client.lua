@@ -52,6 +52,8 @@ local loadTask = nil
 local skipping = false
 -- ]]
 
+local currentInputs = {}
+
 local function UpdateCrewData()
 	local deathGui = pl.PlayerGui.DeathGUI
 
@@ -205,25 +207,22 @@ local function Animation(deathGui: ScreenGui)
 
 	deathGui.Enabled = true
 
-	local table = {
+	local tableS = {
 		["TrailStatic"] = 60, -- 60
 		["GUIBlink"] = 20, -- 20
 		["GUIJump"] = 15, -- 15
 		["Blackout"] = 5, -- 5 :t 100
 		-- No "ERROR", because 0
 	}
-	local sef = _static.new(0.7, 120, deathGui.LoadingFrame, table, { updateRate = 4 }) 
+	local sef = _static.new(0.7, 120, deathGui.LoadingFrame, tableS, { updateRate = 4 }) 
 	sef:Play()
 
 	sounds.Typing.Fan:Play()
 	sounds.Typing.Fan.Looped = true
 
-	deathGui.LoadingFrame.SKIP.Visible = true
 	deathGui.LoadingFrame.SKIP.TextTransparency = 1
-
-	ts:Create(deathGui.LoadingFrame.SKIP, TweenInfo.new(4.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
-
 	local skipButton = deathGui.LoadingFrame.SKIP
+
 	local connect = nil
 	connect = skipButton.MouseButton1Click:Connect(function()
 		if skipping then
@@ -272,6 +271,7 @@ local function Animation(deathGui: ScreenGui)
 		local topLine = deathGui.LoadingFrame.TopLine
 		topLine.BackgroundTransparency = 1
 		topLine.Visible = true
+		pl.PlayerGui.MouseGUI.Enabled = false
 	
 		ts:Create(topLine, TweenInfo.new(3), { BackgroundTransparency = 0 }):Play()
 		ts:Create(deathGui.LoadingFrame["Motivation!!!"], TweenInfo.new(3), { TextTransparency = 0.2 }):Play()
@@ -310,9 +310,6 @@ local function Animation(deathGui: ScreenGui)
 	
 		ts:Create(systemData.Second, TweenInfo.new(2.6), { TextTransparency = 0 }):Play()
 	
-		math.randomseed(os.clock())
-		local bicsTime = math.random(1400, 3200) / 1000
-	
 		local bicsUi = deathGui.LoadingFrame.DeviceData
 		for _, v in pairs(bicsUi:GetChildren()) do
 			if v:IsA("TextLabel") then
@@ -327,8 +324,36 @@ local function Animation(deathGui: ScreenGui)
 	
 		ts:Create(deathGui.LoadingFrame.DeviceData.First, TweenInfo.new(2), { TextTransparency = 0.2 }):Play()
 	
-		task.wait(bicsTime)
-		PushCodeLine(deathGui.LoadingFrame.CodeList, "1:62", "BICS MANAGER LAUNCHED IN ".. tostring(bicsTime).. " s.;")
+		local base_key_data = {
+			["INTERACT"] = "F",
+			["ALT_INTERACT"] = "Q",
+			["PDA"] = "Q",
+			["RELOAD"] = "R",
+			["SAFETY_KEY"] = "V",
+			["INSPECT"] = "K",
+			["UNJAM"] = "MouseMiddleButton",
+			["PRIMARY_SLOT"] = "One",
+			["SECONDARY_SLOT"] = "Two",
+			["SPRINT"] = "LeftShift",
+			["RADIO"] = "Y",
+			["FLASHLIGHT"] = "T"
+		}
+
+		local GetKey, SetKey = rs.RemoteEvents.Death.PassKeyData, rs.RemoteEvents.Death.ChangeKeyData
+		for i, v in base_key_data do
+			local key = GetKey:InvokeServer(i)
+			if key == nil then 
+				SetKey:InvokeServer(i, v) 
+				currentInputs[i] = v
+			else currentInputs[i] = key end
+		end
+
+		ts:Create(deathGui.LoadingFrame.SKIP, TweenInfo.new(4.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
+		skipButton.Visible = true
+
+		pl.PlayerGui.MouseGUI.Enabled = true
+
+		PushCodeLine(deathGui.LoadingFrame.CodeList, "1:62", "BICS MANAGER LAUNCHED IN ".. string.sub(tostring(math.abs(worldsStart - tick())), 0, 6).. " s.;")
 	
 		ts:Create(bicsUi.Second1, TweenInfo.new(1.7), { TextTransparency = 0.2 }):Play()
 		task.wait(1.7)
@@ -480,8 +505,19 @@ task.spawn(function()
 	Animation(pl.PlayerGui.DeathGUI)
 end)
 
+local inputBlocked = false
+rs.RemoteEvents.Death["NoInput?"].Event:Connect(function()
+	inputBlocked = not inputBlocked
+end)
+
+rs.RemoteEvents.Death.GiveMeKeyQuick.OnInvoke = function(action)
+	if inputBlocked then return nil end
+	return currentInputs[action]
+end
+
 local function DiedAnimation(deathGui)
 	for _, v in pl.PlayerGui:GetChildren() do
+		if pl.PlayerGui.DeathGUI.MainFrame.CritFrame.Visible and v.Name == "PanicEffect" then continue end
 		if v.Name == "DeathGUI" or not v:IsA("ScreenGui") then continue end
 		v.Enabled = false
 	end

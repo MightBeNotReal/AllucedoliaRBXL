@@ -119,7 +119,7 @@ sss.ServerBindables.Injuries.BloodHitGround.Event:Connect(function(chunk, hit)
     local part = Instance.new("Part", raycastResult.Instance)
 
     part.Size = Vector3.new(math.random(12, 36) / 10, 0.08, math.random(12, 36) / 10)
-    part.CFrame = CFrame.lookAt(position + Vector3.new(math.random(5, 12) / 10, 0, math.random(5, 12) / 10), part.Position)
+    part.CFrame = CFrame.lookAt(position + Vector3.new(math.random(-20, 20) / 100, 0, math.random(-20, 20) / 100), part.Position)
 
     part.Material = Enum.Material.Metal
 
@@ -144,6 +144,10 @@ sss.ServerBindables.Injuries.BloodHitGround.Event:Connect(function(chunk, hit)
     ds:AddItem(part, 27)
 end)
 
+sss.ServerBindables.Injuries.InjuryCreated.Event:Connect(function(player, damage)
+    _walkState.UpdateAdrenalineRush(player, damage)
+end)
+
 sss.ServerBindables.Injuries.FunnyDamageEvent.Event:Connect(function(character)
     local params = RaycastParams.new()
     params.FilterDescendantsInstances = {character}
@@ -156,7 +160,7 @@ sss.ServerBindables.Injuries.FunnyDamageEvent.Event:Connect(function(character)
     local part = Instance.new("Part", raycast.Instance)
 
     part.Size = Vector3.new(math.random(55, 78) / 10, 0.08, math.random(55, 78) / 10)
-    part.CFrame = CFrame.lookAt(position + Vector3.new(math.random(5, 12) / 10, 0, math.random(5, 12) / 10), part.Position)
+    part.CFrame = CFrame.lookAt(position + Vector3.new(math.random(-20, 20) / 100, 0, math.random(-20, 20) / 100), part.Position)
 
     part.Material = Enum.Material.Metal
 
@@ -255,6 +259,11 @@ rns.Heartbeat:Connect(function(deltaTime)
     end
 end)
 
+rs.RemoteEvents.Injuries.CheckForAdrenalineRush.OnInvoke = function(player: Player): boolean
+    local data = _walkState.GetWalkStateData(player)
+    if data.AdrenalineRush > 0 then return true else return false end
+end
+
 pls.PlayerAdded:Connect(function(player)
     player.CharacterAppearanceLoaded:Connect(function(char)
         local hum = char:FindFirstChildOfClass("Humanoid")
@@ -336,9 +345,12 @@ pls.PlayerAdded:Connect(function(player)
                                     BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
                                     Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
                             end
+
+                            if module.GetAllDamageByType(player.Character, "BleedingButInternal") 
+                            + module.GetAllDamageByType(player.Character, "Bleeding") >= 24 then require(script.Parent.MovementServer.MobStateHandler).CritEmJohn(player) end
     
                             local damage = module.GetAllDamageByType(char, "BleedingButInternal")
-                            if damage > 16  and altBleedDebounces[player] <= 0 then
+                            if damage > 12  and altBleedDebounces[player] <= 0 then
                                 updateAnimEvent:FireClient(player, "BloodCough", "new", { 
                                     animationId = "rbxassetid://17053368055", animator = char.Humanoid.Animator, speed = 1, 
                                     eventCallback = _animate.AnimationEvents.Keyframe, targetKeyframe = "FirstCough" })
@@ -346,6 +358,8 @@ pls.PlayerAdded:Connect(function(player)
     
                                 local taskCoro = coroutine.create(bleedingAnimation)
                                 coroutine.resume(taskCoro, player)
+
+                                require(script.Parent.ItemServer.ItemHandler).DropItemsAndReset(player)
     
                                 local connection = nil
                                 connection = updateAnimEvent.OnServerEvent:Connect(function(pl, trigger, keyframe)
@@ -368,13 +382,16 @@ pls.PlayerAdded:Connect(function(player)
                                     BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
                                     Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
                             end
-    
+
+                            if module.GetAllDamageByType(player.Character, "BleedingButInternal") 
+                            + module.GetAllDamageByType(player.Character, "Bleeding") >= 24 then require(script.Parent.MovementServer.MobStateHandler).CritEmJohn(player) end
+
                             if value > 7 then
                                 local velocity = math.max(math.floor(value * 0.75))
     
                                 _sparkles.new({ CFrame = injuries.Parent.Parent.CFrame }, { Xmin = velocity, Xmax = velocity }, { rate = math.random(1, 2), 
-                                size = math.max(0.07 * value, 0.14), color = ColorSequence.new(Color3.fromRGB(170, 0, 0),Color3.fromRGB(140, 0, 0)), 
-                                collideable = true, trailLT = 0.07, lightEmission = 0, lifetime = 2, touchedEvent = sss.ServerBindables.Injuries.BloodHitGround }):Emit("Spray")
+                                size = 0.07, color = ColorSequence.new(Color3.fromRGB(170, 0, 0),Color3.fromRGB(140, 0, 0)), 
+                                collideable = true, trailLT = 0.02, lightEmission = 0, lifetime = 2, touchedEvent = sss.ServerBindables.Injuries.BloodHitGround }):Emit("Spray")
     
                                 task.delay(0.8, function()
                                     local sound = sounds.BleedingDroplets:Clone()

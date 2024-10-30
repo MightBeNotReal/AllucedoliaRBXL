@@ -3,11 +3,6 @@ local Connection = nil;
 
 local Humanoid = script.Parent.Parent.Humanoid
 
-local pl = game:GetService("Players"):GetPlayerFromCharacter(script.Parent.Parent)
-local sss = game:GetService("ServerScriptService")
-
-local _walk = require(sss.MovementServer.WalkStateManager)
-
 local normalVolumeValues = {
 	["Brick"] = 0.7,
     ["Cobblestone"] = 0.7,
@@ -28,7 +23,6 @@ local normalVolumeValues = {
     ["Tile"] = 0.7, 
     ["Wood"] = 0.7, 
     ["WoodPlanks"] = 0.7}
-local waitTime = 0.351
 
 function doWhileRunning()
     Connection:Disconnect();
@@ -41,16 +35,11 @@ function doWhileRunning()
 		local sound = script.Parent:FindFirstChild(script.Parent.Materials.Value)
 		if not normalVolumeValues[script.Parent.Materials.Value] then continue end
 
-        local walkState = _walk.GetWalkState(pl)
-        if walkState == _walk.SpeedState.Running then sound.Volume = normalVolumeValues[script.Parent.Materials.Value] * 1.2
-        elseif walkState == _walk.SpeedState.RunningLow then sound.Volume = normalVolumeValues[script.Parent.Materials.Value] * 1.57
-        else sound.Volume = normalVolumeValues[script.Parent.Materials.Value] * 0.6 end
-		
+        sound.Volume = normalVolumeValues[script.Parent.Materials.Value] * (0.0375 * Humanoid.WalkSpeed)	
 		sound:Play()
-		
-        if walkState == _walk.SpeedState.Running then task.wait(waitTime / 1.5)
-        elseif walkState == _walk.SpeedState.RunningLow then task.wait(waitTime / 1.34)
-        else task.wait(waitTime) end
+
+        if Humanoid.WalkSpeed == 0 then Connection:Disconnect()
+        else task.wait(0.13 / (0.022 * Humanoid.WalkSpeed)) end
 	end
 	
     running = false;

@@ -87,6 +87,32 @@ local EmitStyles = {} do
             end)
         end
     end
+
+    EmitStyles.ShootButNotGeneralized = function(self, part, trace0, trace1, client)
+        part.CFrame = CFrame.new(self.posData.Position)
+		part.Parent = workspace
+
+        if client ~= nil then
+            part:SetNetworkOwner(client)
+        end
+
+		trace0.Parent = part
+		trace1.Parent = part
+		trace0.Position -= Vector3.new(1, 1, 1) * self.size
+		trace1.Position += Vector3.new(1, 1, 1) * self.size
+
+		part.Velocity = self.velocityTable.velocity
+		ds:AddItem(part, self.lifetime)
+
+        if self.touchedEvent ~= nil then
+            part.Touched:Connect(function(hit)
+                if hit.Name == "Chunk" then return end
+                if hit:HasTag("Character") then return end
+
+                self.touchedEvent:Fire(part, hit)
+            end)
+        end
+    end
 end
 
 export type SparklesTask = {

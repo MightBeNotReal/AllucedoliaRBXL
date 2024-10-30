@@ -4,6 +4,8 @@ local rns = game:GetService("RunService")
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
 
+local _CSNS = require(rs.CSNSModule)
+
 local player = pls.LocalPlayer
 local mouse = player:GetMouse()
 
@@ -29,14 +31,46 @@ local safetyChanged = rs.RemoteEvents.Weapons.WeaponSafetyChanged
 local readyingUpGun = rs.RemoteEvents.Weapons.ReadyUpGunEvent
 local aimingWeapon = rs.RemoteEvents.Weapons.AimingWeaponEvent
 local reloadWeapon = rs.RemoteEvents.Weapons.WeaponReloading
-local aimingWeaponCl = rs.RemoteEvents.Weapons.ClientBindables.AnotherAimingEvent
 local safetyChangedCl = rs.RemoteEvents.Weapons.ClientBindables.AnotherSafetyEvent
+
+local function GetInput(action) 
+	return rs.RemoteEvents.Death.GiveMeKeyQuick:Invoke(action)
+end
+
+local IFeelSafe = {
+	"I feel safe.",
+	"I don't need that.",
+	"Why would I do that?",
+	"I am not in danger.",
+	"I am okay.",
+	"I don't want to.",
+	"I don't have to.",
+	"Why would I need that?",
+	"I feel safe.",
+	"I don't need that.",
+	"Why would I do that?",
+	"I am not in danger.",
+	"I am okay.",
+	"I don't want to.",
+	"I don't have to.",
+	"Why would I need that?",
+	"I feel safe.",
+	"I don't need that.",
+	"Why would I do that?",
+	"I am not in danger.",
+	"I am okay.",
+	"I don't want to.",
+	"I don't have to.",
+	"Why would I need that?",
+	"Please stop.",
+	"We don't need that."
+}
 
 uis.InputBegan:Connect(function(input, chat)
 	if chat then return end
 	
 	local key = input.KeyCode
-	if key == Enum.KeyCode.K then
+	if key == GetInput("INSPECT") or (input.UserInputType == Enum.UserInputType.MouseButton3 and GetInput("INSPECT") == Enum.KeyCode.MouseMiddleButton) then
 		if inspectionDebounce > 0 then return end
 
 		beingInspected = not beingInspected
@@ -59,7 +93,7 @@ uis.InputBegan:Connect(function(input, chat)
 			beingInspected = not beingInspected
 		end)
 		
-	elseif key == Enum.KeyCode.V then
+	elseif key == GetInput("SAFETY_KEY") or (input.UserInputType == Enum.UserInputType.MouseButton3 and GetInput("SAFETY_KEY") == Enum.KeyCode.MouseMiddleButton) then
 		if safetyDebounce > 0 then return end
 
 		local safetyFeeling = player.Character.Safety:GetAttribute("FeelingSafe")
@@ -69,6 +103,8 @@ uis.InputBegan:Connect(function(input, chat)
 
 			inspectionDebounce = 4
 			aimingDebounce = 4
+
+			_CSNS.FetchNonCSNSMsg(IFeelSafe[math.random(1, #IFeelSafe)], "", player):PushMessage(false)
 
 			return 
 		end
@@ -165,9 +201,11 @@ uis.InputBegan:Connect(function(input, chat)
 		vkeyused = false
 		safetyDebounce = 2
 
-	elseif key == Enum.KeyCode.R then reloadWeapon:FireServer(gun) end
+	elseif key == GetInput("RELOAD") or 
+		(input.UserInputType == Enum.UserInputType.MouseButton3 and GetInput("RELOAD") == Enum.KeyCode.MouseMiddleButton) then reloadWeapon:FireServer(gun) end
 	
-	if input.UserInputType == Enum.UserInputType.MouseButton3 then
+	if input.KeyCode == GetInput("UNJAM") or 
+		(input.UserInputType == Enum.UserInputType.MouseButton3 and GetInput("UNJAM") == Enum.KeyCode.MouseMiddleButton) then
 		if middleButtonDebounce > 0 then return end
 
 		readyingUpGun:FireServer(gun)
@@ -179,7 +217,6 @@ mouse.Button2Down:Connect(function()
 	if player.Character:WaitForChild("Humanoid").WalkSpeed > 16 or aimingDebounce > 0 or beingInspected or vkeyused then return end
 
 	aimingWeapon:FireServer(gun, true)
-	aimingWeaponCl:Fire(true)
 		
 	aiming = true
 end)
@@ -188,7 +225,6 @@ mouse.Button2Up:Connect(function()
 	if not aiming then return end
 
 	aimingWeapon:FireServer(gun, false)
-	aimingWeaponCl:Fire(false)
 		
 	aiming = false
 		
@@ -228,6 +264,10 @@ rns.Heartbeat:Connect(function(deltaTime)
 			
 			InspectEvent:FireServer(beingInspected, gun)
 		end
+	end
+
+	if rs.RemoteEvents.Weapons.GiveMeData:InvokeServer("Softblocked", "DC-17") then
+		aimingDebounce = 2
 	end
 end)
 

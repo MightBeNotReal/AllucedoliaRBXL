@@ -128,6 +128,7 @@ function AnimationInstance.new(animationId: string, animator: Animator, info: {}
     self.animInstance.AnimationId = self.animationdId
     self.animTrack = self.animator:LoadAnimation(self.animInstance)
     self.animTrack.Looped = self.looped
+    self.animTrack.Priority = Enum.AnimationPriority.Action or info.priority
 
 	return self
 end
@@ -146,6 +147,8 @@ function AnimationInstance:Stop(transitionTime): ()
 
     if self.currentEvent ~= nil then self.currentEvent:Disconnect() end
     if self.currentKeyEvent ~= nil then self.currentKeyEvent:Disconnect() end
+
+    if self.callbackEvent ~= nil then self.callbackEvent:Fire() end
 
     self.animTrack:Destroy()
     self.animInstance:Destroy()

@@ -193,7 +193,7 @@ hum.HealthChanged:Connect(function(health)
 		if first then
 			CSNS.FetchMessage("Target's current state - [CRITICAL].", "state!", player, {
 				IsWarning = true, MessageColor = Color3.fromRGB(165, 0, 0)
-			}):PushMessage()
+			}):PushMessage(true)
 		end
 		
 	elseif health <= 10 and health > 0 then
@@ -212,7 +212,7 @@ hum.HealthChanged:Connect(function(health)
 		if first then
 			CSNS.FetchMessage("Target's current state - [SUPER-CRITICAL].", "state!!", player, {
 				IsWarning = true, MessageColor = Color3.fromRGB(140, 0, 0)
-			}):PushMessage()
+			}):PushMessage(true)
 		end
 		
 	else
@@ -298,7 +298,7 @@ hum.HealthChanged:Connect(function(health)
 			
 			CSNS.FetchMessage("System #s8 is not supported anymore. Please visit the closest NSRA MC for maintenance.", "#s8Death", player, {
 				IsWarning = false, MessageColor = Color3.fromRGB(36, 67, 124)
-			}):PushMessage()
+			}):PushMessage(true)
 			
 			return
 		end
