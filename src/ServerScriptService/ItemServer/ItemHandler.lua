@@ -44,7 +44,7 @@ ItemActions["PickUpDC-17Manual"] = function(player, callback): ()
     local tool = ReplicatedStorage.ItemInfo["DC-17Manual"]:FindFirstChildOfClass("Tool"):Clone()
     tool.Parent = player.Character
 
-    for _, v in tool:GetDescendants() do
+    for _, v in pairs(tool:GetDescendants()) do
         if v:IsA("BasePart") then
             v.CanCollide = false 
             v.CanQuery = false
@@ -84,7 +84,7 @@ ItemActions.DropItems = function(player: Player): ()
     char:FindFirstChildOfClass("Humanoid"):UnequipTools()
 
     local events = {}
-    for _, v in item:GetDescendants() do
+    for _, v in pairs(item:GetDescendants()) do
         if v:IsA("BasePart") then
             table.insert(events, v.Touched:Connect(function()
                 local sound = ReplicatedStorage.Sounds.Inventory.ItemFallSFX[itemInfo.FallSound.. math.random(itemInfo.VarietySoundX, itemInfo.VarietySoundY)]:Clone()
@@ -92,7 +92,7 @@ ItemActions.DropItems = function(player: Player): ()
 
                 sound:Play()
 
-                for _, vv in events do vv:Disconnect() end
+                for _, vv in pairs(events) do vv:Disconnect() end
 
                 sound.Played:Wait()
                 sound:Destroy()
@@ -108,7 +108,6 @@ end
 
 ItemActions.DropItemsAndReset = function(player: Player): ()
     local char = player.Character
-    if char == nil then return end
 
     ReplicatedStorage.RemoteEvents.Inventory.PDAPullOutEvent:FireClient(player)
 
@@ -132,7 +131,7 @@ ItemActions.DropItemsAndReset = function(player: Player): ()
     char:FindFirstChildOfClass("Humanoid"):UnequipTools()
 
     local events = {}
-    for _, v in item:GetDescendants() do
+    for _, v in pairs(item:GetDescendants()) do
         if v:IsA("BasePart") then
             table.insert(events, v.Touched:Connect(function()
                 local sound = ReplicatedStorage.Sounds.Inventory.ItemFallSFX[itemInfo.FallSound.. math.random(itemInfo.VarietySoundX, itemInfo.VarietySoundY)]:Clone()
@@ -140,7 +139,7 @@ ItemActions.DropItemsAndReset = function(player: Player): ()
 
                 sound:Play()
 
-                for _, vv in events do vv:Disconnect() end
+                for _, vv in pairs(events) do vv:Disconnect() end
 
                 sound.Played:Wait()
                 sound:Destroy()
