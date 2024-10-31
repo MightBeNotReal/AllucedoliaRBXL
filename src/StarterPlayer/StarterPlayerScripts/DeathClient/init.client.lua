@@ -1,7 +1,6 @@
 -- [[ Services 'nd stuff
 local pls = game:GetService("Players")
 local rns = game:GetService("RunService")
-local sns = game:GetService("SoundService")
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
 local sg = game:GetService("StarterGui")
@@ -17,10 +16,7 @@ local _static = require(rs.StaticModule)
 
 -- [[ Player data
 local pl = pls.LocalPlayer
-local char = nil
-
-repeat char = pl.Character task.wait()
-until char ~= nil
+local char = pl.Character
 
 local hum = char:WaitForChild("Humanoid")
 -- ]]
@@ -126,13 +122,13 @@ local function PushCodeLine(codeList: Frame, placeholder: string, text: string)
 end
 
 local function DoScary(deathGui)
-	deathGui.MainFrame.TheCondemned.Text = "YOU WILL REGRET THIS LATER"
+	deathGui.MainFrame.TheCondemned.Text = "you baffoon"
 	deathGui.MainFrame.TheCondemned.TextColor3 = Color3.fromRGB(255, 0, 0)
 
 	deathGui.MainFrame.TheCondemned.Visible = true
 	deathGui.MainFrame.TheCondemned.Scary.BackgroundTransparency = 0
 
-	for _, v in deathGui.LoadingFrame:GetDescendants() do
+	for _, v in pairs(deathGui.LoadingFrame:GetDescendants()) do
 		if v:IsA("UIStroke") then
 			task.spawn(function()
 				v.Transparency = 1
@@ -196,16 +192,24 @@ local function DoScary(deathGui)
 	deathGui.LoadingFrame:Destroy()
 end
 
-local THEGREATANIMATIONSTABLE = {
-	"rbxassetid://16725542792", "rbxassetid://16723389411", "rbxassetid://16643616095", "rbxassetid://18360440002", "rbxassetid://16762920486", "rbxassetid://18104633675", 
-	"rbxassetid://17898031675", "rbxassetid://16643661830", "rbxassetid://16643667052", "rbxassetid://18261211604", "rbxassetid://17251648577", "rbxassetid://16781996516",
-	"rbxassetid://18219606919", "rbxassetid://18215446273", "rbxassetid://18220577617", "rbxassetid://18375421303", "rbxassetid://18861025096", "rbxassetid://18859698855",
-	"rbxassetid://18859708188"
-}
+local THEGREATANIMATIONSTABLE = {} --! this sucks ass, rewrite later
 local function Animation(deathGui: ScreenGui)
-	UpdateCrewData()
-
 	deathGui.Enabled = true
+
+ while deathGui.Enabled do
+	local Last = nil
+	for _, v in pairs(Frames) do
+		if Last ~= nil then
+			Last.Visible = false
+		end
+		v.Visible = true
+		Last = v
+		for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
+	end
+	if Last ~= nil then
+		Last.Visible = false
+	end
+end
 
 	local tableS = {
 		["TrailStatic"] = 60, -- 60
@@ -243,7 +247,7 @@ local function Animation(deathGui: ScreenGui)
 			skipButton.Timer.Visible = true
 	
 			skipButton.Text = "> SURE? <"
-			sns:PlayLocalSound(sounds.Inventory.ClickSound)
+			sounds.Inventory.ClickSound:Play()
 	
 			ts:Create(skipButton, TweenInfo.new(5, Enum.EasingStyle.Linear), { TextColor3 = Color3.fromRGB(155, 0, 0) }):Play()
 			ts:Create(skipButton.Timer, TweenInfo.new(5, Enum.EasingStyle.Linear), { TextColor3 = Color3.fromRGB(155, 0, 0) }):Play()
@@ -337,10 +341,11 @@ local function Animation(deathGui: ScreenGui)
 			["SPRINT"] = "LeftShift",
 			["RADIO"] = "Y",
 			["FLASHLIGHT"] = "T"
+   --! Just make a config table where you get all of that from instead of storing in a function, maybe
 		}
 
 		local GetKey, SetKey = rs.RemoteEvents.Death.PassKeyData, rs.RemoteEvents.Death.ChangeKeyData
-		for i, v in base_key_data do
+		for i, v in pairs(base_key_data) do
 			local key = GetKey:InvokeServer(i)
 			if key == nil then 
 				SetKey:InvokeServer(i, v) 
@@ -385,7 +390,7 @@ local function Animation(deathGui: ScreenGui)
 		local loadingVisualsStart = tick()
 		cs:PreloadAsync({rs.ItemInfo, rs.Effects, rs.InventoryFrames, workspace})
 	
-		for _, v in THEGREATANIMATIONSTABLE do
+		for _, v in pairs(THEGREATANIMATIONSTABLE) do
 			local loadAnim = Instance.new("Animation")
 			loadAnim.AnimationId = v
 
@@ -412,7 +417,7 @@ local function Animation(deathGui: ScreenGui)
 		PushCodeLine(deathGui.LoadingFrame.CodeList, "3:21", "SHOWING UP CREW DATA OF THE [NP-S-01].;")
 		UpdateCrewData()
 	
-		for _, v in deathGui.LoadingFrame.CrewData:GetDescendants() do
+		for _, v in pairs(deathGui.LoadingFrame.CrewData:GetDescendants()) do
 			if not v:IsA("TextLabel") then continue end
 	
 			v.TextTransparency = 1
@@ -427,7 +432,7 @@ local function Animation(deathGui: ScreenGui)
 		sef:ModifyLifetime(0)
 		sef:ModifyIntensity(0)
 		
-		for _, v in deathGui.LoadingFrame:GetDescendants() do
+		for _, v in pairs(deathGui.LoadingFrame:GetDescendants()) do
 			if v:IsA("UIStroke") then
 				task.spawn(function()
 					ts:Create(v, TweenInfo.new(3), { Transparency = 1 }):Play()
@@ -458,7 +463,7 @@ local function Animation(deathGui: ScreenGui)
 		deathGui.Enabled = false
 		rs.RemoteEvents.Death.PlayerLoadedIn:FireServer()
 	
-		deathGui.MainFrame.BackgroundTransparency = 0.001
+		--! deathGui.MainFrame.BackgroundTransparency = 0.001
 		for _, v in pairs(deathGui.MainFrame:GetChildren()) do
 			if v:IsA("ImageLabel") then
 				v.ImageTransparency = 0.14
@@ -505,6 +510,7 @@ task.spawn(function()
 	Animation(pl.PlayerGui.DeathGUI)
 end)
 
+--! change inputblock to an unreliable event for better netcode speed talk
 local inputBlocked = false
 rs.RemoteEvents.Death["NoInput?"].Event:Connect(function()
 	inputBlocked = not inputBlocked
@@ -516,14 +522,15 @@ rs.RemoteEvents.Death.GiveMeKeyQuick.OnInvoke = function(action)
 end
 
 local function DiedAnimation(deathGui)
-	for _, v in pl.PlayerGui:GetChildren() do
+	for _, v in pairs(pl.PlayerGui:GetChildren()) do
 		if pl.PlayerGui.DeathGUI.MainFrame.CritFrame.Visible and v.Name == "PanicEffect" then continue end
 		if v.Name == "DeathGUI" or not v:IsA("ScreenGui") then continue end
 		v.Enabled = false
 	end
 
-	for _, v in sns:GetChildren() do
-		if v:IsA("SoundGroup") and v.Name ~= "In-gameGUI" then
+ local ignoreSoundGroups = {"In-gameGui", "DeathSFX"}
+	for _, v in pairs(sns:GetChildren()) do
+		if v:IsA("SoundGroup") and not ignoreSoundGroups[v.Name] then
 			v.Volume = 0
 		end
 	end
@@ -543,6 +550,21 @@ local function DiedAnimation(deathGui)
 
 	deathGui.Enabled = true
 	deathGui.MainFrame.Visible = true
+
+ while deathGui.Enabled do
+	local Last = nil
+	for _, v in pairs(Frames) do
+		if Last ~= nil then
+			Last.Visible = false
+		end
+		v.Visible = true
+		Last = v
+		for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
+	end
+	if Last ~= nil then
+		Last.Visible = false
+	end
+end
 
 	task.wait(2)
 
@@ -565,6 +587,7 @@ pl.CharacterAdded:Connect(function(char)
 			v.Volume = 0.5
 		end
 	end
+ sns.DeathSFX.Volume = 0
 
 	table.clear(Frames)
 	for _, v in pairs(Textures) do
@@ -589,18 +612,3 @@ rns.Heartbeat:Connect(function(deltaTime)
 		string.format("%.2f", tostring(math.clamp(tonumber(pl.PlayerGui.DeathGUI.LoadingFrame.SKIP.Timer.Text) - deltaTime, 0, 5)))
 	end
 end)
-
-while true do
-	local Last = nil
-	for _, v in pairs(Frames) do
-		if Last ~= nil then
-			Last.Visible = false
-		end
-		v.Visible = true
-		Last = v
-		for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
-	end
-	if Last ~= nil then
-		Last.Visible = false
-	end
-end
