@@ -1,6 +1,7 @@
 -- [[ Services 'nd stuff
 local pls = game:GetService("Players")
 local rns = game:GetService("RunService")
+local sns = game:GetService("SoundService")
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
 local sg = game:GetService("StarterGui")
@@ -192,11 +193,12 @@ local function DoScary(deathGui)
 	deathGui.LoadingFrame:Destroy()
 end
 
-local THEGREATANIMATIONSTABLE = {} --! this sucks ass, rewrite later
+local THEGREATANIMATIONSTABLE = {} 
+--! this sucks ass, rewrite later
 local function Animation(deathGui: ScreenGui)
 	deathGui.Enabled = true
-
- while deathGui.Enabled do
+ 
+while deathGui.Enabled do
 	local Last = nil
 	for _, v in pairs(Frames) do
 		if Last ~= nil then
@@ -341,8 +343,7 @@ end
 			["SPRINT"] = "LeftShift",
 			["RADIO"] = "Y",
 			["FLASHLIGHT"] = "T"
-   --! Just make a config table where you get all of that from instead of storing in a function, maybe
-		}
+		} --! Just make a config table where you get all of that from instead of storing in a function, maybe
 
 		local GetKey, SetKey = rs.RemoteEvents.Death.PassKeyData, rs.RemoteEvents.Death.ChangeKeyData
 		for i, v in pairs(base_key_data) do
@@ -528,7 +529,7 @@ local function DiedAnimation(deathGui)
 		v.Enabled = false
 	end
 
- local ignoreSoundGroups = {"In-gameGui", "DeathSFX"}
+local ignoreSoundGroups = {"In-gameGui", "DeathSFX"}
 	for _, v in pairs(sns:GetChildren()) do
 		if v:IsA("SoundGroup") and not ignoreSoundGroups[v.Name] then
 			v.Volume = 0
@@ -551,7 +552,7 @@ local function DiedAnimation(deathGui)
 	deathGui.Enabled = true
 	deathGui.MainFrame.Visible = true
 
- while deathGui.Enabled do
+while deathGui.Enabled do
 	local Last = nil
 	for _, v in pairs(Frames) do
 		if Last ~= nil then
