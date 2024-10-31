@@ -15,7 +15,6 @@ local Gui = script.Information
 local healthGui = Gui.MainFrame.HealthBar
 
 local lastRecordedHp = -1
-
 local currentAnimation = -1
 
 local SHARPs8Death = false
@@ -42,7 +41,7 @@ local function UpdateGraphics(health)
 
 	local healthS = string.format("%.1f", health).. "%"
 	for i = 1, #healthS do
-		if currentAnimations[player.Name] ~= health then return end
+		if currentAnimation ~= health then return end
 
 		healthGui.HealthState.Text = string.sub(healthS, 1, i)
 
@@ -66,10 +65,11 @@ end
 
 Gui.MainFrame.DisplayName.DisplayNameLabel.Text = player.DisplayName
 
-currentAnimations[player.Name] = humanoid.MaxHealth
+currentAnimation = humanoid.MaxHealth
 UpdateGraphics(humanoid.MaxHealth)
 
 humanoid.Died:Once(function()
+    connect:Disconnect()
 	if healthGui:FindFirstChild("Progress") == nil then return end
 	
 	textGlitcher.new("> STATE: DEAD <", Gui.MainFrame.State, {
@@ -79,14 +79,14 @@ humanoid.Died:Once(function()
 	
 	ris.RemoteEvents.CSNS.CSNSMassMessageEvent:FireAllClients("CrewmateDeath", player)
 
-	currentAnimations[player.Name] = 0
+	currentAnimation = 0
 	UpdateGraphics(0)
 
 	task.wait(2)
 	script:Destroy()
 end)
 
-humanoid.HealthChanged:Connect(function(health)
+connect = humanoid.HealthChanged:Connect(function(health)
 	if math.floor(health) == lastRecordedHp or health <= 0 then return end
 	if healthGui.HealthState.Text == "[DECOMISSIONED]" then return end
 
@@ -110,7 +110,7 @@ humanoid.HealthChanged:Connect(function(health)
 		return
 	end
 	
-	currentAnimations[player.Name] = health
+	currentAnimation = health
 	UpdateGraphics(health)
 end)
 
@@ -119,5 +119,5 @@ ris.RemoteEvents.CSNS.CSNSSystemDeathEvent.OnServerEvent:Connect(function(Player
 	
 	if System == "#s8" then
 		SHARPs8Death = true
-	else return end
+	end
 end)
