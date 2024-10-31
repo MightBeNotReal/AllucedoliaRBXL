@@ -197,8 +197,8 @@ local THEGREATANIMATIONSTABLE = {}
 --! this sucks ass, rewrite later
 local function Animation(deathGui: ScreenGui)
 	deathGui.Enabled = true
- 
-while deathGui.Enabled do
+
+ while deathGui.Enabled do
 	local Last = nil
 	for _, v in pairs(Frames) do
 		if Last ~= nil then
@@ -210,7 +210,8 @@ while deathGui.Enabled do
 	end
 	if Last ~= nil then
 		Last.Visible = false
-	end
+	end 
+
 end
 
 	local tableS = {
