@@ -151,7 +151,7 @@ local function GenerateErrorEffect(dmg)
 		_animate.new("rbxassetid://18286404965", char.Humanoid.Animator, { speed = 1, priority = Enum.AnimationPriority.Action4 }):Play(0.2)
 		rs.RemoteEvents.Safety.ModsCensorThisGuy:FireServer(nil, "WoolfieWithNoCaffeine")
 
-		for _, vv: SoundGroup in SoundService:GetChildren() do
+		for _, vv: SoundGroup in pairs(SoundService:GetChildren()) do
 			vv.Volume = vv.Volume - vv.Volume / 2.4
 
 			local sfx = Instance.new("EqualizerSoundEffect", vv)
