@@ -55,8 +55,8 @@ local Moods = {
         NoteChance = 0.2,
         PauseChance = 0.2,
 
-        PauseMessages = { "Yea-yea..", "Of course..", "...", "...", "Mhm.." },
-        InsultMessages = { "You annoy me so much.", "You are so annoying...", "You can't imagine how it annoys me.", "When will you stop dying?" },
+        PauseMessages = { "..", "Buh..", "...", "...", "Mhm..", "Guh.." },
+        InsultMessages = { "You annoy me so much.", "You are so annoying...", "You can't imagine how much it annoys me.", "When will you stop dying?" },
 
         Suffix = "..",
         SuffixQ = "?..",
@@ -73,7 +73,7 @@ local Moods = {
         PauseChance = 0,
 
         PauseMessages = { "NONE" },
-        InsultMessages = { "ARE YOU THAT STUPID?!", "TRY BETTER NEXT TIME!", "DON'T YOU FEEL BAD?!", "YOU FAILED MISERABLY, JUST AS OTHERS." },
+        InsultMessages = { "ARE YOU THAT STUPID?!", "TRY BETTER NEXT TIME!", "DON'T YOU FEEL BAD?!", "YOU FAILED MISERABLY, JUST LIKE OTHERS." },
 
         Suffix = "!",
         SuffixQ = "?!",
@@ -277,7 +277,7 @@ local evenSillierMessages = {
     "Stop being annoying."
 }
 
-Actions.NextQuestionsCycle = function(player: Player, cycle: number): ()
+Actions.NextQuestionsCycle = function(player: Player, cycle: number): () --! Make this a pool based thing later
     local questionGUI = player.PlayerGui.DeathGUI.MainFrame.QUESTIONS
     if cycle == 2 then
         TweenService:Create(questionGUI.Scary, TweenInfo.new(2, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), { BackgroundTransparency = 1 }):Play()
@@ -995,7 +995,7 @@ Actions.Typewrite = function(mood: string, textPool: string): boolean
                 otherSillyConnect:Disconnect()
                 anotherSillyConnect:Disconnect()
 
-                for _, v in clones do v:Destroy() end
+                for _, v in pairs(clones) do v:Destroy() end
                 local result = Actions.Typewrite("Annoyed", textPool)
 
                 return result
@@ -1064,7 +1064,7 @@ Actions.Typewrite = function(mood: string, textPool: string): boolean
 
     typewritinTask = task.spawn(function()
         Players.LocalPlayer.PlayerGui.MouseGUI.Enabled = false
-        for i, v in textProto.Texts do
+        for i, v in pairs(textProto.Texts) do
             if Moods[mood].PauseChance > math.random() and Moods[mood].PauseMessages[1] ~= "NONE" then
                 ReplicatedStorage.Sounds.Death.PAUSE:Play()
                 Actions.PushMessage(Moods[mood].PauseMessages[math.random(1, #Moods[mood].PauseMessages)], mood)
@@ -1090,7 +1090,7 @@ Actions.Typewrite = function(mood: string, textPool: string): boolean
                 if i == #textProto.Texts - 1 then
                     if Moods[mood].NoteChance > math.random() and textProto.PossibleTips[1] ~= "NONE" then
                         ReplicatedStorage.Sounds.Death.IWILLHELPYOU:Play()
-                        for _, vv in textProto.PossibleTips[math.random(1, #textProto.PossibleTips)] do
+                        for _, vv in pairs(textProto.PossibleTips[math.random(1, #textProto.PossibleTips)]) do
                             Actions.PushMessage(Actions.FormatMessage(mood, vv), mood)
                             task.wait(math.random(2, 4))
                         end
@@ -1138,14 +1138,14 @@ Actions.Typewrite = function(mood: string, textPool: string): boolean
                         Players.LocalPlayer.PlayerGui.MouseGUI.Enabled = true
                         ReplicatedStorage.Sounds.Death.ANSWER:Play()
 
-                        for _, vv in clones do vv:Destroy() end
+                        for _, vv in pairs(clones) do vv:Destroy() end
                         mainFrame.TheCondemned.Text = ""
 
                         local connect1 = nil
                         local connect2 = nil
                         connect1 = questionGUI.FirstAnswer.MouseButton1Click:Once(function()
                             connect2:Disconnect()
-                            for _, vv in connects do vv:Disconnect() end
+                            for _, vv in pairs(connects) do vv:Disconnect() end
 
                             questionGUI.MainCourse.Visible = false
                             questionGUI.SecondAnswer.Visible = false
@@ -1169,7 +1169,7 @@ Actions.Typewrite = function(mood: string, textPool: string): boolean
                         end)
                         connect2 = questionGUI.SecondAnswer.MouseButton1Click:Once(function()
                             connect1:Disconnect()
-                            for _, vv in connects do vv:Disconnect() end
+                            for _, vv in pairs(connects) do vv:Disconnect() end
 
                             questionGUI.MainCourse.Visible = false
                             questionGUI.FirstAnswer.Visible = false
@@ -1204,7 +1204,7 @@ Actions.Typewrite = function(mood: string, textPool: string): boolean
                     sillyConnect:Disconnect()
                     anotherSillyConnect:Disconnect()
     
-                    for _, vv in funnyMessages do vv:Destroy() end
+                    for _, vv in pairs(funnyMessages) do vv:Destroy() end
     
                     ReplicatedStorage.Sounds.Death.END:Play()
                     
@@ -1254,7 +1254,7 @@ Actions.Typewrite = function(mood: string, textPool: string): boolean
         end
     
         if not textProto.Questioning and mood ~= "Mad" then
-            for _, v in clones do v:Destroy() end
+            for _, v in pairs(clones) do v:Destroy() end
             ReplicatedStorage.RemoteEvents.Death.DeathAnimationPlayed:FireServer()
     
             Actions.PushMessage("", "Normal")
