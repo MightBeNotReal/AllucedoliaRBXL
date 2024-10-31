@@ -210,8 +210,7 @@ local function Animation(deathGui: ScreenGui)
 	end
 	if Last ~= nil then
 		Last.Visible = false
-	end 
-
+	end
 end
 
 	local tableS = {
