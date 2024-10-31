@@ -69,7 +69,7 @@ currentAnimation = humanoid.MaxHealth
 UpdateGraphics(humanoid.MaxHealth)
 
 humanoid.Died:Once(function()
-    connect:Disconnect()
+        connect:Disconnect()
 	if healthGui:FindFirstChild("Progress") == nil then return end
 	
 	textGlitcher.new("> STATE: DEAD <", Gui.MainFrame.State, {
