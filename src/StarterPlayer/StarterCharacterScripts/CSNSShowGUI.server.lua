@@ -6,9 +6,7 @@ local textGlitcher = require(ris:WaitForChild("TextGlitchEffect"))
 local char = script.Parent
 local humanoid = char.Humanoid
 
-local player = nil
-repeat player = pl:GetPlayerFromCharacter(char) task.wait()
-until player ~= nil 
+local player = pl:GetPlayerFromCharacter(char) 
 
 local lowHpColor = Color3.fromRGB(140, 0, 0)
 local normalHpColor = Color3.fromRGB(70, 95, 222)
@@ -18,7 +16,7 @@ local healthGui = Gui.MainFrame.HealthBar
 
 local lastRecordedHp = -1
 
-local currentAnimations = {}
+local currentAnimation = -1
 
 local SHARPs8Death = false
 
