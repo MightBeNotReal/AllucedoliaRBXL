@@ -62,7 +62,7 @@ end
 
 local function GetNonCSNSMsgCount(): number
 	local count = 0
-       local compares = {"MessageExample", "UIListLayout", "Deleting"}
+        local compares = {"MessageExample", "UIListLayout", "Deleting"}
 	for _, v in pairs(PL.PlayerGui.CSNSGUI.YappingFrame:GetChildren()) do
 		if compares[v.Name] then continue end
 		count += 1
@@ -113,7 +113,7 @@ ScrollingFrame.List.ChildAdded:Connect(function(child)
 	rs.Sounds.Radio.Message:Play()
 end)
 
-for _, v in workspace:GetDescendants() do
+for _, v in pairs(workspace:GetDescendants()) do
 	if v:IsA("Sound") then
 		if v.Parent.Name == "RadioSounds" then return end
 
