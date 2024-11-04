@@ -50,9 +50,10 @@ rs.RemoteEvents.Radio.UpdateAnimations:FireServer(recordingDeathThreshold, curre
 local radioName = "R_"
 
 local function GetMessageCount(): number
-	local count = 0
-	for _, v in PL.PlayerGui.RadioGUI.MainFrame.List:GetChildren() do
-		if v.Name == "MessageExample" or v.Name == "UIListLayout" or v.Name == "Deleting" then continue end
+	local count = 0 
+        local compares = {"MessageExample", "UIListLayout", "Deleting"}
+	for _, v in pairs(PL.PlayerGui.RadioGUI.MainFrame.List:GetChildren()) do
+		if compares[v.Name] then continue end
 		count += 1
 	end
 
@@ -61,8 +62,9 @@ end
 
 local function GetNonCSNSMsgCount(): number
 	local count = 0
-	for _, v in PL.PlayerGui.CSNSGUI.YappingFrame:GetChildren() do
-		if v.Name == "MessageExample" or v.Name == "UIListLayout" or v.Name == "WoobleBobble" or v.Name == "Deleting" then continue end
+       local compares = {"MessageExample", "UIListLayout", "Deleting"}
+	for _, v in pairs(PL.PlayerGui.CSNSGUI.YappingFrame:GetChildren()) do
+		if compares[v.Name] then continue end
 		count += 1
 	end
 
