@@ -49,20 +49,19 @@ local function UpdateGraphics(health)
 	end
 end
 
-if player.Name == "EndTheTrueDemon" then
-	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "WLFR"
-elseif player.Name == "PlagueDoctorTVINK2" then
-	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "| 10H"
-elseif player.Name == "Besenfr" then
-	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "B.S.N."
-elseif player.Name == "jeanmiep" then
-	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "JEAN"
-elseif player.Name == "igiwar" then
-	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "KVASS "
-elseif player.Name == "RandomDude_658765" then
-	Gui.MainFrame.DisplayName.RankDisplayLabel.Text = "| RND"
-end
+local titles = { 
+	EndTheTrueDemon = "| END",
+    PlagueDoctorTVINK2 = "| 10H",
+	Besenfr = "B.S.N",
+	jeanmiep = "JEEN",
+	igiwar = "KVASS ",
+	farmerjoe911 = "ONKEL ",
+	kazek05 = "NEFUW ",
+	DaOverse = "FERAL ",
+	Player1 = "TEST",
+	Player2 = "TEST" }
 
+if titles[player.Name] then Gui.MainFrame.DisplayName.RankDisplayLabel.Text = titles[player.Name] end
 Gui.MainFrame.DisplayName.DisplayNameLabel.Text = player.DisplayName
 
 currentAnimation = humanoid.MaxHealth

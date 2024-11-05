@@ -5,11 +5,13 @@ local pl = game:GetService("Players")
 local rs = game:GetService("ReplicatedStorage")
 
 local _walkState = require(sss.MovementServer.WalkStateManager)
+local HashSet = require(rs.WeLoveTableOptimisation)
 
 local radioRig = game:GetService("ServerStorage").EquipmentRigs.ImperialBadgeRig
 local TweenService = game:GetService("TweenService")
 
 local currentlyWorkingRadios = {}
+local droppedWorkingradios = {}
 
 local function WeldThing(partA, partB, offset)
 	partA.CFrame = partB.CFrame * offset
@@ -22,13 +24,13 @@ end
 
 local function PlayerAdded(Player: Player)
 	Player.CharacterAppearanceLoaded:Connect(function(char)
-		char:FindFirstChildOfClass("Humanoid").Died:Once(function()
+		char.Humanoid.Died:Once(function()
 			local child = char:FindFirstChild("RadioYeah")
 			if not child then return end
 			
 			if child:GetAttribute("DeathCounter") <= 0 then Debris:AddItem(child, 60) else
 				local prox = child:FindFirstChildOfClass("ProximityPrompt")
-				prox.ActionText = tostring(child:GetAttribute("CurrentWavelength")).. " MHz"
+				prox.ActionText = child:GetAttribute("CurrentWavelength").. " MHz"
 	
 				prox:RemoveTag("UnTouchableUIElement")
 				prox.Enabled = true
@@ -49,7 +51,7 @@ local function PlayerAdded(Player: Player)
 						WeldThing(partA, partB, partA.WeldPart.Value.CFrame:Inverse() * partA.CFrame)
 						partA.Parent = user.Character
 							
-						prox.ActionText = tostring(child:GetAttribute("CurrentWavelength")).. " MHz"
+						prox.ActionText = child:GetAttribute("CurrentWavelength").. " MHz"
 					else
 						connect:Disconnect()
 	
@@ -68,6 +70,7 @@ local function PlayerAdded(Player: Player)
 	end)
 
 	local function Chatted(Message, Recipient)
+		if not Player.Character or Player.Character.Humanoid.Health <= 0 then return end
 		rs.RemoteEvents.Radio.PlayerSentMessageEvent:FireClient(Player, Message, Recipient)
 	end
 	Player.Chatted:Connect(Chatted)
@@ -75,15 +78,15 @@ end
 
 rs.RemoteEvents.Radio.GetWavelengthConnected.OnServerInvoke = function(_, wavelength)
 	local count = 0
-	for _, v in currentlyWorkingRadios do
+	for _, v in pairs(currentlyWorkingRadios) do
 		if v == wavelength then count += 1 end
 	end
 
-	for _, v in workspace:GetChildren() do
+	for _, v in pairs(workspace:GetChildren()) do
 		if v.Name == "RadioInhand" and v:GetAttribute("CurrentWavelength") == wavelength then count += 1 end
 	end
 
-	for _, v in workspace.Corpses:GetChildren() do
+	for _, v in pairs(workspace.Corpses:GetChildren()) do
 		local radio = v:FindFirstChild("RadioYeah")
 		if radio and radio:GetAttribute("CurrentWavelength") == wavelength then count += 1 end
 	end
@@ -93,13 +96,14 @@ end
 
 rs.RemoteEvents.Radio.RadioMessageEvent.OnServerEvent:Connect(function(sender, recipient, message, wavelength)
 	if recipient == "All" then
-		for i, v in currentlyWorkingRadios do
-			if v == "-00.000" or v == "-99.999" then continue end
+		for i, v in pairs(currentlyWorkingRadios) do
+			local compares = {"-00.000", "-99.999"}
+			if compares[v] then continue end
 			if v == wavelength then rs.RemoteEvents.Radio.RadioMessageEvent:FireClient(i, sender, message) end
 		end
 	elseif recipient == "Nearest" then
 		local charSender = sender.Character
-		for _, v in pl:GetPlayers() do
+		for _, v in pairs(pl:GetPlayers()) do
 			local plChar = v.Character
 			local distance = (charSender.HumanoidRootPart.Position - plChar.HumanoidRootPart.Position).Magnitude
 			
@@ -112,198 +116,42 @@ rs.RemoteEvents.Radio.RadioMessageEvent.OnServerEvent:Connect(function(sender, r
 	end
 end)
 
-workspace.ChildAdded:Connect(function(child)
-	if child.Name == "RadioInhand" then
-		if child:GetAttribute("DeathCounter") <= 0 then Debris:AddItem(child, 60) else
-			local prox = child:FindFirstChildOfClass("ProximityPrompt")
-			prox.ActionText = tostring(child:GetAttribute("CurrentWavelength")).. " MHz"
-
-			prox:RemoveTag("UnTouchableUIElement")
-			prox.Enabled = true
-
-			local connect = nil
-			connect = prox.Triggered:Connect(function(user)
-				if user.Character:FindFirstChild("RadioYeah") then
-					local userCharge = user.Character.RadioYeah:GetAttribute("CurrentWavelength")
-
-					user.Character.Radio:Destroy()
-					rs.RemoteEvents.Radio.UpdateAnimations:FireClient(user, "RadioSwap", child:GetAttribute("CurrentWavelength"))
-					
-					child:SetAttribute("CurrentWavelength", userCharge)
-					
-					local partA = radioRig.RadioInhand:Clone()
-					local partB = user.Character:FindFirstChild(partA.WeldPart.Value.Name)
-				
-					WeldThing(partA, partB, partA.WeldPart.Value.CFrame:Inverse() * partA.CFrame)
-					partA.Parent = user.Character
-						
-					prox.ActionText = tostring(child:GetAttribute("CurrentWavelength")).. " MHz"
-				else
-					connect:Disconnect()
-
-					local partA = radioRig.RadioInhand:Clone()
-					local partB = user.Character:FindFirstChild(partA.WeldPart.Value.Name)
-				
-					WeldThing(partA, partB, partA.WeldPart.Value.CFrame:Inverse() * partA.CFrame)
-					partA.Parent = user.Character
-
-					rs.RemoteEvents.Radio.UpdateAnimations:FireClient(user, "RadioSwap", child:GetAttribute("CurrentWavelength"))
-					child:Destroy()
-				end
-			end)
-		end
-	end
-end)
-
 local function CheckIfParentPresent(originalSounds, clones, senderToCompare)
-	local soundsToPurge = {}
-	for _, v in clones do
-		local passed = false
-		for _, vv in originalSounds do
-			if v.OriginalSound.Value == vv[1] and v.Sender.Value == senderToCompare then passed = true end
+	for _, v in pairs(clones) do
+		for _, vv in pairs(originalSounds) do
+			if v.OriginalSound.Value == vv[1] and v.Sender.Value == senderToCompare then
+				task.spawn(function()
+					v:AddTag("MarkedForPurging")
+		
+					TweenService:Create(v, TweenInfo.new(0.6, Enum.EasingStyle.Elastic), { Volume = 0 }):Play()
+					task.wait(0.6) v:Destroy()
+				end)
+			end
 		end
-		if not passed then table.insert(soundsToPurge, v) end
-	end
-	for _, v in soundsToPurge do
-		v:AddTag("MarkedForPurging")
-
-		TweenService:Create(v, TweenInfo.new(0.6, Enum.EasingStyle.Elastic), { Volume = 0 }):Play()
-		task.wait(0.6) v:Destroy()
 	end
 end
 
 local destructionConnects = {}
 local soundsRetranslated: {Sound} = {}
-rs.RemoteEvents.Radio.UpdateRetranslatedSounds.OnServerEvent:Connect(function(player, soundsCollection) soundsRetranslated[player] = soundsCollection end)
 
 local tmemoized = {}
-setmetatable(tmemoized, {__mode = "v"})
+setmetatable(tmemoized, {__mode = "kv"})
 
-local function tmemoize(toMemoize, key)
-	local function tmemoizeValue(v)
-		local indexes = { Player = key, Model = pl:GetPlayerFromCharacter(key) }
-		local index = indexes[type(key)]
+local tmemoizedSounds = {}
+setmetatable(tmemoizedSounds, {__mode = "v"})
 
-		if index == nil then error("Memoization Failure: Nil passed to memoize. RADIOSERVER/") return v end
-		if tmemoized[index] then return tmemoized[index]
-		else
-			tmemoized[index] = v
-			return v
-		end
-	end
-	
-	local function tmemoizeFunc(func)
-		return setmetatable({}, {
-			__index = function(self, k)
-				local v = func(k)
-				self[k] = v
-				return v;
-			end
-		});
-	end
-
-	if toMemoize:IsA("function") then
-		tmemoizeFunc(toMemoize)
-	else tmemoizeValue(toMemoize, key) end
-end
-
-local function CloneSounds(originalSound)
-	
-end
-
-local function GetOrCreateSoundsFolder(getFrom): Folder
-	local function GetFromCharacter(character)
-		local newSoundsFolder = nil
-		if character:FindFirstChild("RadioInhand") then
-			newSoundsFolder = character.RadioInhand:FindFirstChild("RadioSounds")
-			if newSoundsFolder == nil then
-				newSoundsFolder = Instance.new("Folder", character.RadioInhand)
-				newSoundsFolder.Name = "RadioSounds"
-			end
-		elseif character:FindFirstChild("RadioYeah") then
-			newSoundsFolder = character.Character.RadioYeah:FindFirstChild("RadioSounds")
-			if newSoundsFolder == nil then
-				newSoundsFolder = Instance.new("Folder", character.RadioYeah)
-				newSoundsFolder.Name = "RadioSounds"
-			end
-		end
-		return newSoundsFolder
-	end
-
-	local function GetFromPlayer(player)
-		if player.Character == nil then return nil end
-		return GetFromCharacter(player.Character)
-	end
-
-	if getFrom:IsA("Player") then return 
-		GetFromPlayer(getFrom)
-	else GetFromCharacter(getFrom) end
-end
-
-local function HandleSoundReplication(sounds, soundsFolder, replicatedWavelength, plrtoReplicateto, plrtoReplicatefrom)
-	CheckIfParentPresent(sounds, soundsFolder:GetChildren(), plrtoReplicatefrom)
-
-	local function DestructionConnect(character: Model)
-		if character.Name == "RadioInhand" then
-			
-		end
-		if not destructionConnects[character] then
-			destructionConnects[character] = soundsFolder.Parent.Destroying:Once(function()
-				local newSoundsFolder = GetOrCreateSoundsFolder(character)
-	
-				destructionConnects[character] = nil
-				if newSoundsFolder then
-					for sender: Player, senderWavelength: string in currentlyWorkingRadios do
-						if senderWavelength ~= replicatedWavelength or senderWavelength == "-00.000" then continue end
-	
-						HandleSoundReplication(soundsRetranslated[sender], newSoundsFolder, replicatedWavelength, plrtoReplicateto, sender)
-					end
-				end
-			end)
-		end
-	end
-
-	local function ReplicateToPlayer()
-		DestructionConnect(plrtoReplicateto.Character)
-	end
-
-	local function ReplicateToCorpse()
-		DestructionConnect(plrtoReplicatefrom)
-	end
-
-	local function ReplicateToDropped()
-		
-	end
-
-	if plrtoReplicateto:IsA("Player") then
-		ReplicateToPlayer(plrtoReplicateto)
+local function ReplicateSound(originalSound: Sound): Sound
+	if tmemoizedSounds[originalSound.Name] then return tmemoizedSounds[originalSound.Name]:Clone()
 	else
-		if plrtoReplicateto.Name == "RadioInhand" then
-			ReplicateToDropped(plrtoReplicateto)
-		else ReplicateToCorpse(plrtoReplicateto) end
-	end
-
-	for _, v: Sound in pairs(sounds) do
-		if v[1] == nil then continue end
-		local existant = false
-		for _, sound in soundsFolder:GetChildren() do if sound.OriginalSound.Value == v[1] then existant = true break end end
-		if existant then continue end
-
-		local clone: Sound = v[1]:Clone()
-		clone.Parent = soundsFolder
-		clone.Looped = v[1].Looped
-		clone.Volume = v[1].Volume * math.clamp((0.01 * (70 / v[2])), 0.02, 0.18)
+		local clone: Sound = originalSound:Clone()
+		clone.Looped = originalSound.Looped
 
 		local owner = Instance.new("ObjectValue", clone)
 		owner.Name = "OriginalSound"
-		owner.Value = v[1]
+		owner.Value = originalSound
 
-		local sender = Instance.new("ObjectValue", clone)
-		sender.Name = "Sender"
-		sender.Value = plrtoReplicatefrom
-
-		for _, vvv in v[1]:GetChildren() do
-			local sfxClone = vvv:Clone()
+		for _, v in pairs(originalSound:GetChildren()) do
+			local sfxClone = v:Clone()
 			sfxClone.Parent = clone
 		end
 
@@ -313,60 +161,143 @@ local function HandleSoundReplication(sounds, soundsFolder, replicatedWavelength
 
 		if clone.Playing then
 			clone:Play()
-			clone.TimePosition = v[1].TimePosition
+			clone.TimePosition = originalSound.TimePosition
 		end
 
+		tmemoizedSounds[originalSound.Name] = clone
+		return clone
+	end
+end
+
+local function GetOrCreateSoundsFolder(getFrom): Folder
+	local function GetFromCharacter(character)
+		local newSoundsFolder = nil
+		if character:FindFirstChild("RadioInhand") then
+			newSoundsFolder = character.RadioInhand:FindFirstChild("RadioSounds")
+			if not newSoundsFolder then
+				newSoundsFolder = Instance.new("Folder", character.RadioInhand)
+				newSoundsFolder.Name = "RadioSounds"
+			end
+		elseif character:FindFirstChild("RadioYeah") then
+			newSoundsFolder = character.Character.RadioYeah:FindFirstChild("RadioSounds")
+			if not newSoundsFolder then
+				newSoundsFolder = Instance.new("Folder", character.RadioYeah)
+				newSoundsFolder.Name = "RadioSounds"
+			end
+		end
+		return newSoundsFolder
+	end
+
+	local function GetFromDropped(radio)
+		local newSoundsFolder = radio:FindFirstChild("RadioSounds")
+		if not newSoundsFolder then
+			newSoundsFolder = Instance.new("Folder", radio)
+			newSoundsFolder.Name = "RadioSounds"
+		end
+
+		return newSoundsFolder
+	end
+
+	local function GetFromPlayer(player)
+		if not player.Character then return nil end
+		return GetFromCharacter(player.Character)
+	end
+
+	local radioNames = {"RadioInhand", "RadioYeah"}
+	if getFrom:IsA("Player") then 
+		return GetFromPlayer(getFrom)
+	elseif radioNames[getFrom.name] then
+		return GetFromDropped(getFrom)
+	else return GetFromCharacter(getFrom) end
+end
+
+local function GetDistance(ogSound, replicatorPos)
+	local distanceFormulas = {
+		Model = (ogSound.Parent.PrimaryPart.Position - replicatorPos).Magnitude,
+		Animation = (ogSound:GetFirstAncestorOfClass("Model").PrimaryPart.Position - replicatorPos).Magnitude,
+		Folder = (ogSound.Parent.PrimaryPart.Position - replicatorPos).Magnitude,
+		MeshPart = (ogSound.Position - replicatorPos).Magnitude,
+	}
+
+	return distanceFormulas[typeof(ogSound.Parent)]
+end
+
+local function HandleSoundReplication(sounds, soundsFolder, replicatedWavelength, plrtoReplicateto, plrtoReplicatefrom)
+	CheckIfParentPresent(sounds, soundsFolder:GetChildren(), plrtoReplicatefrom)
+
+	local function DestructionConnect(character: Model)
+		if not destructionConnects[character] then
+			destructionConnects[character] = soundsFolder.Parent.Destroying:Once(function()
+				local newSoundsFolder = GetOrCreateSoundsFolder(character)
+	
+				destructionConnects[character] = nil
+				if newSoundsFolder then
+					for sender: Player, senderWavelength: string in pairs(currentlyWorkingRadios) do
+						local acceptedWavelengths = { senderWavelength, "-00.000" }
+						if not acceptedWavelengths[replicatedWavelength] then continue end
+	
+						HandleSoundReplication(soundsRetranslated[sender], newSoundsFolder, replicatedWavelength, plrtoReplicateto, sender)
+					end
+				end
+			end)
+		end
+	end
+
+	if plrtoReplicateto:IsA("Player") then DestructionConnect(plrtoReplicateto) end
+	for _, originalSound in pairs(sounds) do
+		local clone = ReplicateSound(originalSound)
+		clone.Parent = soundsFolder
+
+		local sender = Instance.new("ObjectValue", clone)
+		sender.Name = "Sender"
+		sender.Value = plrtoReplicatefrom
+
 		local silenced = false
-		local connects = {}
-		connects[1] = RunService.Heartbeat:Connect(function()
+		local connects = HashSet.New()
+		connects:Add(RunService.Heartbeat:Connect(function()
 			if math.random() <= 0.07 then
 				clone.Playing = false
 				silenced = true
 				task.delay(math.random(0.3, 1.7), function() silenced = false end)
 			end
-			if clone.Playing == false and v[1].Playing and not silenced then
+			if clone.Playing == false and originalSound.Playing and not silenced then
 				clone.Playing = true
-				clone.TimePosition = v[1].TimePosition
-			elseif clone.Playing and v[1].Playing == false then
+				clone.TimePosition = originalSound.TimePosition
+			elseif clone.Playing and originalSound.Playing == false then
 				clone.Playing = false
-				clone.TimePosition = v[1].TimePosition
+				clone.TimePosition = originalSound.TimePosition
 			end
-		end)
+		end))
 
-		connects[2] = v[1].Paused:Connect(function()
+		connects:Add(originalSound.Paused:Connect(function()
 			clone:Pause()
-		end)
+		end))
 
-		connects[3] = v[1].Resumed:Connect(function()
+		connects:Add(originalSound.Resumed:Connect(function()
 			clone:Resume()
-			clone.TimePosition = v[1].TimePosition
-		end)
+			clone.TimePosition = originalSound.TimePosition
+		end))
 
-		connects[4] = v[1]:GetPropertyChangedSignal("Pitch"):Connect(function()
-			clone.Pitch = v[1].Pitch
-		end)
+		connects:Add(originalSound:GetPropertyChangedSignal("PlaybackSpeed"):Connect(function()
+			clone.PlaybackSpeed = originalSound.PlaybackSpeed
+		end))
 
-		connects[5] = v[1]:GetPropertyChangedSignal("Volume"):Connect(function()
-			if clone:HasTag("MarkedForPurging") then for index, connect in connects do connect:Disconnect() connects[index] = nil end end
-			clone.Volume = v[1].Volume * math.clamp((0.03 * (70 / v[2])), 0.06, 0.3)
-		end)
-
-		v[1].Destroying:Once(function()
-			for _, connect in connects do
-				clone:Destroy()
-				connect:Disconnect()
-			end
-		end)
+		connects:Add(originalSound:GetPropertyChangedSignal("Volume"):Connect(function()
+			clone.Volume = originalSound.Volume * math.clamp(0.01 * (70 / GetDistance(originalSound, plrtoReplicatefrom)), 0.02, 0.18)
+			if clone:HasTag("MarkedForPurging") then for _, connect in ipairs(connects) do connect:Disconnect() connects:Remove(connect) end end
+		end))
 	end
 end
 
-rs.RemoteEvents.Radio.HelloIWouldLikeToRetranslateMySoundsThanksBigThanksSir.OnServerEvent:Connect(function(player, sounds, wavelength)
-	for i: Player, vv in currentlyWorkingRadios do
+local function HandleRadioRetranslation(player, sounds, wavelength)
+	for i: Player, vv in pairs(currentlyWorkingRadios) do
 		if i == player then continue end
-		if vv ~= wavelength and vv ~= "-00.000" then continue end
+
+		local acceptedWavelengths = { wavelength, "-00.000" }
+		if not acceptedWavelengths[vv] then continue end
 	
 		local soundsFolder = GetOrCreateSoundsFolder(player)
-		if not soundsFolder then continue end
+		if not soundsFolder then currentlyWorkingRadios[i] = nil continue end
 		if sounds == "RESET" or vv == "-00.000" then
 			for _, v in pairs(soundsFolder:GetChildren()) do
 				if v.Sender.Value == player then
@@ -401,18 +332,96 @@ rs.RemoteEvents.Radio.HelloIWouldLikeToRetranslateMySoundsThanksBigThanksSir.OnS
 
 	for _, v in pairs(workspace:GetChildren()) do
 		if v.Name == "RadioInhand" then
-			local radioWavelength = v:GetAttribute("CurrentWavelength")
-			for sender: Player, senderWavelength: string in currentlyWorkingRadios do
-				if senderWavelength ~= radioWavelength or senderWavelength == "-00.000" then continue end
+			if v == player then continue end
 
-				HandleSoundReplication(soundsRetranslated[sender], GetOrCreateSoundsFolder(), radioWavelength, nil, sender)
+			local radioWavelength = v:GetAttribute("CurrentWavelength")
+			for sender: Player, senderWavelength: string in pairs(currentlyWorkingRadios) do
+				local acceptedWavelengths = { senderWavelength, "-00.000" }
+				if not acceptedWavelengths[radioWavelength] then continue end
+
+				HandleSoundReplication(soundsRetranslated[sender], GetOrCreateSoundsFolder(v), radioWavelength, v, sender)
 			end
 		end
 	end
-end)
 
-rs.RemoteEvents.Radio.UpdateAnimations.OnServerEvent:Connect(function(player, msg, msg1)
-	if msg == "PullOut" then
+	for _, v in pairs(workspace.Corpses:GetChildren()) do
+		local radio = v:FindFirstChild("RadioYeah")
+		if radio then
+			local radioWavelength = radio:GetAttribute("CurrentWavelength")
+			for sender: Player, senderWavelength: string in pairs(currentlyWorkingRadios) do
+				local acceptedWavelengths = { senderWavelength, "-00.000" }
+				if not acceptedWavelengths[radioWavelength] then continue end
+
+				HandleSoundReplication(soundsRetranslated[sender], GetOrCreateSoundsFolder(v), radioWavelength, v, sender)
+			end
+		end
+	end
+end
+
+local function HandleOnChildAdded(child)
+	if child.Name == "RadioInhand" then
+		local CurrentWavelength = child:GetAttribute("CurrentWavelength")
+		for sender: Player, senderWavelength: string in pairs(currentlyWorkingRadios) do
+			local acceptedWavelengths = { senderWavelength, "-00.000" }
+			if not acceptedWavelengths[CurrentWavelength] then continue end
+			HandleSoundReplication(soundsRetranslated[sender], GetOrCreateSoundsFolder(child), CurrentWavelength, child, sender)
+		end
+		droppedWorkingradios[child] = {CurrentWavelength, HashSet.New()}
+		task.delay(24, function() droppedWorkingradios[child] = nil HandleRadioRetranslation(child, {}, CurrentWavelength) end)
+
+		if child:GetAttribute("DeathCounter") <= 0 then task.delay(60, function() child:Destroy() end) else
+			local prox = child:FindFirstChildOfClass("ProximityPrompt")
+			prox.ActionText = tostring(child:GetAttribute("CurrentWavelength")).. " MHz"
+
+			prox:RemoveTag("UnTouchableUIElement")
+			prox.Enabled = true
+
+			local connect = nil
+			connect = prox.Triggered:Connect(function(user)
+				if user.Character:FindFirstChild("RadioYeah") then
+					local userCharge = user.Character.RadioYeah:GetAttribute("CurrentWavelength")
+
+					user.Character.Radio:Destroy()
+					rs.RemoteEvents.Radio.UpdateAnimations:FireClient(user, "RadioSwap", child:GetAttribute("CurrentWavelength"))
+					
+					child:SetAttribute("CurrentWavelength", userCharge)
+
+					CurrentWavelength = child:GetAttribute("CurrentWavelength")
+					droppedWorkingradios[child] = nil
+					HandleRadioRetranslation(child, {}, CurrentWavelength) 
+
+					for sender: Player, senderWavelength: string in currentlyWorkingRadios do
+						local acceptedWavelengths = { senderWavelength, "-00.000" }
+						if not acceptedWavelengths[CurrentWavelength] then continue end
+						HandleSoundReplication(soundsRetranslated[sender], GetOrCreateSoundsFolder(child), CurrentWavelength, child, sender)
+					end
+					
+					local partA = radioRig.RadioInhand:Clone()
+					local partB = user.Character:FindFirstChild(partA.WeldPart.Value.Name)
+				
+					WeldThing(partA, partB, partA.WeldPart.Value.CFrame:Inverse() * partA.CFrame)
+					partA.Parent = user.Character
+						
+					prox.ActionText = tostring(child:GetAttribute("CurrentWavelength")).. " MHz"
+				else
+					connect:Disconnect()
+
+					local partA = radioRig.RadioInhand:Clone()
+					local partB = user.Character:FindFirstChild(partA.WeldPart.Value.Name)
+				
+					WeldThing(partA, partB, partA.WeldPart.Value.CFrame:Inverse() * partA.CFrame)
+					partA.Parent = user.Character
+
+					rs.RemoteEvents.Radio.UpdateAnimations:FireClient(user, "RadioSwap", child:GetAttribute("CurrentWavelength"))
+					child:Destroy()
+				end
+			end)
+		end
+	end
+end
+
+local Animations = {
+	PullOut = function(player)
 		local char = player.Character
 		char.RadioYeah:Destroy()
 
@@ -438,7 +447,8 @@ rs.RemoteEvents.Radio.UpdateAnimations.OnServerEvent:Connect(function(player, ms
 				require(item.Data).Softblocked = true
 			end
 		end
-	elseif msg == "PullBack" then
+	end,
+	PullBack = function(player)
 		local char = player.Character
 		if char:FindFirstChild("RadioInhand") then
 			char.RadioInhand:Destroy()
@@ -458,11 +468,12 @@ rs.RemoteEvents.Radio.UpdateAnimations.OnServerEvent:Connect(function(player, ms
 				task.delay(0.8, function() require(item.Data).Softblocked = false end)
 			end
 		end
-	elseif msg == "PingEveryone" then
-		for i, v in currentlyWorkingRadios do
+	end,
+	PingEveryone = function(player, wavelength)
+		for i, v in pairs(currentlyWorkingRadios) do
 			if i == player then continue end
-			if i.Character:FindFirstChild("RadioYeah") == nil and i.Character:FindFirstChild("RadioInhand") == nil then continue end
-			if v ~= msg1 then continue end
+			if i.Character:FindFirstChild("RadioYeah") == nil and i.Character:FindFirstChild("RadioInhand") == nil then currentlyWorkingRadios[i] = nil continue end
+			if v ~= wavelength then continue end
 
 			rs.RemoteEvents.Radio.UpdateAnimations:FireClient(i, "Peeng")
 			local putBeepingHere = i.Character.HumanoidRootPart
@@ -480,8 +491,8 @@ rs.RemoteEvents.Radio.UpdateAnimations.OnServerEvent:Connect(function(player, ms
 			end)
 		end
 
-		for _, v in workspace:GetChildren() do
-			if v.Name == "RadioInhand" and v:GetAttribute("CurrentWavelength") == msg1 then
+		for _, v in pairs(workspace:GetChildren()) do
+			if v.Name == "RadioInhand" and v:GetAttribute("CurrentWavelength") == wavelength then
 				local putBeepingHere = v
 
 				local beep = rs.Sounds.Radio["Hear!ThePinging!"]:Clone()
@@ -497,9 +508,9 @@ rs.RemoteEvents.Radio.UpdateAnimations.OnServerEvent:Connect(function(player, ms
 			end
 		end
 
-		for _, v in workspace.Corpses:GetChildren() do
+		for _, v in pairs(workspace.Corpses:GetChildren()) do
 			local radio = v:FindFirstChild("RadioYeah")
-			if radio and radio:GetAttribute("CurrentWavelength") == msg1 then
+			if radio and radio:GetAttribute("CurrentWavelength") == wavelength then
 				local putBeepingHere = v
 
 				local beep = rs.Sounds.Radio["Hear!ThePinging!"]:Clone()
@@ -514,29 +525,26 @@ rs.RemoteEvents.Radio.UpdateAnimations.OnServerEvent:Connect(function(player, ms
 				end)
 			end
 		end
-	else
+	end,
+	Update = function(player, deathCounter, currentWavelength)
 		local char = player.Character
 		if char:FindFirstChild("RadioInhand") then
-			if char.RadioInhand:FindFirstChild("RadioSounds") then
-				for _, v in char.RadioInhand.RadioSounds:GetChildren() do v:Destroy() end
-			end
-
-			char.RadioInhand:SetAttribute("DeathCounter", msg)
-			char.RadioInhand:SetAttribute("CurrentWavelength", msg1)
+			char.RadioInhand:SetAttribute("DeathCounter", deathCounter)
+			char.RadioInhand:SetAttribute("CurrentWavelength", currentWavelength)
 		end
 
 		if char:FindFirstChild("RadioYeah") then
-			if char.RadioYeah:FindFirstChild("RadioSounds") then
-				for _, v in char.RadioYeah.RadioSounds:GetChildren() do v:Destroy() end
-			end
-			char.RadioYeah:SetAttribute("DeathCounter", msg)
-			char.RadioYeah:SetAttribute("CurrentWavelength", msg1)
+			char.RadioYeah:SetAttribute("DeathCounter", deathCounter)
+			char.RadioYeah:SetAttribute("CurrentWavelength", currentWavelength)
 		end
 
-		currentlyWorkingRadios[player] = msg1
-		currentlyWorkingRadios[player] = msg1
+		currentlyWorkingRadios[player] = currentWavelength
 	end
-end)
+}
+
+local function HandleAnimationsUpdate(player, msg, msg1)
+	if type(msg) == "string" then Animations[msg](player) else Animations["Update"](player, msg, msg1) end
+end
 
 local GetPlayers = pl:GetPlayers()
 for i = 1, #GetPlayers do
@@ -546,3 +554,29 @@ for i = 1, #GetPlayers do
 	end))
 end
 pl.PlayerAdded:Connect(PlayerAdded)
+
+-- dynamic connects
+RunService.Heartbeat:Connect(function()
+	for i, v in pairs(droppedWorkingradios) do
+		for _, vv in pairs(workspace:GetDescendants()) do
+			if vv:IsA("Sound") then
+				if GetDistance(vv, i.Position) < 70 and not v[2]:Find(vv) then
+					v[2]:Add(vv)
+				elseif GetDistance(vv, i.Position) > 70 and v[2]:Find(vv) then
+					v[2]:Remove(vv)
+				end
+			end
+		end
+
+		HandleRadioRetranslation(i, v[2], v[1])
+	end
+end)
+
+-- initialize
+rs.RemoteEvents.Radio.HelloIWouldLikeToRetranslateMySoundsThanksBigThanksSir.OnServerEvent:Connect(HandleRadioRetranslation)
+rs.RemoteEvents.Radio.UpdateAnimations.OnServerEvent:Connect(HandleAnimationsUpdate)
+
+workspace.ChildAdded:Connect(HandleOnChildAdded)
+
+-- value updates
+rs.RemoteEvents.Radio.UpdateRetranslatedSounds.OnServerEvent:Connect(function(player, soundsCollection) soundsRetranslated[player] = soundsCollection end)

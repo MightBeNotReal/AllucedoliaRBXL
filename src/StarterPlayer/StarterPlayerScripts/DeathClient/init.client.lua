@@ -198,20 +198,18 @@ local THEGREATANIMATIONSTABLE = {}
 local function Animation(deathGui: ScreenGui)
 	deathGui.Enabled = true
 
- while deathGui.Enabled do
-	local Last = nil
-	for _, v in pairs(Frames) do
+	while deathGui.Enabled do
+		local Last = nil
+		for _, v in pairs(Frames) do
+			if Last ~= nil then Last.Visible = false end
+			v.Visible = true
+			Last = v
+			for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
+		end
 		if Last ~= nil then
 			Last.Visible = false
 		end
-		v.Visible = true
-		Last = v
-		for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
 	end
-	if Last ~= nil then
-		Last.Visible = false
-	end
-end
 
 	local tableS = {
 		["TrailStatic"] = 60, -- 60
@@ -343,7 +341,7 @@ end
 			["SPRINT"] = "LeftShift",
 			["RADIO"] = "Y",
 			["FLASHLIGHT"] = "T"
-		} --! Just make a config table where you get all of that from instead of storing in a function, maybe
+		} -- TODO: Just make a config table where you get all of that from instead of storing in a function, maybe
 
 		local GetKey, SetKey = rs.RemoteEvents.Death.PassKeyData, rs.RemoteEvents.Death.ChangeKeyData
 		for i, v in pairs(base_key_data) do
@@ -464,7 +462,7 @@ end
 		deathGui.Enabled = false
 		rs.RemoteEvents.Death.PlayerLoadedIn:FireServer()
 	
-		--! deathGui.MainFrame.BackgroundTransparency = 0.001
+		--? deathGui.MainFrame.BackgroundTransparency = 0.001
 		for _, v in pairs(deathGui.MainFrame:GetChildren()) do
 			if v:IsA("ImageLabel") then
 				v.ImageTransparency = 0.14
@@ -552,20 +550,18 @@ local ignoreSoundGroups = {"In-gameGui", "DeathSFX"}
 	deathGui.Enabled = true
 	deathGui.MainFrame.Visible = true
 
-while deathGui.Enabled do
-	local Last = nil
-	for _, v in pairs(Frames) do
+	while deathGui.Enabled do
+		local Last = nil
+		for _, v in pairs(Frames) do
+			if Last ~= nil then Last.Visible = false end
+			v.Visible = true
+			Last = v
+			for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
+		end
 		if Last ~= nil then
 			Last.Visible = false
 		end
-		v.Visible = true
-		Last = v
-		for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
 	end
-	if Last ~= nil then
-		Last.Visible = false
-	end
-end
 
 	task.wait(2)
 

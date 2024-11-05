@@ -51,7 +51,7 @@ local radioName = "R_"
 
 local function GetMessageCount(): number
 	local count = 0 
-        local compares = {"MessageExample", "UIListLayout", "Deleting"}
+    local compares = {"MessageExample", "UIListLayout", "Deleting"}
 	for _, v in pairs(PL.PlayerGui.RadioGUI.MainFrame.List:GetChildren()) do
 		if compares[v.Name] then continue end
 		count += 1
@@ -62,7 +62,7 @@ end
 
 local function GetNonCSNSMsgCount(): number
 	local count = 0
-        local compares = {"MessageExample", "UIListLayout", "Deleting"}
+    local compares = {"MessageExample", "UIListLayout", "Deleting"}
 	for _, v in pairs(PL.PlayerGui.CSNSGUI.YappingFrame:GetChildren()) do
 		if compares[v.Name] then continue end
 		count += 1
