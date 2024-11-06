@@ -9,6 +9,8 @@ local _CSNS = require(rs.CSNSModule)
 
 local animatingModule = require(rs.AnimatingModule)
 
+local HashSet = require(rs.WeLoveTableOptimisation)
+
 local playerGui = PL:WaitForChild("PlayerGui")
 
 local ScrollingFrame = script.Parent
@@ -40,8 +42,8 @@ local maxStress = 32
 
 local idleAnim = nil
 
-local targettedSounds = {}
-local retranslatedSounds = {}
+local targettedSounds = HashSet.New()
+local retranslatedSounds = HashSet.New()
 
 ScrollingFrame.CanvasPosition = Vector2.new(0, ScrollingFrame.AbsoluteCanvasSize.Y)
 
@@ -53,8 +55,7 @@ local function GetMessageCount(): number
 	local count = 0 
     local compares = {"MessageExample", "UIListLayout", "Deleting"}
 	for _, v in pairs(PL.PlayerGui.RadioGUI.MainFrame.List:GetChildren()) do
-		if compares[v.Name] then continue end
-		count += 1
+		if not compares[v.Name] then count += 1 end
 	end
 
 	return count
@@ -64,8 +65,7 @@ local function GetNonCSNSMsgCount(): number
 	local count = 0
     local compares = {"MessageExample", "UIListLayout", "Deleting"}
 	for _, v in pairs(PL.PlayerGui.CSNSGUI.YappingFrame:GetChildren()) do
-		if compares[v.Name] then continue end
-		count += 1
+		if not compares[v.Name] then count += 1 end
 	end
 
 	return count
@@ -81,7 +81,7 @@ local function DestroyMessage(MessageIdentifier)
 		ts:Create(message, TweenInfo.new(1), { BackgroundTransparency = 1}):Play()
 	end)
 
-	for _, v in message:GetDescendants() do
+	for _, v in pairs(message:GetDescendants()) do
 		if v:IsA("TextLabel") then
 			task.spawn(function()
 				ts:Create(v, TweenInfo.new(1), { TextTransparency = 1}):Play()
@@ -128,18 +128,18 @@ for _, v in pairs(workspace:GetDescendants()) do
 
 		if owner:IsA("Model") then
 			if PL:DistanceFromCharacter(owner.PrimaryPart.Position) < 70 then
-				table.insert(retranslatedSounds, { v, PL:DistanceFromCharacter(owner.PrimaryPart.Position) })
-			else table.insert(targettedSounds, { v, PL:DistanceFromCharacter(owner.PrimaryPart.Position) }) end
+				retranslatedSounds:Add(v)
+			else targettedSounds:Add(v) end
 		else
 			if PL:DistanceFromCharacter(owner.Position) < 70 then
-				table.insert(retranslatedSounds, { v, PL:DistanceFromCharacter(owner.Position) })
-			else table.insert(targettedSounds, { v, PL:DistanceFromCharacter(owner.Position) }) end
+				retranslatedSounds:Add(v)
+			else targettedSounds:Add(v) end
 		end
 	end
 end
 
 workspace.DescendantAdded:Connect(function(child)
-	if child:IsA("ProximityPrompt") and (PL:FindFirstChildOfClass("BoolValue") or recording) and child:HasTag("UnTouchableUIElement") == false then
+	if child:IsA("ProximityPrompt") and (PL:FindFirstChildOfClass("BoolValue") or recording) and not child:HasTag("UnTouchableUIElement") then
 		child.Enabled = false
 	elseif child:IsA("Sound") then
 		if child.Parent.Name == "RadioSounds" then return end
@@ -160,7 +160,7 @@ workspace.DescendantAdded:Connect(function(child)
 			else table.insert(targettedSounds, { child, dist }) end
 		else
 			local dist = PL:DistanceFromCharacter(owner.Position)
-			if PL:DistanceFromCharacter(owner.Position) < 70 then
+			if dist < 70 then
 				table.insert(retranslatedSounds, { child, dist })
 			else table.insert(targettedSounds, { child, dist }) end
 		end
@@ -223,8 +223,9 @@ local function UpdateWavelengthNumbaText(Numba)
 	local gui = playerGui.RadioGUI.RadioChangeWVMsg
 	local currentNumba = GetCurrentChangedWavelengthNumba()
 
-	local random = math.random(1, 3)
-	rs.Sounds.Radio["Click".. tostring(random)]:Play()
+	local sound = rs.Sounds.Radio["Click".. tostring(math.random(1, 3))]:Clone()
+	sound.Parent = PL.Character.Head
+	sound:Play()
 
 	if Numba == "0" then
 		ts:Create(gui[tostring(GetCurrentChangedWavelengthNumba())], TweenInfo.new(1.2, Enum.EasingStyle.Linear), { TextColor3 = Color3.fromRGB(140, 0, 0) }):Play()
@@ -343,15 +344,12 @@ uis.InputBegan:Connect(function(input, chat)
 					ts:Create(playerGui.RadioGUI.RecordingLabel, TweenInfo.new(1), { TextTransparency = 1}):Play()
 				end)
 				
-				playerGui.RadioGUI.RadioStatus.GradientOff.Enabled = true
-				playerGui.RadioGUI.RadioStatus.GradientOn.Enabled = false
-				
 				jumpjumplabel = 0
 				recording = false
 				sending = false
 
-				for _, v in workspace:GetDescendants() do
-					if v:IsA("ProximityPrompt") and v:HasTag("UnTouchableUIElement") == false then
+				for _, v in pairs(workspace:GetDescendants()) do
+					if v:IsA("ProximityPrompt") and not v:HasTag("UnTouchableUIElement") then
 						v.Enabled = true
 					end
 				end
@@ -396,12 +394,7 @@ uis.InputBegan:Connect(function(input, chat)
 					if peengDebounce > 20 then radio.RadioUI.PromptFrame.PeengLabel.Text = "PINGING WV_NODES."
 					else radio.RadioUI.PromptFrame.PeengLabel.Text = "NO PINGING." end
 
-					if beingPinged then
-						radio.RadioUI.PromptFrame.PeengLabel.Text = "BEING PINGED."
-
-						radio.RadioUI.PromptFrame.RadioStatus.GradientOff.Enabled = false
-						radio.RadioUI.PromptFrame.RadioStatus.GradientOn.Enabled = true
-					end
+					if beingPinged then radio.RadioUI.PromptFrame.PeengLabel.Text = "BEING PINGED." end
 
 					if radioName == "R_" then
 						local alphabet = string.upper("abcdefghijklmnopqrstuvwxyz")
@@ -413,7 +406,7 @@ uis.InputBegan:Connect(function(input, chat)
 								radioName = radioName.. string.sub(alphabet, rng, rng) 
 							end 
 						end
-						for i, v in game.Players:GetChildren() do if v == PL then radioName = radioName.. "0".. tostring(i).. "-" end end
+						for i, v in pairs(game:GetService("Players"):GetChildren()) do if v == PL then radioName = radioName.. "0".. tostring(i).. "-" end end
 						radioName = radioName.. string.upper(string.sub(PL.Name, 1, 3))
 					end
 
@@ -424,8 +417,8 @@ uis.InputBegan:Connect(function(input, chat)
 					if connected > 2 then radio.RadioUI.PromptFrame.Connected.Text = "WV_CON ".. tostring(connected).. " (".. tostring(connected - 1).. ") DEVICES"
 					else radio.RadioUI.PromptFrame.Connected.Text = "WV_CON ".. tostring(connected).. " (".. tostring(connected - 1).. ") DEVICE" end
 
-					for _, v in radio.RadioUI:GetDescendants() do
-						if (v:IsA("Frame") or v:IsA("ImageLabel")) and v:HasTag("nay") == false then
+					for _, v in pairs(radio.RadioUI:GetDescendants()) do
+						if (v:IsA("Frame") or v:IsA("ImageLabel")) and not v:HasTag("nay") then
 							ts:Create(v, TweenInfo.new(2.1, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0 }):Play()
 						elseif v:IsA("TextLabel") then
 							ts:Create(v, TweenInfo.new(2.1, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
@@ -435,14 +428,11 @@ uis.InputBegan:Connect(function(input, chat)
 
 				rs.RemoteEvents.Radio.UpdateAnimations:FireServer(recordingDeathThreshold, currentWaveLength)
 
-				for _, v in workspace:GetDescendants() do
-					if v:IsA("ProximityPrompt") and v:HasTag("UnTouchableUIElement") == false then
+				for _, v in pairs(workspace:GetDescendants()) do
+					if v:IsA("ProximityPrompt") and not v:HasTag("UnTouchableUIElement") then
 						v.Enabled = false
 					end
 				end
-
-				playerGui.RadioGUI.RadioStatus.GradientOff.Enabled = false
-				playerGui.RadioGUI.RadioStatus.GradientOn.Enabled = true
 
 				task.spawn(function()
 					ts:Create(playerGui.RadioGUI.RadioStatus, TweenInfo.new(1), { BackgroundTransparency = 0.2}):Play()
@@ -490,17 +480,12 @@ uis.InputBegan:Connect(function(input, chat)
 		rs.RemoteEvents.Radio.UpdateAnimations:FireServer("PingEveryone", currentWaveLength, radioName)
 		peengDebounce = 32
 
-		radio.RadioUI.PromptFrame.RadioStatus.GradientOff.Enabled = false
-		radio.RadioUI.PromptFrame.RadioStatus.GradientOn.Enabled = true
-
 		radio.RadioUI.PromptFrame.PeengLabel.Text = "PINGING WV_..."
 
 		task.delay(12, function()
 			radio = PL.Character:FindFirstChild("RadioInhand")
 			if radio then
 				recordingDebounce = 2
-				radio.RadioUI.PromptFrame.RadioStatus.GradientOff.Enabled = true
-				radio.RadioUI.PromptFrame.RadioStatus.GradientOn.Enabled = false
 		
 				radio.RadioUI.PromptFrame.PeengLabel.Text = "PINGING FINISHED."
 
@@ -555,15 +540,10 @@ mouse.Button1Down:Connect(function()
 
 	sending = not sending
 	if sending then
-		playerGui.RadioGUI.RadioStatus.GradientOff.Enabled = false
-		playerGui.RadioGUI.RadioStatus.GradientOn.Enabled = true
-
-		task.spawn(function()
-			ts:Create(playerGui.RadioGUI.RadioStatus, TweenInfo.new(1), { BackgroundTransparency = 0.2 }):Play()
-			ts:Create(playerGui.RadioGUI.RadioStatus.UIStroke, TweenInfo.new(1), { Transparency = 0 }):Play()
+		ts:Create(playerGui.RadioGUI.RadioStatus, TweenInfo.new(1), { BackgroundTransparency = 0.2 }):Play()
+		ts:Create(playerGui.RadioGUI.RadioStatus.UIStroke, TweenInfo.new(1), { Transparency = 0 }):Play()
 			
-			ts:Create(playerGui.RadioGUI.RecordingLabel, TweenInfo.new(1), { TextTransparency = 0 }):Play()
-		end)
+		ts:Create(playerGui.RadioGUI.RecordingLabel, TweenInfo.new(1), { TextTransparency = 0 }):Play()
 		
 	else
 		rs.RemoteEvents.Radio.HelloIWouldLikeToRetranslateMySoundsThanksBigThanksSir:FireServer("RESET", currentWaveLength)
@@ -571,15 +551,10 @@ mouse.Button1Down:Connect(function()
 
 		oldSounds = {}
 
-		playerGui.RadioGUI.RadioStatus.GradientOff.Enabled = true
-		playerGui.RadioGUI.RadioStatus.GradientOn.Enabled = false
-
-		task.spawn(function()
-			ts:Create(playerGui.RadioGUI.RadioStatus, TweenInfo.new(1), { BackgroundTransparency = 0.7 }):Play()
-			ts:Create(playerGui.RadioGUI.RadioStatus.UIStroke, TweenInfo.new(1), { Transparency = 0.5 }):Play()
+		ts:Create(playerGui.RadioGUI.RadioStatus, TweenInfo.new(1), { BackgroundTransparency = 0.7 }):Play()
+		ts:Create(playerGui.RadioGUI.RadioStatus.UIStroke, TweenInfo.new(1), { Transparency = 0.5 }):Play()
 			
-			ts:Create(playerGui.RadioGUI.RecordingLabel, TweenInfo.new(1), { TextTransparency = 1 }):Play()
-		end)
+		ts:Create(playerGui.RadioGUI.RecordingLabel, TweenInfo.new(1), { TextTransparency = 1 }):Play()
 	end
 end)
 
@@ -598,7 +573,7 @@ mouse.Button2Down:Connect(function()
 		task.wait(2)
 
 		local gui = playerGui.RadioGUI.RadioChangeWVMsg
-		for _, v in gui:GetChildren() do
+		for _, v in pairs(gui:GetChildren()) do
 			if v:IsA("TextLabel") and v.Name ~= "." then
 				ts:Create(v, TweenInfo.new(1.4, Enum.EasingStyle.Exponential), { TextTransparency = 1, TextColor3 = Color3.fromRGB(60, 82, 191) }):Play()
 				task.delay(1.4, function()
@@ -613,22 +588,17 @@ mouse.Button2Down:Connect(function()
 		end
 	else
 		sending = false
-		
-		playerGui.RadioGUI.RadioStatus.GradientOff.Enabled = true
-		playerGui.RadioGUI.RadioStatus.GradientOn.Enabled = false
 
-		task.spawn(function()
-			ts:Create(playerGui.RadioGUI.RadioStatus, TweenInfo.new(1), { BackgroundTransparency = 0.7 }):Play()
-			ts:Create(playerGui.RadioGUI.RadioStatus.UIStroke, TweenInfo.new(1), { Transparency = 0.5 }):Play()
+		ts:Create(playerGui.RadioGUI.RadioStatus, TweenInfo.new(1), { BackgroundTransparency = 0.7 }):Play()
+		ts:Create(playerGui.RadioGUI.RadioStatus.UIStroke, TweenInfo.new(1), { Transparency = 0.5 }):Play()
 			
-			ts:Create(playerGui.RadioGUI.RecordingLabel, TweenInfo.new(1), { TextTransparency = 1 }):Play()
-		end)
+		ts:Create(playerGui.RadioGUI.RecordingLabel, TweenInfo.new(1), { TextTransparency = 1 }):Play()
 	
 		changingWavelength = true
 		rs.RemoteEvents.Radio.UpdateAnimations:FireServer(recordingDeathThreshold, "-00.000")
 
 		local gui = playerGui.RadioGUI.RadioChangeWVMsg
-		for _, v in gui:GetChildren() do
+		for _, v in pairs(gui:GetChildren()) do
 			if v:IsA("TextLabel") then
 				ts:Create(v, TweenInfo.new(1.4, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
 			else
@@ -654,7 +624,7 @@ mouse.Button2Down:Connect(function()
 
 				task.wait(1)
 
-				for _, v in gui:GetChildren() do
+				for _, v in pairs(gui:GetChildren()) do
 					if v:IsA("TextLabel") and v.Name ~= "." then
 						ts:Create(v, TweenInfo.new(1.4, Enum.EasingStyle.Exponential), { TextTransparency = 1, TextColor3 = Color3.fromRGB(60, 82, 191) }):Play()
 						ts:Create(v, TweenInfo.new(1.4, Enum.EasingStyle.Exponential), { TextTransparency = 1 }):Play()
@@ -694,18 +664,12 @@ rs.RemoteEvents.Radio.UpdateAnimations.OnClientEvent:Connect(function(msg, wavel
 		if beingPinged then
 			local radio = PL.Character:FindFirstChild("RadioInhand")
 			if radio then
-				radio.RadioUI.PromptFrame.RadioStatus.GradientOff.Enabled = false
-				radio.RadioUI.PromptFrame.RadioStatus.GradientOn.Enabled = true
-
 				peengDebounce = 15
 				radio.RadioUI.PromptFrame.PeengLabel.Text = "BEING PINGED."
 			end
 		else
 			local radio = PL.Character:FindFirstChild("RadioInhand")
 			if radio then
-				radio.RadioUI.PromptFrame.RadioStatus.GradientOff.Enabled = true
-				radio.RadioUI.PromptFrame.RadioStatus.GradientOn.Enabled = false
-
 				radio.RadioUI.PromptFrame.PeengLabel.Text = "NO PINGING."
 			end
 		end
@@ -724,8 +688,8 @@ rs.RemoteEvents.Radio.UpdateAnimations.OnClientEvent:Connect(function(msg, wavel
 			rs.Sounds.Radio.Recording.Volume = 0.05
 		end)
 
-		for _, v in workspace:GetDescendants() do
-			if v:IsA("ProximityPrompt") and v:HasTag("UnTouchableUIElement") == false then
+		for _, v in pairs(workspace:GetDescendants()) do
+			if v:IsA("ProximityPrompt") and not v:HasTag("UnTouchableUIElement") then
 				v.Enabled = true
 			end
 		end
@@ -736,9 +700,6 @@ rs.RemoteEvents.Radio.UpdateAnimations.OnClientEvent:Connect(function(msg, wavel
 			
 			ts:Create(playerGui.RadioGUI.RecordingLabel, TweenInfo.new(1), { TextTransparency = 1 }):Play()
 		end)
-	
-		playerGui.RadioGUI.RadioStatus.GradientOff.Enabled = true
-		playerGui.RadioGUI.RadioStatus.GradientOn.Enabled = false
 		
 		jumpjumplabel = 0
 		recordingLength = 0
@@ -788,9 +749,6 @@ RNS.RenderStepped:Connect(function(deltaTime)
 					ts:Create(playerGui.RadioGUI.RecordingLabel, TweenInfo.new(1), { TextTransparency = 1}):Play()
 				end)
 				
-				playerGui.RadioGUI.RadioStatus.GradientOff.Enabled = true
-				playerGui.RadioGUI.RadioStatus.GradientOn.Enabled = false
-				
 				jumpjumplabel = 0
 				
 				recording = false
@@ -812,8 +770,8 @@ RNS.RenderStepped:Connect(function(deltaTime)
 
 				rs.RemoteEvents.Radio.UpdateAnimations:FireServer(recordingDeathThreshold, currentWaveLength)
 
-				for _, v in workspace:GetDescendants() do
-					if v:IsA("ProximityPrompt") and v:HasTag("UnTouchableUIElement") == false then
+				for _, v in pairs(workspace:GetDescendants()) do
+					if v:IsA("ProximityPrompt") and not v:HasTag("UnTouchableUIElement") then
 						v.Enabled = true
 					end
 				end
@@ -832,62 +790,62 @@ RNS.RenderStepped:Connect(function(deltaTime)
 end)
 
 RNS.Heartbeat:Connect(function(deltaTime)
-	for i, v in pairs(retranslatedSounds) do
-		if v[1].Parent == nil then table.remove(retranslatedSounds, i) continue end
-		if v[1].Parent.Name == "RadioSounds" then table.remove(retranslatedSounds, i) continue end
-		if v[1].Parent:IsA("Model") then
-			v[2] = PL:DistanceFromCharacter(v[1].Parent.PrimaryPart.Position)
-			if v[2] > 70 then
-				table.remove(retranslatedSounds, i)
-				table.insert(targettedSounds, v)
+	for _, v in pairs(retranslatedSounds) do
+		if v.Parent == nil then retranslatedSounds:Remove(v) continue end
+		if v.Parent.Name == "RadioSounds" then retranslatedSounds:Remove(v) continue end
+		if v.Parent:IsA("Model") then
+			local dist = PL:DistanceFromCharacter(v.Parent.PrimaryPart.Position)
+			if dist > 70 then
+				retranslatedSounds:Remove(v)
+				targettedSounds:Add(v)
 			end
-		elseif v[1].Parent:IsA("Folder") then
-			v[2] = PL:DistanceFromCharacter(v[1]:FindFirstAncestorOfClass("Model").PrimaryPart.Position)
-			if v[2] > 70 then
-				table.remove(retranslatedSounds, i)
-				table.insert(targettedSounds, v)
+		elseif v.Parent:IsA("Folder") then
+			local dist = PL:DistanceFromCharacter(v:FindFirstAncestorOfClass("Model").PrimaryPart.Position)
+			if dist > 70 then
+				retranslatedSounds:Remove(v)
+				targettedSounds:Add(v)
 			end
-		elseif v[1].Parent:IsA("Animation") then
-			v[2] = PL:DistanceFromCharacter(v[1]:FindFirstAncestorOfClass("Model").PrimaryPart.Position)
-			if v[2] > 70 then
-				table.remove(retranslatedSounds, i)
-				table.insert(targettedSounds, v)
+		elseif v.Parent:IsA("Animation") then
+			local dist = PL:DistanceFromCharacter(v:FindFirstAncestorOfClass("Model").PrimaryPart.Position)
+			if dist > 70 then
+				retranslatedSounds:Remove(v)
+				targettedSounds:Add(v)
 			end
 		else
-			v[2] = PL:DistanceFromCharacter(v[1].Parent.Position)
-			if v[2] > 70 then
-				table.remove(retranslatedSounds, i)
-				table.insert(targettedSounds, v)
+			local dist = PL:DistanceFromCharacter(v.Parent.Position)
+			if dist > 70 then
+				retranslatedSounds:Remove(v)
+				targettedSounds:Add(v)
 			end
 		end
 	end
 
-	for i, v in pairs(targettedSounds) do
-		if v[1].Parent == nil then table.remove(targettedSounds, i) continue end
-		if v[1].Parent.Name == "RadioSounds" then table.remove(targettedSounds, i) continue end
-		if v[1].Parent:IsA("Model") then
-			v[2] = PL:DistanceFromCharacter(v[1].Parent.PrimaryPart.Position)
-			if v[2] < 70 then
-				table.remove(targettedSounds, i)
-				table.insert(retranslatedSounds, v)
+	for _, v in pairs(targettedSounds) do
+		if v.Parent == nil then targettedSounds:Remove(v) continue end
+		if v.Parent.Name == "RadioSounds" then targettedSounds:Remove(v) continue end
+		if v.Parent:IsA("Model") then
+			local dist = PL:DistanceFromCharacter(v.Parent.PrimaryPart.Position)
+			if dist < 70 then
+				targettedSounds:Remove(v)
+				retranslatedSounds:Add(v)
 			end
-		elseif v[1].Parent:IsA("Folder") then
-			v[2] = PL:DistanceFromCharacter(v[1]:FindFirstAncestorOfClass("Model").PrimaryPart.Position)
-			if v[2] < 70 then
-				table.remove(targettedSounds, i)
-				table.insert(retranslatedSounds, v)
+		elseif v.Parent:IsA("Folder") then
+			local dist = PL:DistanceFromCharacter(v:FindFirstAncestorOfClass("Model").PrimaryPart.Position)
+			if dist < 70 then
+				targettedSounds:Remove(v)
+				retranslatedSounds:Add(v)
 			end
-		elseif v[1].Parent:IsA("Animation") then
-			v[2] = PL:DistanceFromCharacter(v[1]:FindFirstAncestorOfClass("Model").PrimaryPart.Position)
-			if v[2] < 70 then
-				table.remove(targettedSounds, i)
-				table.insert(retranslatedSounds, v)
+		elseif v.Parent:IsA("Animation") then
+			local dist = PL:DistanceFromCharacter(v:FindFirstAncestorOfClass("Model").PrimaryPart.Position)
+			if dist < 70 then
+				targettedSounds:Remove(v)
+				retranslatedSounds:Add(v)
 			end
 		else
-			v[2] = PL:DistanceFromCharacter(v[1].Parent.Position)
-			if v[2] < 70 then
-				table.remove(targettedSounds, i)
-				table.insert(retranslatedSounds, v)
+			local dist = PL:DistanceFromCharacter(v.Parent.Position)
+			if dist < 70 then
+				targettedSounds:Remove(v)
+				retranslatedSounds:Add(v)
 			end
 		end
 	end
@@ -908,7 +866,7 @@ RNS.Heartbeat:Connect(function(deltaTime)
 		ScrollingFrame.ScrollBarImageTransparency = 1
 	end
 	
-	for i, v in currentMessages do
+	for i, v in pairs(currentMessages) do
 		currentMessages[i] = v - deltaTime
 
 		if v <= 0 then

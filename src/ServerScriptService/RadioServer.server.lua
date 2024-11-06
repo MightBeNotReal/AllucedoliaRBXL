@@ -134,9 +134,6 @@ end
 local destructionConnects = {}
 local soundsRetranslated: {Sound} = {}
 
-local tmemoized = {}
-setmetatable(tmemoized, {__mode = "kv"})
-
 local tmemoizedSounds = {}
 setmetatable(tmemoizedSounds, {__mode = "v"})
 
