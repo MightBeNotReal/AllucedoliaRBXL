@@ -7,27 +7,9 @@ local uis = game:GetService("UserInputService")
 local currentConnects = require(rs.WeLoveTableOptimisation).New()
 
 export type ControlConnection = {
-    animationdId: string,
-    runEvent: number,
+    control: IForgotTheClassName,
 
-    speed: number,
-
-    currentEvent: RBXScriptConnection,
-    currentKeyEvent: RBXScriptConnection,
-    
-    targetKeyframe: string,
-
-    animator: Animator,
-
-    animInstance: Animation,
-    animTrack: AnimationTrack,
-
-    looped: boolean,
-    eventCallbackLoop: boolean,
-    pauseOnTrigger: boolean,
-
-    responseEvent: RemoteEvent,
-    callbackEvent: BindableEvent
+        override: boolean,
 }
 
 local defaultKeys = {			
