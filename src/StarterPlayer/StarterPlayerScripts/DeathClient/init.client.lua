@@ -11,15 +11,14 @@ local deathCauses = require(rs.DeathCauses)
 local typewriter = require(rs.TextGlitchEffect)
 
 local coolTypewrite = require(script.CoolTypewriter)
+local controlsManager = require(script.ControlsManager)
 
 local _static = require(rs.StaticModule)
 -- ]]
 
 -- [[ Player data
 local pl = pls.LocalPlayer
-local char = pl.Character
-
-local hum = char:WaitForChild("Humanoid")
+local char = nil
 -- ]]
 
 -- [[ Sounds
@@ -39,7 +38,7 @@ local Textures = {
 }
 local Frames = {}
 
-local FramesToWait = 3
+local FramesToWait = 7
 -- ]]
 
 -- [[ Logic Handling
@@ -48,8 +47,6 @@ local loadTask = nil
 
 local skipping = false
 -- ]]
-
-local currentInputs = {}
 
 local function UpdateCrewData()
 	local deathGui = pl.PlayerGui.DeathGUI
@@ -99,15 +96,13 @@ local function PushCodeLine(codeList: Frame, placeholder: string, text: string)
 	
 			task.wait(0.6)
 	
-			local msg = typewriter.new("> [RUN]", message.Placeholder, { TweenInfo = TweenInfo.new(0.7) })
-			msg:GlitchText()
+			typewriter.new("> [RUN]", message.Placeholder, { TweenInfo = TweenInfo.new(0.7) }):GlitchText()
 	
 			task.wait(0.7)
 	
-			local msg = typewriter.new("> [".. string.sub(placeholder, 4, #placeholder).. "]", message.Placeholder, {
+			typewriter.new("> [".. string.sub(placeholder, 4, #placeholder).. "]", message.Placeholder, {
 				TweenInfo = TweenInfo.new(0.4)
-			})
-			msg:GlitchText()
+			}):GlitchText()
 		end)
 	else
 		message.Placeholder.Text = "> [".. placeholder.. "]"
@@ -181,6 +176,8 @@ local function DoScary(deathGui)
 	deathGui.Enabled = false
 	deathGui.MainFrame.TheCondemned.Visible = true
 
+	rns:UnbindFromRenderStep("UpdateBackgroundDeathClient")
+
 	rs.RemoteEvents.Death.PlayerLoadedIn:FireServer()
 
 	deathGui.MainFrame.BackgroundTransparency = 0.001
@@ -193,24 +190,24 @@ local function DoScary(deathGui)
 	deathGui.LoadingFrame:Destroy()
 end
 
-local THEGREATANIMATIONSTABLE = {} 
---! this sucks ass, rewrite later
+local THEGREATANIMATIONSTABLE = {} --! this sucks ass, rewrite later
 local function Animation(deathGui: ScreenGui)
 	deathGui.Enabled = true
 
-	while deathGui.Enabled do
-		local Last = nil
-		for _, v in pairs(Frames) do
-			if Last ~= nil then Last.Visible = false end
-			v.Visible = true
-			Last = v
-			for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
-		end
-		if Last ~= nil then
-			Last.Visible = false
-		end
-	end
+	local Last = nil
+	local CurrentFrame = 1
+	rns:BindToRenderStep("UpdateBackgroundDeathClient", Enum.RenderPriority.Last.Value, function()
+		for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
 
+		if Last ~= nil then Last.Visible = false end
+
+		Last = Frames[CurrentFrame]
+		Frames[CurrentFrame].Visible = true
+
+		CurrentFrame += 1
+		if CurrentFrame == 5 then CurrentFrame = 1 end
+	end)
+	
 	local tableS = {
 		["TrailStatic"] = 60, -- 60
 		["GUIBlink"] = 20, -- 20
@@ -327,30 +324,17 @@ local function Animation(deathGui: ScreenGui)
 		ts:Create(deathGui.LoadingFrame.Divider.UIStroke, TweenInfo.new(2), { Transparency = 0 }):Play()
 	
 		ts:Create(deathGui.LoadingFrame.DeviceData.First, TweenInfo.new(2), { TextTransparency = 0.2 }):Play()
-	
-		local base_key_data = {
-			["INTERACT"] = "F",
-			["ALT_INTERACT"] = "Q",
-			["PDA"] = "Q",
-			["RELOAD"] = "R",
-			["SAFETY_KEY"] = "V",
-			["INSPECT"] = "K",
-			["UNJAM"] = "MouseMiddleButton",
-			["PRIMARY_SLOT"] = "One",
-			["SECONDARY_SLOT"] = "Two",
-			["SPRINT"] = "LeftShift",
-			["RADIO"] = "Y",
-			["FLASHLIGHT"] = "T"
-		} -- TODO: Just make a config table where you get all of that from instead of storing in a function, maybe
 
+		local inputsToReturn = {}
 		local GetKey, SetKey = rs.RemoteEvents.Death.PassKeyData, rs.RemoteEvents.Death.ChangeKeyData
-		for i, v in pairs(base_key_data) do
+		for i, v in pairs(controlsManager.DefaultKeys) do
 			local key = GetKey:InvokeServer(i)
 			if key == nil then 
 				SetKey:InvokeServer(i, v) 
-				currentInputs[i] = v
-			else currentInputs[i] = key end
+				inputsToReturn[i] = v
+			else inputsToReturn[i] = key end
 		end
+		controlsManager.UpdateControls(inputsToReturn)
 
 		ts:Create(deathGui.LoadingFrame.SKIP, TweenInfo.new(4.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
 		skipButton.Visible = true
@@ -460,6 +444,8 @@ local function Animation(deathGui: ScreenGui)
 		task.wait(4)
 
 		deathGui.Enabled = false
+		rns:UnbindFromRenderStep("UpdateBackgroundDeathClient")
+
 		rs.RemoteEvents.Death.PlayerLoadedIn:FireServer()
 	
 		--? deathGui.MainFrame.BackgroundTransparency = 0.001
@@ -481,33 +467,10 @@ local function Typewrite(causeOfDeath: string, textLabel: TextLabel)
 
 	textLabel.Text = ""
 
-	for i, v in deathCauses[textPool].ValueModifications do coolTypewrite.ModifyData(i, v) end
+	for i, v in pairs(deathCauses[textPool].ValueModifications) do coolTypewrite.ModifyData(i, v) end
 
 	coolTypewrite.Typewrite(coolTypewrite.GetMood(textPool), textPool) 
 end
-
-repeat 
-    local disabled = pcall(function() 
-        sg:SetCore("ResetButtonCallback", false)
-    end)
-    task.wait(1)
-until disabled 
-
-for _, v in pairs(Textures) do
-	local ImageLabel = Instance.new("ImageLabel")
-	ImageLabel.Image = "http://www.roblox.com/asset/?id="..v
-	ImageLabel.BackgroundTransparency = 1
-	ImageLabel.ImageTransparency = 0.14
-	ImageLabel.Visible = true
-	ImageLabel.ZIndex = 12
-	ImageLabel.Size = UDim2.new(1, 0, 1, 0)
-	ImageLabel.Parent = pl.PlayerGui.DeathGUI.MainFrame
-	Frames[#Frames+1] = ImageLabel
-end
-
-task.spawn(function()
-	Animation(pl.PlayerGui.DeathGUI)
-end)
 
 --! change inputblock to an unreliable event for better netcode speed talk
 local inputBlocked = false
@@ -515,6 +478,7 @@ rs.RemoteEvents.Death["NoInput?"].Event:Connect(function()
 	inputBlocked = not inputBlocked
 end)
 
+--! Replace this with manager function
 rs.RemoteEvents.Death.GiveMeKeyQuick.OnInvoke = function(action)
 	if inputBlocked then return nil end
 	return currentInputs[action]
@@ -527,7 +491,7 @@ local function DiedAnimation(deathGui)
 		v.Enabled = false
 	end
 
-local ignoreSoundGroups = {"In-gameGui", "DeathSFX"}
+	local ignoreSoundGroups = {"In-gameGui", "DeathSFX"}
 	for _, v in pairs(sns:GetChildren()) do
 		if v:IsA("SoundGroup") and not ignoreSoundGroups[v.Name] then
 			v.Volume = 0
@@ -550,19 +514,6 @@ local ignoreSoundGroups = {"In-gameGui", "DeathSFX"}
 	deathGui.Enabled = true
 	deathGui.MainFrame.Visible = true
 
-	while deathGui.Enabled do
-		local Last = nil
-		for _, v in pairs(Frames) do
-			if Last ~= nil then Last.Visible = false end
-			v.Visible = true
-			Last = v
-			for _ = 1, FramesToWait do rns.RenderStepped:Wait() end
-		end
-		if Last ~= nil then
-			Last.Visible = false
-		end
-	end
-
 	task.wait(2)
 
 	local staticEffect = ts:Create(backgroundSfx.ReverbSoundEffect, TweenInfo.new(40), { DryLevel = 8 })
@@ -571,11 +522,9 @@ local ignoreSoundGroups = {"In-gameGui", "DeathSFX"}
 	Typewrite(deathCause, deathGui.MainFrame.TheCondemned)
 end
 
-hum.Died:Once(function()
-	DiedAnimation(pl.PlayerGui.DeathGUI)
-end)
+pl.CharacterAppearanceLoaded:Connect(function(newChar)
+	char = newChar
 
-pl.CharacterAdded:Connect(function(char)
 	backgroundSfx:Stop()
 	windBackground:Stop()
 
@@ -584,7 +533,7 @@ pl.CharacterAdded:Connect(function(char)
 			v.Volume = 0.5
 		end
 	end
- sns.DeathSFX.Volume = 0
+ 	sns.DeathSFX.Volume = 0
 
 	table.clear(Frames)
 	for _, v in pairs(Textures) do
@@ -609,3 +558,13 @@ rns.Heartbeat:Connect(function(deltaTime)
 		string.format("%.2f", tostring(math.clamp(tonumber(pl.PlayerGui.DeathGUI.LoadingFrame.SKIP.Timer.Text) - deltaTime, 0, 5)))
 	end
 end)
+
+repeat 
+	-- sorry, but no
+    local disabled = pcall(function() 
+        sg:SetCore("ResetButtonCallback", false)
+    end)
+    task.wait()
+until disabled 
+
+Animation(pl.PlayerGui.DeathGUI)
