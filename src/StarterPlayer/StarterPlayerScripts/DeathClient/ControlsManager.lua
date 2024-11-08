@@ -8,7 +8,11 @@ local currentConnects = require(rs.WeLoveTableOptimisation).New()
 
 export type ControlConnection = {
     control: IForgotTheClassName,
+
     override: boolean,
+
+    holdable: boolean,
+    holdInterval: 1
 }
 
 local defaultKeys = {			
@@ -45,11 +49,11 @@ ManagerItself.UpdateControls = function(controls: {}) localKeys = controls end
 ManagerItself.DefaultKeys = defaultKeys
 ManagerItself.LocalKeys = localKeys
 
-function ManagerItself.CreateConnectionKeyboard(control): ControlConnection
+function ManagerItself.CreateConnectionKeyboard(control, override = false): ControlConnection
     
 end
 
-function ManagerItself.CreateConnectionMouse(control): ControlConnection
+function ManagerItself.CreateConnectionMouse(control, override = false): ControlConnection
     
 end
 
