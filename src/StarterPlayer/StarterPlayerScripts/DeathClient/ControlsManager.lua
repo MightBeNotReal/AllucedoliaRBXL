@@ -8,8 +8,7 @@ local currentConnects = require(rs.WeLoveTableOptimisation).New()
 
 export type ControlConnection = {
     control: IForgotTheClassName,
-
-        override: boolean,
+    override: boolean,
 }
 
 local defaultKeys = {			
