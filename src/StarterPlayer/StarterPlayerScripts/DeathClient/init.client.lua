@@ -7,7 +7,7 @@ local ts = game:GetService("TweenService")
 local sg = game:GetService("StarterGui")
 local cs = game:GetService("ContentProvider")
 
-local deathCauses = require(rs.DeathCauses)
+local deathCauses = require(script.DeathCauses)
 local typewriter = require(rs.TextGlitchEffect)
 
 local coolTypewrite = require(script.CoolTypewriter)
@@ -470,18 +470,6 @@ local function Typewrite(causeOfDeath: string, textLabel: TextLabel)
 	for i, v in pairs(deathCauses[textPool].ValueModifications) do coolTypewrite.ModifyData(i, v) end
 
 	coolTypewrite.Typewrite(coolTypewrite.GetMood(textPool), textPool) 
-end
-
---! change inputblock to an unreliable event for better netcode speed talk
-local inputBlocked = false
-rs.RemoteEvents.Death["NoInput?"].Event:Connect(function()
-	inputBlocked = not inputBlocked
-end)
-
---! Replace this with manager function
-rs.RemoteEvents.Death.GiveMeKeyQuick.OnInvoke = function(action)
-	if inputBlocked then return nil end
-	return currentInputs[action]
 end
 
 local function DiedAnimation(deathGui)

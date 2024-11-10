@@ -5,11 +5,9 @@ local ts = game:GetService("TweenService")
 local rs = game:GetService("ReplicatedStorage")
 local PL:Player = game:GetService("Players").LocalPlayer
 
-local _CSNS = require(rs.CSNSModule)
-
-local animatingModule = require(rs.AnimatingModule)
-
-local HashSet = require(rs.WeLoveTableOptimisation)
+local _ = require(rs.SharedDependencies)
+local _CSNS, animatingModule, HashSet = 
+_.CSNS, _.AnimationsFactory, _.HashSet
 
 local playerGui = PL:WaitForChild("PlayerGui")
 
@@ -427,6 +425,31 @@ local function PullBack(forced)
 		end
 	end)
 end
+
+local _controls = require(PL.PlayerScripts.DeathClient.ControlsManager)
+local function UpdateControls()
+	local flashlightChecks = {"FlashlightInhand", "FlashlightInhandPending"}
+	for _, v in pairs(flashlightChecks) do if PL.Character:FindFirstChild(v) then return end end
+
+	local playerData = require(PL.PlayerData)
+	if playerData.IsCritted or PL.Character.Humanoid.WalkSpeed <= 0 then return end
+
+	_controls.CreateConnection(_controls.GetLocalControl("RADIO"), false, 0, function()
+		if recording then PullBack() else
+			local item = PL.InHand:FindFirstChildOfClass("Model")
+			if item then
+				local check = rs.RemoteEvents.Weapons.GiveMeData:InvokeServer()
+				if check("Softblocked", item.Name) then return end
+				if check("Aiming", item.Name) then return end
+				if check("Grip") == "Melee" then return end
+
+				PullOut()
+			end
+		end
+	end, nil)
+end
+
+rs.RemoteEvents.Death.CharInitialised.Event:Connect(UpdateControls)
 
 uis.InputBegan:Connect(function(input, chat)
 	if PL.Character:FindFirstChild("FlashlightInhand") then return end

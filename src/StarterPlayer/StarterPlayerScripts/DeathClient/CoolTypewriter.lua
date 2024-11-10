@@ -11,7 +11,8 @@ local TypewriterMoodData = {
     Goodness = 0.7
 }
 
-local _deathCause = require(ReplicatedStorage.DeathCauses)
+local _deathCause = require(script.Parent.DeathCauses)
+
 local _typewrite = require(ReplicatedStorage.TextGlitchEffect)
 local sillyEffect = require(ReplicatedStorage.EvenSillierTextGlitchEffect)
 

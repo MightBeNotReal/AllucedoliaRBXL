@@ -1,6 +1,9 @@
 --!nonstrict
 local module = {}
 
+local _ = require(game:GetService("ReplicatedStorage").SharedDependencies)
+local HashSet = _.HashSet
+
 local Lighting = game.Lighting
 local Run_Service = game:GetService("RunService")
 
@@ -97,17 +100,17 @@ local function CheckInSunlight(Point : Vector3)
 	return false
 end
 
-local AllLights : {Light} = {}
+local AllLights = HashSet.New()
 
 workspace.DescendantAdded:Connect(function(child : Light)
 	if child:IsA("Light") then
-		table.insert(AllLights,child)
+		AllLights:Add(child)
 	end
 end)
 
 for _,v : Light in workspace:GetDescendants() do
 	if v:IsA("Light") then
-		table.insert(AllLights,v)
+		AllLights:Remove(v)
 	end
 end
 
@@ -133,7 +136,7 @@ function module.DetectLightAtPoint(Point: Vector3)
 		Detected.LightLevel = 15
 	end
 	
-	for _,Light in AllLights do
+	for _,Light in ipairs(AllLights) do
 		local LightParent = Light.Parent
 		local LightPos = LightParent:IsA("BasePart") and LightParent.Position or (LightParent:IsA("Attachment") and LightParent.WorldPosition or nil)
 		

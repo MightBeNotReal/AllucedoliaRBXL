@@ -62,7 +62,6 @@ end
 
 ItemActions.DropItems = function(player: Player): ()
     local char = player.Character
-    if char == nil then return end
 
     local item = player.InHand:FindFirstChildOfClass("Model")
     if not item then return end
@@ -99,7 +98,6 @@ ItemActions.DropItems = function(player: Player): ()
             end))
         end
     end
-    
 end
 
 ItemActions.ResetItems = function(player: Player): ()
