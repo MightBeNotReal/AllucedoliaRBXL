@@ -297,145 +297,190 @@ local function UpdateWavelengthNumbaText(Numba)
 	end
 end
 
-local function PullOut()
-	recordingDebounce = 3
-
-	local filler = Instance.new("BoolValue", PL.Character)
-	filler.Name = "RadioInhandPending"
-
-	local responseEvent = Instance.new("BindableEvent", rs.RemoteEvents.Radio.ClientBindables)
-	local anim = animatingModule.new("rbxassetid://18861025096", PL.Character:FindFirstChildOfClass("Humanoid").Animator, {
-		speed = 1, eventCallback = animatingModule.AnimationEvents.Keyframe, targetKeyframe = "RadioPullOut", callbackEvent = responseEvent })
-	anim:Play(0.2)
-
-	responseEvent.Event:Once(function()
-		task.delay(0.47, function()
-			rs.Sounds.Radio.RecordingStart:Play()
-			rs.Sounds.Radio.Recording:Play()
-		end)
-
-		rs.RemoteEvents.Radio.UpdateAnimations:FireServer("PullOut")
-		recording = true
-		sending = true
-
-		task.spawn(function()
-			local radio = PL.Character:WaitForChild("RadioInhand")
-
-			radio.RadioUI.Enabled = true
-			if peengDebounce > 20 then radio.RadioUI.PromptFrame.PeengLabel.Text = "PINGING WV_NODES."
-			else radio.RadioUI.PromptFrame.PeengLabel.Text = "NO PINGING." end
-
-			if beingPinged then radio.RadioUI.PromptFrame.PeengLabel.Text = "BEING PINGED." end
-
-			if radioName == "R_" then
-				local alphabet = string.upper("abcdefghijklmnopqrstuvwxyz")
-				if PL.Name == "Prostuuuu" then radioName = radioName.. "ENDY"
-				else
-					 for _ = 1, 4 do 
-						local rng = math.random(1, #alphabet) 
-						radioName = radioName.. string.sub(alphabet, rng, rng) 
-					end 
-				end
-				for i, v in pairs(game:GetService("Players"):GetChildren()) do if v == PL then radioName = radioName.. "0".. tostring(i).. "-" end end
-				radioName = radioName.. string.upper(string.sub(PL.Name, 1, 3))
-			end
-
-			radio.RadioUI.PromptFrame.NameLabel.Text = radioName
-			radio.RadioUI.PromptFrame.Wavelength.Text = "WV_LNG ".. tostring(currentWaveLength).. " MHz"
-
-			local connected = rs.RemoteEvents.Radio.GetWavelengthConnected:InvokeServer(currentWaveLength)
-			if connected > 2 then radio.RadioUI.PromptFrame.Connected.Text = "WV_CON ".. tostring(connected).. " (".. tostring(connected - 1).. ") DEVICES"
-			else radio.RadioUI.PromptFrame.Connected.Text = "WV_CON ".. tostring(connected).. " (".. tostring(connected - 1).. ") DEVICE" end
-
-			for _, v in pairs(radio.RadioUI:GetDescendants()) do
-				if (v:IsA("Frame") or v:IsA("ImageLabel")) and not v:HasTag("nay") then
-					ts:Create(v, TweenInfo.new(2.1, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0 }):Play()
-				elseif v:IsA("TextLabel") then
-					ts:Create(v, TweenInfo.new(2.1, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
-				end
-			end
-		end)
-
-		rs.RemoteEvents.Radio.UpdateAnimations:FireServer(recordingDeathThreshold, currentWaveLength)
-
-		for _, v in pairs(workspace:GetDescendants()) do
-			if v:IsA("ProximityPrompt") and not v:HasTag("UnTouchableUIElement") then
-				v.Enabled = false
-			end
-		end
-
-		recordingLength = 0
-
-		anim:SubscribeOnEvent(animatingModule.AnimationEvents.Stopped, "NONE", false)
-		responseEvent.Event:Once(function()
-			idleAnim = animatingModule.new("rbxassetid://18859708188", PL.Character:FindFirstChildOfClass("Humanoid").Animator, { 
-				speed = 1, looped = true })
-			idleAnim:Play()
-
-			responseEvent:Destroy()
-			filler:Destroy()
-		end)
-	end)
-end
-
-local function PullBack(forced)
-	local responseEvent = Instance.new("BindableEvent", rs.RemoteEvents.Radio.ClientBindables)
-	local anim = animatingModule.new("rbxassetid://18859698855", PL.Character:FindFirstChildOfClass("Humanoid").Animator, {
-		speed = 1, eventCallback = animatingModule.AnimationEvents.Keyframe, targetKeyframe = "RadioPutBack", callbackEvent = responseEvent, looped = false })
-	anim:Play(0.2)
-
-	if idleAnim ~= nil then idleAnim:Stop(0.2) end
-
-	rs.Sounds.Radio.RecordingEnd:Play()
-	task.spawn(function()
-		ts:Create(rs.Sounds.Radio.Recording, TweenInfo.new(1), { Volume = 0 }):Play()
-		
-		task.wait(1)
-		
-		rs.Sounds.Radio.Recording:Stop()
-		rs.Sounds.Radio.Recording.Volume = 0.05
-	end)
-
-	responseEvent.Event:Once(function()
-		rs.RemoteEvents.Radio.UpdateAnimations:FireServer("PullBack")
-		
-		recording = false
-		sending = false
-
-		anim:SubscribeOnEvent(animatingModule.AnimationEvents.None, "NONE", false)
-		responseEvent:Destroy()
-
-		rs.RemoteEvents.Radio.UpdateAnimations:FireServer(recordingDeathThreshold, currentWaveLength)
-		task.wait(1)
-	
-		if forced then
-			recordingDeathThreshold -= 1
-			if recordingDeathThreshold <= 0 then
-				fatalDeathError = true
-	
-				--! Make a way to show the thing is dead
-			end
-			rs.RemoteEvents.Radio.UpdateAnimations:FireServer(recordingDeathThreshold, currentWaveLength)
-		end
-
-		for _, v in pairs(workspace:GetDescendants()) do
-			if v:IsA("ProximityPrompt") and not v:HasTag("UnTouchableUIElement") then
-				v.Enabled = true
-			end
-		end
-	end)
-end
-
 local _controls = require(PL.PlayerScripts.DeathClient.ControlsManager)
-local function UpdateControls()
+local function ProcessPinging()
+	if peengDebounce > 0 or beingPinged or changingWavelength then return end
+
+	peengDebounce = 3.6
+
+	local radio = PL.Character:WaitForChild("RadioInhand")
+	SoundService:PlayLocalSound(rs.Sounds.Radio.Peeng)
+	radio.RadioUI.PromptFrame.PeengLabel.Text = "SEARCHING WV_..."
+	task.wait(0.6)
+
+	if rs.RemoteEvents.Radio.GetWavelengthConnected:InvokeServer(currentWaveLength) <= 1 then
+		radio.RadioUI.PromptFrame.PeengLabel.Text = "NO WV_ TO PING."
+
+		task.wait(3)
+		
+		radio = PL.Character:FindFirstChild("RadioInhand")
+		if radio then radio.RadioUI.PromptFrame.PeengLabel.Text = "NO PINGING." end
+
+		return
+	end
+
+	rs.RemoteEvents.Radio.UpdateAnimations:FireServer("PingEveryone", currentWaveLength, radioName)
+	peengDebounce = 32
+
+	radio.RadioUI.PromptFrame.PeengLabel.Text = "PINGING WV_..."
+
+	task.delay(12, function()
+		radio = PL.Character:FindFirstChild("RadioInhand")
+		if radio then
+			recordingDebounce = 2
+	
+			radio.RadioUI.PromptFrame.PeengLabel.Text = "PINGING FINISHED."
+
+			task.wait(2)
+
+			radio = PL.Character:FindFirstChild("RadioInhand")
+			if radio then radio.RadioUI.PromptFrame.PeengLabel.Text = "NO PINGING." end
+		end
+	end)
+end
+
+local function UpdateControls(forced)
 	local flashlightChecks = {"FlashlightInhand", "FlashlightInhandPending"}
 	for _, v in pairs(flashlightChecks) do if PL.Character:FindFirstChild(v) then return end end
 
 	local playerData = require(PL.PlayerData)
 	if playerData.IsCritted or PL.Character.Humanoid.WalkSpeed <= 0 then return end
 
-	_controls.CreateConnection(_controls.GetLocalControl("RADIO"), false, 0, function()
-		if recording then PullBack() else
+	local function PullBack(forced)
+		local responseEvent = Instance.new("BindableEvent", rs.RemoteEvents.Radio.ClientBindables)
+		local anim = animatingModule.new("rbxassetid://18859698855", PL.Character:FindFirstChildOfClass("Humanoid").Animator, {
+			speed = 1, eventCallback = animatingModule.AnimationEvents.Keyframe, targetKeyframe = "RadioPutBack", callbackEvent = responseEvent, looped = false })
+		anim:Play(0.2)
+	
+		if idleAnim ~= nil then idleAnim:Stop(0.2) end
+	
+		rs.Sounds.Radio.RecordingEnd:Play()
+		task.spawn(function()
+			ts:Create(rs.Sounds.Radio.Recording, TweenInfo.new(1), { Volume = 0 }):Play()
+			
+			task.wait(1)
+			
+			rs.Sounds.Radio.Recording:Stop()
+			rs.Sounds.Radio.Recording.Volume = 0.05
+		end)
+	
+		responseEvent.Event:Once(function()
+			rs.RemoteEvents.Radio.UpdateAnimations:FireServer("PullBack")
+			
+			recording = false
+			sending = false
+	
+			anim:SubscribeOnEvent(animatingModule.AnimationEvents.None, "NONE", false)
+			responseEvent:Destroy()
+	
+			rs.RemoteEvents.Radio.UpdateAnimations:FireServer(recordingDeathThreshold, currentWaveLength)
+			task.wait(1)
+		
+			if forced then
+				recordingDeathThreshold -= 1
+				if recordingDeathThreshold <= 0 then
+					fatalDeathError = true
+		
+					--! Make a way to show the thing is dead
+				end
+				rs.RemoteEvents.Radio.UpdateAnimations:FireServer(recordingDeathThreshold, currentWaveLength)
+			end
+	
+			for _, v in pairs(workspace:GetDescendants()) do
+				if v:IsA("ProximityPrompt") and not v:HasTag("UnTouchableUIElement") then
+					v.Enabled = true
+				end
+			end
+		end)
+	end
+	
+	local function PullOut()
+		recordingDebounce = 3
+
+		_controls.CreateConnection(_controls.GetLocalControl("ALT_INTERACT"), "RADIO", false, 0, ProcessPinging(), nil)
+	
+		local filler = Instance.new("BoolValue", PL.Character)
+		filler.Name = "RadioInhandPending"
+	
+		local responseEvent = Instance.new("BindableEvent", rs.RemoteEvents.Radio.ClientBindables)
+		local anim = animatingModule.new("rbxassetid://18861025096", PL.Character:FindFirstChildOfClass("Humanoid").Animator, {
+			speed = 1, eventCallback = animatingModule.AnimationEvents.Keyframe, targetKeyframe = "RadioPullOut", callbackEvent = responseEvent })
+		anim:Play(0.2)
+	
+		responseEvent.Event:Once(function()
+			task.delay(0.47, function()
+				rs.Sounds.Radio.RecordingStart:Play()
+				rs.Sounds.Radio.Recording:Play()
+			end)
+	
+			rs.RemoteEvents.Radio.UpdateAnimations:FireServer("PullOut")
+			recording = true
+			sending = true
+	
+			task.spawn(function()
+				local radio = PL.Character:WaitForChild("RadioInhand")
+	
+				radio.RadioUI.Enabled = true
+				if peengDebounce > 20 then radio.RadioUI.PromptFrame.PeengLabel.Text = "PINGING WV_NODES."
+				else radio.RadioUI.PromptFrame.PeengLabel.Text = "NO PINGING." end
+	
+				if beingPinged then radio.RadioUI.PromptFrame.PeengLabel.Text = "BEING PINGED." end
+	
+				if radioName == "R_" then
+					local alphabet = string.upper("abcdefghijklmnopqrstuvwxyz")
+					if PL.Name == "Prostuuuu" then radioName = radioName.. "ENDY"
+					else
+						 for _ = 1, 4 do 
+							local rng = math.random(1, #alphabet) 
+							radioName = radioName.. string.sub(alphabet, rng, rng) 
+						end 
+					end
+					for i, v in pairs(game:GetService("Players"):GetChildren()) do if v == PL then radioName = radioName.. "0".. tostring(i).. "-" end end
+					radioName = radioName.. string.upper(string.sub(PL.Name, 1, 3))
+				end
+	
+				radio.RadioUI.PromptFrame.NameLabel.Text = radioName
+				radio.RadioUI.PromptFrame.Wavelength.Text = "WV_LNG ".. tostring(currentWaveLength).. " MHz"
+	
+				local connected = rs.RemoteEvents.Radio.GetWavelengthConnected:InvokeServer(currentWaveLength)
+				if connected > 2 then radio.RadioUI.PromptFrame.Connected.Text = "WV_CON ".. tostring(connected).. " (".. tostring(connected - 1).. ") DEVICES"
+				else radio.RadioUI.PromptFrame.Connected.Text = "WV_CON ".. tostring(connected).. " (".. tostring(connected - 1).. ") DEVICE" end
+	
+				for _, v in pairs(radio.RadioUI:GetDescendants()) do
+					if (v:IsA("Frame") or v:IsA("ImageLabel")) and not v:HasTag("nay") then
+						ts:Create(v, TweenInfo.new(2.1, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0 }):Play()
+					elseif v:IsA("TextLabel") then
+						ts:Create(v, TweenInfo.new(2.1, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
+					end
+				end
+			end)
+	
+			rs.RemoteEvents.Radio.UpdateAnimations:FireServer(recordingDeathThreshold, currentWaveLength)
+	
+			for _, v in pairs(workspace:GetDescendants()) do
+				if v:IsA("ProximityPrompt") and not v:HasTag("UnTouchableUIElement") then
+					v.Enabled = false
+				end
+			end
+	
+			_controls.CreateConnection()
+			_controls.KillConnection(_controls.GetLocalControl("Radio"))
+			recordingLength = 0
+	
+			anim:SubscribeOnEvent(animatingModule.AnimationEvents.Stopped, "NONE", false)
+			responseEvent.Event:Once(function()
+				idleAnim = animatingModule.new("rbxassetid://18859708188", PL.Character:FindFirstChildOfClass("Humanoid").Animator, { 
+					speed = 1, looped = true })
+				idleAnim:Play()
+	
+				responseEvent:Destroy()
+				filler:Destroy()
+			end)
+		end)
+	end
+
+	_controls.CreateConnection(_controls.GetLocalControl("RADIO"), "RADIO", false, 0, function()
+		if recording then PullBack(forced) else
 			local item = PL.InHand:FindFirstChildOfClass("Model")
 			if item then
 				local check = rs.RemoteEvents.Weapons.GiveMeData:InvokeServer()
@@ -452,96 +497,32 @@ end
 rs.RemoteEvents.Death.CharInitialised.Event:Connect(UpdateControls)
 
 uis.InputBegan:Connect(function(input, chat)
-	if PL.Character:FindFirstChild("FlashlightInhand") then return end
-	if recordingDebounce > 0 then return end
-	if PL.Character.Humanoid.WalkSpeed <= 4 then return end
-	if chat and recording then
-		if fatalDeathError then return end
-		
-	elseif not chat and input.KeyCode == rs.RemoteEvents.Death.GiveMeKeyQuick:Invoke("RADIO") 
-		or (input.UserInputType == Enum.UserInputType.MouseButton3 and rs.RemoteEvents.Death.GiveMeKeyQuick:Invoke("RADIO") == Enum.KeyCode.MouseMiddleButton) then
-		if fatalDeathError then return end
+	if not changingWavelength or chat then return end
 
-		if recording then
-			PullBack()
-		else
-			local item = PL.InHand:FindFirstChildOfClass("Model")
-			if item and rs.RemoteEvents.Weapons.GiveMeData:InvokeServer("Softblocked", item.Name) then return end
-			if item and rs.RemoteEvents.Weapons.GiveMeData:InvokeServer("Aiming", item.Name) then return end
-			if item and rs.RemoteEvents.Weapons.GiveMeData:InvokeServer("Grip") == "Melee" then return end
-
-			if noRadio then return end
-
-			PullOut()
-		end
-	elseif recording and input.KeyCode == rs.RemoteEvents.Death.GiveMeKeyQuick:Invoke("ALT_INTERACT") 
-		or (input.UserInputType == Enum.UserInputType.MouseButton3 and rs.RemoteEvents.Death.GiveMeKeyQuick:Invoke("ALT_INTERACT") == Enum.KeyCode.MouseMiddleButton) then
-		if peengDebounce > 0 or beingPinged or changingWavelength then return end
-
-		peengDebounce = 3.6
-
-		local radio = PL.Character:WaitForChild("RadioInhand")
-		SoundService:PlayLocalSound(rs.Sounds.Radio.Peeng)
-		radio.RadioUI.PromptFrame.PeengLabel.Text = "SEARCHING WV_..."
-		task.wait(0.6)
-
-		if rs.RemoteEvents.Radio.GetWavelengthConnected:InvokeServer(currentWaveLength) <= 1 then
-			radio.RadioUI.PromptFrame.PeengLabel.Text = "NO WV_ TO PING."
-
-			task.wait(3)
-			
-			radio = PL.Character:FindFirstChild("RadioInhand")
-			if radio then radio.RadioUI.PromptFrame.PeengLabel.Text = "NO PINGING." end
-
-			return
-		end
-
-		rs.RemoteEvents.Radio.UpdateAnimations:FireServer("PingEveryone", currentWaveLength, radioName)
-		peengDebounce = 32
-
-		radio.RadioUI.PromptFrame.PeengLabel.Text = "PINGING WV_..."
-
-		task.delay(12, function()
-			radio = PL.Character:FindFirstChild("RadioInhand")
-			if radio then
-				recordingDebounce = 2
-		
-				radio.RadioUI.PromptFrame.PeengLabel.Text = "PINGING FINISHED."
-
-				task.wait(2)
-
-				radio = PL.Character:FindFirstChild("RadioInhand")
-				if radio then radio.RadioUI.PromptFrame.PeengLabel.Text = "NO PINGING." end
-			end
-		end)
-	else
-		if not changingWavelength then return end
-
-		local keyCode = input.KeyCode
-		if keyCode == Enum.KeyCode.One or keyCode == Enum.KeyCode.KeypadOne then
+	local keyCode = input.KeyCode
+	if keyCode == Enum.KeyCode.One or keyCode == Enum.KeyCode.KeypadOne then
+		UpdateWavelengthNumbaText("1")
+	elseif keyCode == Enum.KeyCode.Two or keyCode == Enum.KeyCode.KeypadTwo then
+		UpdateWavelengthNumbaText("2")
+	elseif keyCode == Enum.KeyCode.Three or keyCode == Enum.KeyCode.KeypadThree then
+		UpdateWavelengthNumbaText("3")
+	elseif keyCode == Enum.KeyCode.Four or keyCode == Enum.KeyCode.KeypadFour then
+		UpdateWavelengthNumbaText("4")
+	elseif keyCode == Enum.KeyCode.Five or keyCode == Enum.KeyCode.KeypadFive then
+		UpdateWavelengthNumbaText("5")
+	elseif keyCode == Enum.KeyCode.Six or keyCode == Enum.KeyCode.KeypadSix then
+		UpdateWavelengthNumbaText("6")
+	elseif keyCode == Enum.KeyCode.Seven or keyCode == Enum.KeyCode.KeypadSeven then
+		UpdateWavelengthNumbaText("7")
+	elseif keyCode == Enum.KeyCode.Eight or keyCode == Enum.KeyCode.KeypadEight then
+		UpdateWavelengthNumbaText("8")
+	elseif keyCode == Enum.KeyCode.Nine or keyCode == Enum.KeyCode.KeypadNine then
+		UpdateWavelengthNumbaText("9")
+	elseif keyCode == Enum.KeyCode.Zero or keyCode == Enum.KeyCode.KeypadZero then
+		if GetCurrentChangedWavelengthNumba() == 2 then
 			UpdateWavelengthNumbaText("1")
-		elseif keyCode == Enum.KeyCode.Two or keyCode == Enum.KeyCode.KeypadTwo then
-			UpdateWavelengthNumbaText("2")
-		elseif keyCode == Enum.KeyCode.Three or keyCode == Enum.KeyCode.KeypadThree then
-			UpdateWavelengthNumbaText("3")
-		elseif keyCode == Enum.KeyCode.Four or keyCode == Enum.KeyCode.KeypadFour then
-			UpdateWavelengthNumbaText("4")
-		elseif keyCode == Enum.KeyCode.Five or keyCode == Enum.KeyCode.KeypadFive then
-			UpdateWavelengthNumbaText("5")
-		elseif keyCode == Enum.KeyCode.Six or keyCode == Enum.KeyCode.KeypadSix then
-			UpdateWavelengthNumbaText("6")
-	    elseif keyCode == Enum.KeyCode.Seven or keyCode == Enum.KeyCode.KeypadSeven then
-			UpdateWavelengthNumbaText("7")
-		elseif keyCode == Enum.KeyCode.Eight or keyCode == Enum.KeyCode.KeypadEight then
-			UpdateWavelengthNumbaText("8")
-		elseif keyCode == Enum.KeyCode.Nine or keyCode == Enum.KeyCode.KeypadNine then
-			UpdateWavelengthNumbaText("9")
-		elseif keyCode == Enum.KeyCode.Zero or keyCode == Enum.KeyCode.KeypadZero then
-			if GetCurrentChangedWavelengthNumba() == 2 then
-				UpdateWavelengthNumbaText("1")
-			else
-				UpdateWavelengthNumbaText("0")
-			end
+		else
+			UpdateWavelengthNumbaText("0")
 		end
 	end
 end)
@@ -716,7 +697,7 @@ RNS.RenderStepped:Connect(function(deltaTime)
 
 			PL.Character.RadioInhand:SetAttribute("DeathCounter", recordingDeathThreshold)
 
-			PullBack(true)
+			UpdateControls(true)
 		end
 	else
 		if recording then return end

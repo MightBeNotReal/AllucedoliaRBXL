@@ -12,6 +12,8 @@ export type ControlConnection = {
     holdable: boolean,
     holdInterval: number,
 
+    owner: string,
+
     heldAccumulated: number,
     heldDown: boolean,
 
@@ -116,7 +118,7 @@ game:GetService("RunService").Heartbeat:Connect(function(deltaTime)
     end
 end)
 
-function ManagerItself.CreateConnection(control, holdable, holdDuration, callback, releasedCallback): ControlConnection
+function ManagerItself.CreateConnection(control, owner, holdable, holdDuration, callback, releasedCallback): ControlConnection
     if ManagerItself.FindSameByInputKey(control) then return end
 
     local self = setmetatable({
@@ -125,6 +127,8 @@ function ManagerItself.CreateConnection(control, holdable, holdDuration, callbac
 
         heldAccumulated = 0,
         heldDown = false,
+
+        owner = owner,
 
         callback = callback,
         releasedCallback = releasedCallback
@@ -161,6 +165,10 @@ function ManagerItself.ResetAllConnects()
         v.heldDown = false
         v.heldAccumulated = 0
     end
+end
+
+function ManagerItself.ClearUpConnectsByOwner(Owner)
+    for i, v in pairs(currentConnects) do if v.owner == Owner then currentConnects[i] = nil end end
 end
 
 function ManagerItself.ClearUpConnections()
