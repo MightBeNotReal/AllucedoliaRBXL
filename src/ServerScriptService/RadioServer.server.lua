@@ -3,16 +3,22 @@ local RunService = game:GetService("RunService")
 local sss = game:GetService("ServerScriptService")
 local pl = game:GetService("Players")
 local rs = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local _ = require(rs.SharedDependencies)
+local HashSet = _.HashSet
 
 local _walkState = require(sss.MovementServer.WalkStateManager)
-local HashSet = require(rs.WeLoveTableOptimisation)
 
 local radioRig = game:GetService("ServerStorage").EquipmentRigs.ImperialBadgeRig
-local TweenService = game:GetService("TweenService")
 
 local currentlyWorkingRadios = {}
 local droppedWorkingradios = {}
 
+local sendingRadios = HashSet.New()
+local beepsters = {}
+
+--#region Helpers
 local function WeldThing(partA, partB, offset)
 	partA.CFrame = partB.CFrame * offset
 	
@@ -22,6 +28,32 @@ local function WeldThing(partA, partB, offset)
 	weldConstraint.Parent = partA
 end
 
+local function CheckIfListening(player, wavelength)
+	for i, v in pairs(currentlyWorkingRadios) do
+		if i == player then continue end
+		if v == wavelength and sendingRadios:Find(i) then return true end
+	end
+	return false
+end
+
+
+local function CheckIfParentPresent(originalSounds, clones, senderToCompare)
+	for _, v in pairs(clones) do
+		for _, vv in pairs(originalSounds) do
+			if v.OriginalSound.Value == vv[1] and v.Sender.Value == senderToCompare then
+				task.spawn(function()
+					v:AddTag("MarkedForPurging")
+		
+					TweenService:Create(v, TweenInfo.new(0.6, Enum.EasingStyle.Elastic), { Volume = 0 }):Play()
+					task.wait(0.6) v:Destroy()
+				end)
+			end
+		end
+	end
+end
+--#endregion
+
+--#region General Event Handling
 local function PlayerAdded(Player: Player)
 	Player.CharacterAppearanceLoaded:Connect(function(char)
 		char.Humanoid.Died:Once(function()
@@ -115,22 +147,9 @@ rs.RemoteEvents.Radio.RadioMessageEvent.OnServerEvent:Connect(function(sender, r
 		rs.RemoteEvents.Radio.RadioMessageEvent:FireClient(recipient, sender, message)
 	end
 end)
+--#endregion
 
-local function CheckIfParentPresent(originalSounds, clones, senderToCompare)
-	for _, v in pairs(clones) do
-		for _, vv in pairs(originalSounds) do
-			if v.OriginalSound.Value == vv[1] and v.Sender.Value == senderToCompare then
-				task.spawn(function()
-					v:AddTag("MarkedForPurging")
-		
-					TweenService:Create(v, TweenInfo.new(0.6, Enum.EasingStyle.Elastic), { Volume = 0 }):Play()
-					task.wait(0.6) v:Destroy()
-				end)
-			end
-		end
-	end
-end
-
+--#region Sound Replication
 local destructionConnects = {}
 local soundsRetranslated: {Sound} = {}
 
@@ -416,7 +435,9 @@ local function HandleOnChildAdded(child)
 		end
 	end
 end
+--#endregion
 
+--* Used for Netcode
 local Animations = {
 	PullOut = function(player)
 		local char = player.Character
@@ -536,6 +557,19 @@ local Animations = {
 		end
 
 		currentlyWorkingRadios[player] = currentWavelength
+	end,
+	VisualsUpdate = function(player, sending)
+		if sending then
+			sendingRadios:Add(player)
+			for i, v in pairs(currentlyWorkingRadios) do
+				if CheckIfListening(i, v) then
+					beepsters[player] = 0.7
+				end
+			end
+		else
+			sendingRadios:Remove(player)
+			beepsters[player] = nil
+		end
 	end
 }
 
@@ -543,6 +577,7 @@ local function HandleAnimationsUpdate(player, msg, msg1)
 	if type(msg) == "string" then Animations[msg](player) else Animations["Update"](player, msg, msg1) end
 end
 
+-- Initialisation
 local GetPlayers = pl:GetPlayers()
 for i = 1, #GetPlayers do
 	local Player = GetPlayers[i]
@@ -553,7 +588,7 @@ end
 pl.PlayerAdded:Connect(PlayerAdded)
 
 -- dynamic connects
-RunService.Heartbeat:Connect(function()
+RunService.Heartbeat:Connect(function(deltaTime)
 	for i, v in pairs(droppedWorkingradios) do
 		for _, vv in pairs(workspace:GetDescendants()) do
 			if vv:IsA("Sound") then
@@ -566,6 +601,21 @@ RunService.Heartbeat:Connect(function()
 		end
 
 		HandleRadioRetranslation(i, v[2], v[1])
+	end
+
+	for i: Player, v: number in pairs(beepsters) do
+		beepsters[i] -= deltaTime
+		if v <= 0 then
+			local char = i.Character
+			local radio = nil
+
+			if char:FindFirstChild("RadioInhand") then radio = char.RadioInhand end
+			if char:FindFirstChild("RadioYeah") then radio = char.RadioInhand end
+
+			if radio then radio.ListeningLighty.SpotLight.Enabled = not radio.ListeningLighty.SpotLight.Enabled end
+
+			beepsters[i] = 0.4
+		end
 	end
 end)
 

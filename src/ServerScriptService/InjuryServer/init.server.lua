@@ -10,9 +10,11 @@ local cs = game:GetService("CollectionService")
 
 local module = require(script:WaitForChild("InjuryModule"))
 
-local _sparkles = require(rs.SparklesModule)
-local _animate = require(rs.AnimatingModule)
-local _walkState = require(sss.MovementServer.WalkStateManager)
+local _s = require(sss.ServerDependencies)
+local _sh = require(rs.SharedDependencies)
+
+local _sparkles, _animate = _sh.SparklesFactory, _sh.AnimationsFactory
+local _walkState = _s.WalkStateManager
 -- ]]
 
 -- [[ References
@@ -70,6 +72,7 @@ local function WeldThing(partA, partB, offset)
 	weldConstraint.Parent = partA
 end
 
+--! move this to injury module
 local function bleedingAnimation(player)
     rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Internal", { 
         BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
@@ -101,6 +104,7 @@ local function bleedingAnimation(player)
     effect.Attachment.Blood:Emit(120)
 end
 
+--! I REALLY HAVE TO MAKE EVENT HANDLER BECAUSE THIS SHIT SUCKS MAN
 sss.ServerBindables.Injuries.BloodHitGround.Event:Connect(function(chunk, hit)
     local rayCastParams = RaycastParams.new()
     rayCastParams.FilterDescendantsInstances = { cs:GetTagged("Character") }
@@ -316,21 +320,15 @@ pls.PlayerAdded:Connect(function(player)
     
         for _, v in char:GetChildren() do
             if not v:IsA("BasePart") or v:FindFirstChild("LimbData") then continue end
-    
-            local folder = Instance.new("Folder", v)
-            folder.Name = "LimbData"
-            
-            local injuries = Instance.new("Folder", folder)
-            injuries.Name = "InjuriesList"
-    
-            local integrity = Instance.new("NumberValue", folder)
-            integrity.Name = "LimbIntegrity"
-            integrity.Value = 50
+
+            module.RegisterLimb(v, 50)
     
             rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Bleeding", { 
                 BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
                 Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
     
+            --! this api sucks rewrite later
+            --[[
             injuries.ChildAdded:Connect(function(injury)
                 injury.Changed:Connect(function()
                     local value = injury.Value
@@ -376,38 +374,10 @@ pls.PlayerAdded:Connect(function(player)
     
                                 altBleedDebounces[player] = 24
                             end
-                        elseif injury.Name == "Bleeding" then
-                            if player.Character ~= nil then
-                                rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Bleeding", { 
-                                    BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
-                                    Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
-                            end
-
-                            if module.GetAllDamageByType(player.Character, "BleedingButInternal") 
-                            + module.GetAllDamageByType(player.Character, "Bleeding") >= 24 then require(script.Parent.MovementServer.MobStateHandler).CritEmJohn(player) end
-
-                            if value > 7 then
-                                local velocity = math.max(math.floor(value * 0.75))
-    
-                                _sparkles.new({ CFrame = injuries.Parent.Parent.CFrame }, { Xmin = velocity, Xmax = velocity }, { rate = math.random(1, 2), 
-                                size = 0.07, color = ColorSequence.new(Color3.fromRGB(170, 0, 0),Color3.fromRGB(140, 0, 0)), 
-                                collideable = true, trailLT = 0.02, lightEmission = 0, lifetime = 2, touchedEvent = sss.ServerBindables.Injuries.BloodHitGround }):Emit("Spray")
-    
-                                task.delay(0.8, function()
-                                    local sound = sounds.BleedingDroplets:Clone()
-                                    sound.Parent = char.HumanoidRootPart
-    
-                                    sound:Play()
-    
-                                    task.wait(sound.TimeLength + 0.4)
-    
-                                    sound:Destroy()
-                                end)
-                            end
                         end
                     end
                 end)
-            end)
+            end)--]]
         end
     end)
 end)

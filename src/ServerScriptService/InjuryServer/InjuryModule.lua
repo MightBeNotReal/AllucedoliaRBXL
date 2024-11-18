@@ -1,18 +1,30 @@
 local pls = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local sss = game:GetService("ServerScriptService")
 local rs  = game:GetService("ReplicatedStorage")
 
-local _sparkles = require(rs.SparklesModule)
-local _walkState = require(sss.MovementServer.WalkStateManager)
+local _sh = require(rs.SharedDependencies)
+local _s = require(sss.ServerDependencies)
 
-local _itemHandler = require(sss.ItemServer.ItemHandler)
+local _sparkles, HashSet = _sh.SparklesFactory, _sh.HashSet
+local _walkState, _itemHandler = _s.WalkStateManager, _s.ItemHandler
 
-local currentBleedings = {}
-local currentMildBleedings = {}
+local sounds = rs.Sounds.Injuries
+
+local bleedingCoroutines = {}
+local storedLimbDatas: {LimbData} = {}
 
 local canApplyIntegralBleed = {"Torso", "Head"}
 
 local unrogueRoles = {"SEC", "WRT"}
+
+--* Enums here
+local DamageTypes = {
+    Piercing = 1,
+    NotPiercing = 2,
+    Bleeding = 3,
+    BleedingButInternal = 4
+}
 
 export type InjuryProto = {
     damageType: number,
@@ -21,14 +33,22 @@ export type InjuryProto = {
     bleedingDamageSoft: number,
     plrInflicter: Player,
     target: BasePart,
+    targetData: LimbData,
     targetHum: Humanoid,
     targetPlr: Player,
     bleedingStage: number,
-    credited: boolean,
     direct: boolean,
     mainCause: boolean
 }
 
+export type LimbData = {
+    limb: BasePart,
+    injuries: {InjuryProto},
+    integrity: number,
+    gibbed: boolean
+}
+
+--#region Animating, Flinching and Death Animations
 local AnimationsTable = {
     FlinchLeft = "rbxassetid://19002848037",
     FlinchRight = "rbxassetid://19003415837",
@@ -49,7 +69,7 @@ local LimbHitDebuffs = {} do
         local lookVec = self.targetHum.Parent.HumanoidRootPart.CFrame.LookVector
         local inflicterPosition = self.plrInflicter.Character.HumanoidRootPart.Position
 
-        if lookVec:Dot(inflicterPosition) < -0.17 then return true else return false end
+        return lookVec:Dot(inflicterPosition) < -0.17
     end
 
     LimbHitDebuffs.PlayAnimation = function(self, anim, responseEvent): ()
@@ -86,7 +106,7 @@ local LimbHitDebuffs = {} do
                 thing.Parent = workspace
 
                 thing.CFrame = self.targetPlr.Character["Left Arm"].CFrame + self.targetPlr.Character["Left Arm"].CFrame.LookVector * -2
-                rs.RemoteEvents.Radio.UpdateAnimations:FireClient(self.targetPlr)
+                rs.RemoteEvents.Radio.UpdateAnimations:FireClient(self.targetPlr, "RadioDropped")
             end
             
             rs.RemoteEvents.Weapons.PlayLocalAnimEvent:FireClient(self.targetPlr, "HandOccupy", "Stop", { transitionTime = 0.4 })
@@ -137,7 +157,7 @@ local LimbHitDebuffs = {} do
             LimbHitDebuffs.PlayAnimation(self, "PainRLeg", coolEvent)
         end
 
-        coolEvent.OnServerEvent:Once(function(player) _walkState.ChangeWalkSpeed(player, 16) end)
+        coolEvent.OnServerEvent:Once(function(player) _walkState.ChangeWalkSpeed(player, 16) coolEvent:Destroy() end)
 
         _walkState.ChangeWalkSpeed(self.targetPlr, 0)
         _walkState.AddDebounce(self.targetPlr, 21)
@@ -150,19 +170,16 @@ local LimbHitDebuffs = {} do
         LimbHitDebuffs.PlayAnimation(self, "FlinchTorso")
     end
 end
+--#endregion
 
+--#region Helpers
 local InjuriesHelpers = {} do
     function InjuriesHelpers.GetAllDamageForBody(body: Model): number
         if body == nil then return 0 end
 
         local damage = 0
         for _, v in pairs(body:GetChildren()) do
-            local limbData = v:FindFirstChild("LimbData")
-            if not limbData then continue end
-
-            for _, vv in limbData.InjuriesList:GetChildren() do
-                damage += vv.Value
-            end
+            damage += InjuriesHelpers.GetAllDamageForLimb(v)
         end
 
         return damage
@@ -173,13 +190,7 @@ local InjuriesHelpers = {} do
 
         local damage = 0
         for _, v in pairs(body:GetChildren()) do
-            local limbData = v:FindFirstChild("LimbData")
-            if not limbData then continue end
-
-            for _, vv in limbData.InjuriesList:GetChildren() do
-                if vv.Name ~= type then continue end
-                damage += vv.Value
-            end
+            damage += InjuriesHelpers.GetAllDamageForLimbByType(v, type)
         end
 
         return damage
@@ -188,18 +199,62 @@ local InjuriesHelpers = {} do
     function InjuriesHelpers.GetAllDamageForLimb(limb: BasePart): number
         local damage = 0
 
-        local limbData = limb:FindFirstChild("LimbData")
+        local limbData = storedLimbDatas[limb]
         if not limbData then return 0 end
 
-        for _, vv in limbData.InjuriesList:GetChildren() do
-            if vv.Name == "NotPiercing" then
-                damage += vv.Value * 1.75
-            elseif vv.Name == "Piercing" then
-                damage += vv.Value * 0.8
-            else continue end
+        for _, vv: InjuryProto in ipairs(limbData.injuries) do
+            if vv.damageType == DamageTypes["NotPiercing"] then
+                damage += vv.damage * 1.75
+            elseif vv.damageType == DamageTypes["Piercing"] then
+                damage += vv.damage * 0.8
+            else damage += vv.damage end
         end
 
         return damage
+    end
+
+    function InjuriesHelpers.GetAllDamageForLimbByType(limb: BasePart, type: string): number
+        local damage = 0
+
+        local limbData = storedLimbDatas[limb]
+        if not limbData then return 0 end
+
+        for _, vv: InjuryProto in ipairs(limbData.injuries) do
+            if vv.damageType ~= DamageTypes[type] then continue end
+            if vv.damageType == DamageTypes["NotPiercing"] then
+                damage += vv.damage * 1.75
+            elseif vv.damageType == DamageTypes["Piercing"] then
+                damage += vv.damage * 0.8
+            else damage += vv.damage end
+        end
+
+        return damage
+    end
+
+    function InjuriesHelpers.GetBleedingForLimb(limb: BasePart): number
+        local damage = 0
+
+        local limbData = storedLimbDatas[limb]
+        if not limbData then return 0 end
+
+        for _, vv: InjuryProto in ipairs(limbData.injuries) do
+            if vv.damageType == DamageTypes["Bleeding"] then
+                damage += vv.bleedingDamageSoft
+            end
+        end
+    end
+
+    function InjuriesHelpers.GetInternalBleeding(body: Model): number
+        local damage = 0
+
+        local torsoLimbData, headLimbData = storedLimbDatas[body.Torso], storedLimbDatas[body.Head]
+        if not torsoLimbData or not headLimbData then return end
+
+        for _, vv: InjuryProto in ipairs(torsoLimbData.injuries) do
+            if vv.damageType == DamageTypes["BleedingButInternal"] then
+                damage += vv.bleedingDamage
+            end 
+        end
     end
 
     function InjuriesHelpers.GetLimbType(limb: BasePart): string
@@ -211,98 +266,93 @@ local InjuriesHelpers = {} do
         return "Torso"
     end
 
-    function InjuriesHelpers.UpdateBleedingInternalStage(bleeding): ()
-        if (bleeding.target == nil or bleeding.targetHum.Health <= 0) and currentBleedings[bleeding] ~= nil then 
-            currentBleedings[bleeding] = nil
-            return 
+    function InjuriesHelpers.UpdateWoundBleed(injury: InjuryProto)
+        bleedingCoroutines[injury] = nil
+
+        injury.bleedingStage += 1
+        if injury.damageType == DamageTypes["Bleeding"] and injury.bleedingStage > 4 then return end
+
+        if injury.damageType == DamageTypes["Bleeding"] then
+            injury.bleedingDamageSoft += math.random(-(injury.bleedingDamageSoft / 8), injury.bleedingDamageSoft  / 8)
+        else injury.bleedingDamage *= math.random(1.1, 1.5) end
+
+        if injury.targetPlr ~= nil then
+            rs.RemoteEvents.Injuries.InjuryCreated:FireClient(injury.targetPlr, "Bleeding", { 
+                BleedingButInternal = InjuriesHelpers.GetInternalBleeding(injury.targetPlr.Character), 
+                Bleeding = InjuriesHelpers.GetAllDamageByType(injury.targetPlr.Character, "Bleeding") })
         end
 
-        local injuryValue = bleeding.target.LimbData.InjuriesList:FindFirstChild("BleedingButInternal")
-        currentBleedings[bleeding] = task.spawn(function()
-            task.wait(bleeding.target.LimbData.LimbIntegrity.Value / bleeding.damage)
+        if injury.damageType == DamageTypes["Bleeding"] and injury.damage > 7 then
+            local velocity = math.clamp(math.floor(injury.damage * 0.75), 4, 11)
 
-            bleeding.bleedingStage += 1
+            _sparkles.new({ CFrame = injury.target.CFrame }, { Xmin = velocity, Xmax = velocity + math.random(1, 4) }, { 
+                rate = math.random(4, math.clamp(injury.damage, 4, 12)), 
+                size = 0.07, 
+                color = ColorSequence.new(Color3.fromRGB(170, 0, 0),Color3.fromRGB(140, 0, 0)), 
+                client = injury.targetPlr,
+                collideable = true, 
+                trailLT = 0.07, lightEmission = 0, lifetime = 2, 
+                touchedEvent = sss.ServerBindables.Injuries.BloodHitGround 
+            }):Emit("Spray")
 
-            local updates = math.random(6, 12)
-            for _ = 1, updates do
-                if injuryValue == nil then return end
+            task.delay(0.8, function()
+                local sound = sounds.BleedingDroplets:Clone()
+                sound.Parent = injury.target
 
-                injuryValue.Value += (bleeding.bleedingDamage / updates) + math.random(-(bleeding.bleedingDamage / (updates * 8)), bleeding.bleedingDamage  / (updates * 8))
-        
-                local causeOfDeath = bleeding.target.Parent:FindFirstChild("CauseOfDeath")
-                if causeOfDeath then
-                    causeOfDeath.Value = "Bleeding"
-                end
+                sound:Play()
 
-                if InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent) >= 100 then InjuriesHelpers.CreditKills(bleeding) end
-                bleeding.targetHum.Health = bleeding.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent)
-    
-                task.wait(math.random(5, 14))
-            end
+                task.wait(sound.TimeLength + 0.4)
 
-            bleeding.bleedingDamage *= 1.4
-            InjuriesHelpers.UpdateBleedingInternalStage(bleeding)
-        end)
+                sound:Destroy()
+            end)
+        end
+        -- TODO: The funny internal bleeding animation
+
+        InjuriesHelpers.UpdateBleeding(injury.target.Parent)
+        bleedingCoroutines[injury] = 2.4 * (injury.targetData.integrity / (injury.bleedingDamageSoft + injury.bleedingDamage))
     end
 
-    function InjuriesHelpers.UpdateBleedingStage(bleeding): ()
-        if (bleeding.target == nil or bleeding.targetHum.Health <= 0) and currentMildBleedings[bleeding] ~= nil then 
-            currentMildBleedings[bleeding] = nil
-            return 
-        end
+    function InjuriesHelpers.UpdateBleeding(body: Model)
+        local bodyBleedingDamage = 0
+        local integralBleeding = InjuriesHelpers.GetInternalBleeding(body)
 
-        if bleeding.bleedingStage > 4 then
-            task.cancel(currentMildBleedings[bleeding])
-            currentMildBleedings[bleeding] = nil
-            return
-        end
-
-        local injuryValue = bleeding.target.LimbData.InjuriesList:FindFirstChild("Bleeding")
-        currentMildBleedings[bleeding] = task.spawn(function()
-            task.wait(bleeding.target.LimbData.LimbIntegrity.Value / bleeding.damage)
-            bleeding.bleedingStage += 1
-
-            local updates = math.random(6, 12)
-            for _ = 1, updates do
-                if injuryValue == nil then break end
-
-                injuryValue.Value += (bleeding.bleedingDamageSoft / updates) + math.random(-(bleeding.bleedingDamageSoft / (updates * 8)), bleeding.bleedingDamageSoft  / (updates * 8))
+        for _, v in pairs(body:GetChildren()) do bodyBleedingDamage += InjuriesHelpers.GetBleedingForLimb(v) end
         
-                local causeOfDeath = bleeding.target.Parent:FindFirstChild("CauseOfDeath")
-                if causeOfDeath then
-                    causeOfDeath.Value = "Bleeding"
-                end
+        local causeOfDeath = body:FindFirstChild("CauseOfDeath")
+        if causeOfDeath then
+            if integralBleeding > bodyBleedingDamage then 
+                causeOfDeath.Value = "IntegralDamage"
+            else causeOfDeath.Value = "Bleeding" end
+        end
 
-                if InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent) >= 100 then InjuriesHelpers.CreditKills(bleeding) end
-                bleeding.targetHum.Health = bleeding.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(bleeding.target.Parent)
-    
-                task.wait(math.random(5, 14))
-            end
+        bodyBleedingDamage += integralBleeding
 
-            bleeding.bleedingDamageSoft *= math.random(0.67, 1.32)
-            InjuriesHelpers.UpdateBleedingStage(bleeding)
-        end)
+        if InjuriesHelpers.GetAllDamageForBody(body) >= 100 then InjuriesHelpers.CreditKills(pls:GetPlayerFromCharacter(body)) end
+        body.Humanoid.Health = body.Humanoid.MaxHealth - InjuriesHelpers.GetAllDamageForBody(body)
     end
+
+    RunService.Heartbeat:Connect(function(deltaTime)
+        for i, v in ipairs(bleedingCoroutines) do
+            bleedingCoroutines[i] -= deltaTime
+            if v <= 0 then task.spawn(InjuriesHelpers.UpdateWoundBleed(i)) end
+        end
+    end)
 
     function InjuriesHelpers.CreateRecentHitBleeding(bleeding): ()
-        local bleedsAmount = 0
-        if bleeding.bleedingDamageSoft ~= nil then
-            bleedsAmount += bleeding.bleedingDamageSoft
-        end
-
-        if bleeding.bleedingDamage ~= nil then
-            bleedsAmount += bleeding.bleedingDamage
-        end
-
-        task.spawn(function()
-            for _ = bleedsAmount, 0, -1 do
-                _sparkles.new({ CFrame = bleeding.target.CFrame }, { Xmin = 7, Xmax = 9 }, { rate = math.random(1, 2), 
-                size = 0.07, color = ColorSequence.new(Color3.fromRGB(170, 0, 0), Color3.fromRGB(140, 0, 0)), collideable = true, 
-                lightEmission = 0, trailLT = 0.07, lifetime = 2, touchedEvent = sss.ServerBindables.Injuries.BloodHitGround, client = bleeding.targetPlr }):Emit("Spray")
+        local bleedsAmount = bleeding.bleedingDamageSoft + bleeding.bleedingDamage
+        for _ = bleedsAmount, 0, -1 do
+            _sparkles.new({ CFrame = bleeding.target.CFrame }, { Xmin = 7, Xmax = 9 }, { 
+                rate = math.random(1, 2), 
+                size = 0.07, 
+                color = ColorSequence.new(Color3.fromRGB(170, 0, 0), Color3.fromRGB(140, 0, 0)), 
+                client = bleeding.targetPlr,
+                collideable = true, 
+                lightEmission = 0, trailLT = 0.07, lifetime = 2, 
+                touchedEvent = sss.ServerBindables.Injuries.BloodHitGround
+            }):Emit("Spray")
                 
-                task.wait(math.clamp(bleedsAmount / (bleeding.targetHum.MaxHealth - bleeding.targetHum.Health), 0.4, 8))
-            end
-        end)
+            task.wait(math.clamp(bleedsAmount / (bleeding.targetHum.MaxHealth - bleeding.targetHum.Health), 0.4, 2.7))
+        end
     end
 
     function InjuriesHelpers.CreditKills(cause): ()
@@ -342,7 +392,9 @@ local InjuriesHelpers = {} do
         end
     end
 end
+--#endregion
 
+--#region Damaging, Public API
 local InjuryApplying = {} do
     InjuryApplying[1] = function(self): ()
         local injuryValue = self.target.LimbData.InjuriesList:FindFirstChild("Piercing")
@@ -410,79 +462,51 @@ local InjuryApplying = {} do
     end
 
     InjuryApplying[3] = function(self): ()
-        local modifier = 1
-        if currentMildBleedings[self.target] ~= nil then 
-            modifier = currentMildBleedings[self.target][1].bleedingStage
-            task.cancel(currentMildBleedings[self.target][2])
-        end
-
         InjuriesHelpers.CreateRecentHitBleeding(self)
 
-        currentMildBleedings[self.target] = { self, task.spawn(function()
-            self.bleedingStage = 1
+        self.targetData:Add(self)
+        self.bleedingStage = 1
 
-            task.wait(2.4)
+        if self.damage > 7 then
+            local velocity = math.clamp(math.floor(self.damage * 0.75), 4, 11)
 
-            local updates = math.random(6, 12)
-            for i = 1, updates do
-                task.wait(math.random(6, 12))
+            _sparkles.new({ CFrame = self.target.CFrame }, { Xmin = velocity, Xmax = velocity + math.random(1, 4) }, { 
+                rate = math.random(4, math.clamp(self.damage, 4, 12)), 
+                size = 0.07, 
+                color = ColorSequence.new(Color3.fromRGB(170, 0, 0),Color3.fromRGB(140, 0, 0)), 
+                client = self.targetPlr,
+                collideable = true, 
+                trailLT = 0.07, lightEmission = 0, lifetime = 2, 
+                touchedEvent = sss.ServerBindables.Injuries.BloodHitGround 
+            }):Emit("Spray")
 
-                local injuryValue = self.target.LimbData.InjuriesList:FindFirstChild("Bleeding")
-                if not injuryValue then
-                    injuryValue = Instance.new("NumberValue", self.target.LimbData.InjuriesList)
-                    injuryValue.Name = "Bleeding"
-                end
-            
-                injuryValue.Value += (self.bleedingDamageSoft / updates) + math.random(-(self.bleedingDamageSoft / (updates * 8)), self.bleedingDamageSoft  / (updates * 8)) * modifier
-                
-                local causeOfDeath = self.target.Parent:FindFirstChild("CauseOfDeath")
-                if causeOfDeath and i ~= 1 then
-                    causeOfDeath.Value = "Bleeding"
-                end
+            task.delay(0.8, function()
+                local sound = sounds.BleedingDroplets:Clone()
+                sound.Parent = self.target
 
-                if InjuriesHelpers.GetAllDamageForBody(self.target.Parent) >= 100 then InjuriesHelpers.CreditKills(self) end
-                self.targetHum.Health = self.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(self.target.Parent)
-            end
-        
-            InjuriesHelpers.UpdateBleedingStage(self)
-        end)}
+                sound:Play()
+
+                task.wait(sound.TimeLength + 0.4)
+
+                sound:Destroy()
+            end)
+        end
+
+        InjuriesHelpers.UpdateBleeding(self.target.Parent)
+        bleedingCoroutines[self] = 2.4 * (self.targetData.integrity / (self.bleedingDamageSoft + self.bleedingDamage))
     end
 
     InjuryApplying[4] = function(self): ()
-        local modifier = 1
-        if currentBleedings[self.target] ~= nil then 
-            modifier = currentBleedings[self.target][1].bleedingStage
-            task.cancel(currentBleedings[self.target][2])
-        end
-
         InjuriesHelpers.CreateRecentHitBleeding(self)
 
-        currentBleedings[self.target] = { self, task.spawn(function()
-            task.wait(math.random(6, 12))
+        self.targetData:Add(self)
+        self.bleedingStage = 1
 
-            self.bleedingStage = 1  
+        --! if damage very big make some cool animation where you hurty hurty organ damage yeah COOL VIOLENCE HERE
+        -- TODO
 
-            local updates = math.random(6, 12)
-            for i = 1, updates do
-                local injuryValue = self.target.LimbData.InjuriesList:FindFirstChild("BleedingButInternal")
-                if not injuryValue then
-                    injuryValue = Instance.new("NumberValue", self.target.LimbData.InjuriesList)
-                    injuryValue.Name = "BleedingButInternal"
-                end
-            
-                injuryValue.Value += (self.bleedingDamage / updates) + math.random(-(self.bleedingDamage / (updates * 8)), self.bleedingDamage  / (updates * 8)) * modifier
-            
-                local causeOfDeath = self.target.Parent:FindFirstChild("CauseOfDeath")
-                if causeOfDeath and i ~= 1 then
-                    causeOfDeath.Value = "Bleeding"
-                end
-
-                if InjuriesHelpers.GetAllDamageForBody(self.target.Parent) >= 100 then InjuriesHelpers.CreditKills(self) end
-                self.targetHum.Health = self.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(self.target.Parent)
-            end
-        
-            InjuriesHelpers.UpdateBleedingInternalStage(self)
-        end)}
+        InjuriesHelpers.UpdateBleeding(self.target.Parent)
+        bleedingCoroutines[self] = 2.4 * (self.targetData.integrity / (self.bleedingDamageSoft + self.bleedingDamage))
     end
 end
 
@@ -497,11 +521,11 @@ local InjuriesActions = {} do
     }
 
     function InjuriesActions.CreateInjury(damageType: number, damage: number, plrInflicter: Player, target: BasePart, mainCause): InjuryProto
-        if target == nil or not target.Parent:FindFirstChildOfClass("Humanoid") or not target:FindFirstChild("LimbData") then return end
+        if not target.Parent:FindFirstChildOfClass("Humanoid") then return end
 
         local self = setmetatable({}, InjuriesActions)
 
-        self.targetHum = target.Parent:FindFirstChildOfClass("Humanoid")
+        self.targetHum = target.Parent.Humanoid
         self.targetPlr = pls:GetPlayerFromCharacter(target.Parent)
 
         self.damage = damage
@@ -512,10 +536,9 @@ local InjuriesActions = {} do
 
         self.plrInflicter = plrInflicter
         self.target = target
+        self.targetData = storedLimbDatas[target]
+        if not self.targetData then return nil end
 
-        self.bleedingStage = 0
-
-        self.credited = false
         if self.damageType < 3 then self.direct = true else self.direct = false end
 
         self.mainCause = mainCause
@@ -525,21 +548,34 @@ local InjuriesActions = {} do
         return self
     end
 
+    function InjuriesActions.RegisterLimb(limb: BasePart, integrity: number): LimbData
+        local self = setmetatable({
+            limb = limb,
+            
+            injuries = HashSet.New(),
+            integrity = integrity or 50,
+
+            gibbed = false
+        }, InjuriesActions)
+        storedLimbDatas[limb] = self
+
+        return self
+    end
+
     function InjuriesActions.BodyFallSound(plrTarget: Player): ()
-        local events = {}
-
         local char = plrTarget.Character
-        if char == nil then return end
+        if not char then return end
 
-        for _, v in char:GetChildren() do
+        local events = HashSet.New()
+        for _, v in pairs(char:GetChildren()) do
             if v:IsA("BasePart") then
-                table.insert(events, v.Touched:Connect(function(_)
+                events:Add(v.Touched:Connect(function()
                     local sound = rs.Sounds.Injuries.BodyImpact["BodyImpact".. math.random(1, 5)]:Clone()
                     sound.Parent = v
 
                     sound:Play()
 
-                    for _, vv in events do vv:Disconnect() end
+                    for _, vv in ipairs(events) do vv:Disconnect() end
 
                     sound.Played:Wait()
                     sound:Destroy()
@@ -564,5 +600,6 @@ local InjuriesActions = {} do
         return InjuriesHelpers.GetLimbType(limb)
     end
 end
+--#endregion
 
 return InjuriesActions

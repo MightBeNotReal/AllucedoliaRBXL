@@ -1798,7 +1798,7 @@ local WeaponHandler = {} do
                             thing.Parent = workspace
 
                             thing.CFrame = target.Character["Left Arm"].CFrame + target.Character["Left Arm"].CFrame.LookVector * -2
-                            rs.RemoteEvents.Radio.UpdateAnimations:FireClient(target)
+                            rs.RemoteEvents.Radio.UpdateAnimations:FireClient(target, "RadioDropped")
                         end
                         
                         rs.RemoteEvents.Weapons.PlayLocalAnimEvent:FireClient(target, "HandOccupy", "Stop", { transitionTime = 0.4 })
