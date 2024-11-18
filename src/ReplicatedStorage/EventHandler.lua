@@ -111,7 +111,7 @@ end
 function Module.UnpackService(service: Service | string, owner: "Server"): {}
     for _, v in ipairs(services) do
         local compares = {v.serviceName, v}
-        if compares[service] then return v.APITable end
+        if compares[service] and v.owner == owner then return v.APITable end
     end
 
     warn("No Service found to unpack. serviceName: ".. serviceName.. " // owner: ".. owner)
