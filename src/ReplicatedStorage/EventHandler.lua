@@ -28,8 +28,8 @@ export type Service = {
     handlerFolder: Folder,
     APITable: table,
 
-    givenPromises: table,
-    takenPromises: table
+    givenPromises: {EventPromise},
+    takenPromises: {EventPromise}
 }
 
 export type EventPromise = {
