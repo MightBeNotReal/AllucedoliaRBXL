@@ -34,6 +34,7 @@ export type Service = {
 
 export type EventPromise = {
     promiseName: string,
+    callback: any,
 
     givenBy: Service,
     takenBy: {},
