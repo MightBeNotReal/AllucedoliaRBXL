@@ -41,33 +41,6 @@ export type EventPromise = {
     owner: string
 }
 
-export type SEventPromise = {
-    promiseName: string,
-
-    givenBy: Service,
-    takenBy: {},
-
-    owner: string
-}
-
-export type ValuePromise = {
-    promiseName: string,
-
-    updatedAt: Service,
-    updatedBy: Service,
-
-    updateCallback: any
-}
-
-export type SValuePromise = {
-    promiseName: string,
-
-    updatedAt: Service,
-    updatedBy: Service,
-
-    updateCallback: any
-}
-
 local HashSet = Module.SharedDependencies.HashSet
 
 local services: {Service} = HashSet.New()
@@ -149,7 +122,7 @@ function Module:GivePromise(promiseName: string, owner: "Server"): SEventPromise
     return promise
 end
 
-function Module:TakeEventPromise(takeFrom: Service | string, promiseName: string)
+function Module:TakePromise(takeFrom: Service | string, promiseName: string)
     if type(takeFrom) == "string" then takeFrom = Module.GetService(takeFrom) end
     if not takeFrom then error("No Service Instance to take a Promise from.") end
 
@@ -160,14 +133,6 @@ function Module:TakeEventPromise(takeFrom: Service | string, promiseName: string
     self.takenPromises:Add(promise)
 end
 
-function Module:TakeSEventPromise(): SEventPromise
-    
-end
-
-function Module:TakeValuePromise(): ValuePromise
-    
-end
-
 function Module:FirePromise(promiseName: string, ...)
     local promise: EventPromise = nil
     for _, v in ipairs(self.givenPromises) do if v.promiseName == promiseName then promise = v end end
@@ -176,7 +141,7 @@ function Module:FirePromise(promiseName: string, ...)
     for _, callback in pairs(promise.takenBy) do callback(...) end
 end
 
-function Module:Connect(promiseName: string, callback)
+function Module:handle(promiseName: string, callback)
     local promise: EventPromise = nil
     for _, v in ipairs(self.takenPromises) do if v.promiseName == promiseName then promise = v end end
     if not promise then error("No Promise to execute.") end
