@@ -108,6 +108,16 @@ function Module.GetService(serviceName: string, owner: "Server"): Service
     return nil
 end
 
+function Module.UnpackService(service: Service | string, owner: "Server"): {}
+    for _, v in ipairs(services) do
+        local compares = {v.serviceName, v}
+        if compares[service] then return v.APITable end
+    end
+
+    warn("No Service found to unpack. serviceName: ".. serviceName.. " // owner: ".. owner)
+    return nil
+end
+
 function Module:GivePromise(promiseName: string, owner: "Server")
     local promise = {
         promiseName = promiseName,
@@ -139,7 +149,7 @@ function Module:FirePromise(promiseName: string, ...)
     if not promise then error("No Promise to fire.") end
 
     for _, callback in pairs(promise.takenBy) do
-        
+        if callback ~= nil then callback(...) end
     end
 end
 
