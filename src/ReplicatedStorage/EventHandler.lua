@@ -108,7 +108,7 @@ function Module.GetService(serviceName: string, owner: "Server"): Service
     return nil
 end
 
-function Module:GivePromise(promiseName: string, owner: "Server"): EventPromise
+function Module:GivePromise(promiseName: string, owner: "Server")
     local promise = {
         promiseName = promiseName,
         callback = nil,
@@ -120,10 +120,9 @@ function Module:GivePromise(promiseName: string, owner: "Server"): EventPromise
     }
 
     self.givenPromises:Add(promise)
-    return promise
 end
 
-function Module:TakePromise(takeFrom: Service | string, promiseName: string): EventPromise
+function Module:TakePromise(takeFrom: Service | string, promiseName: string)
     if type(takeFrom) == "string" then takeFrom = Module.GetService(takeFrom) end
     if not takeFrom then error("No Service Instance to take a Promise from.") end
 
@@ -139,7 +138,9 @@ function Module:FirePromise(promiseName: string, ...)
     for _, v in ipairs(self.givenPromises) do if v.promiseName == promiseName then promise = v end end
     if not promise then error("No Promise to fire.") end
 
-    for _, callback in pairs(promise.takenBy) do callback(...) end
+    for _, callback in pairs(promise.takenBy) do
+        
+    end
 end
 
 function Module:handle(promiseName: string, callback)
