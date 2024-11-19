@@ -4,29 +4,15 @@ Module.__index = Module
 local rns = game:GetService("RunService")
 local rs = game:GetService("ReplicatedStorage")
 
-Module.SharedDependencies = {
-    -- Visual Effects Dependencies
-    AnimationsFactory = require(rs.VisualEffects.AnimatingModule),
-    SparklesFactory = require(rs.VisualEffects.SparklesModule),
-    CameraShake = require(rs.VisualEffects.CameraShake),
-    
-    -- UI Effects Dependecies
-    TypewriterEffects = require(rs.UIEffects.TypewriterEffects),
-    StaticEffects = require(rs.UIEffects.StaticModule),
-    CSNS = require(rs.UIEffects.CSNSModule),
-
-    -- Performance Dependencies
-    LightDetector = require(rs.Performance.LightDetectorModule),
-    HashSet = require(rs.Performance.WeLoveTableOptimisation),
-}
+local HashSet = require(rs.Utilities.WeLoveTableOptimisation)
 
 export type Service = {
     serviceName: string,
     owner: string,
     plrOwner: Player,
 
-    handlerFolder: Folder,
     APITable: table,
+    Initialised: boolean,
 
     givenPromises: {EventPromise},
     takenPromises: {EventPromise}
@@ -42,29 +28,24 @@ export type EventPromise = {
     owner: string
 }
 
-local HashSet = Module.SharedDependencies.HashSet
-
 local services: {Service} = HashSet.New()
 
-local promisesFolder = Instance.new("Folder", rs)
-promisesFolder.Name = "Promises"
+function Module:Init(resources: {})
+    self.APITable = resources
+    self.Initialised = true
+end
 
-function Module.RegisterClientService(player: Player, serviceName: string, publicAPI: table): Service
+function Module.RegisterClientService(player: Player, serviceName: string): Service
     if rns:IsServer() then error("Use Module.RegisterService instead for server services.") end
     if not player then error("Client Service can't be registered without a player specified.") end
     if type(serviceName) ~= "string" then error("Service Name must be a string.") end
-    if type(publicAPI) ~= "table" then error("Only tables are allowed to be passed as API.") end
-
-    local folder = Instance.new("Folder", promisesFolder)
-    folder.Name = serviceName
 
     local self = setmetatable({
         serviceName = serviceName,
         owner = player.Name,
         plrOwner = player,
 
-        handlerFolder = folder,
-        APITable = publicAPI,
+        APITable = {},
 
         givenPromises = HashSet.New(),
         takenPromises = HashSet.New(),
@@ -75,20 +56,18 @@ function Module.RegisterClientService(player: Player, serviceName: string, publi
     return self
 end
 
-function Module.RegisterService(serviceName: string, publicAPI: table): Service
+function Module.RegisterService(serviceName: string, children: {string}): Service
     if rns:IsClient() then error("Use Module.RegisterClientService instead for client services.") end
     if type(serviceName) ~= "string" then error("Service Name must be a string.") end
-    if type(publicAPI) ~= "table" then error("Only tables are allowed to be passed as API.") end
-
-    local folder = Instance.new("Folder", promisesFolder)
-    folder.Name = serviceName
 
     local self = setmetatable({
         serviceName = serviceName,
         owner = "Server",
 
-        handlerFolder = folder,
-        APITable = publicAPI,
+        children = children,
+
+        APITable = {},
+        Initialised = false,
 
         givenPromises = HashSet.New(),
         takenPromises = HashSet.New()
@@ -111,10 +90,26 @@ end
 function Module.UnpackService(service: Service | string, owner: "Server"): {}
     for _, v in ipairs(services) do
         local compares = {v.serviceName, v}
-        if compares[service] and v.owner == owner then return v.APITable end
+        if compares[service] and v.owner == owner then
+            if owner == "Server" and not v.Initialised then
+                repeat task.wait()
+                until v.Initialised
+            end 
+
+            local API = HashSet.New()
+            for _, vv in v.children do
+                for _, vvv in Module.UnpackService(vv) do API:Add(vvv) end
+            end     
+
+            for _, vvv in v.APITable do API:Add(vvv) end
+
+            return API
+        end
     end
 
-    warn("No Service found to unpack. serviceName: ".. serviceName.. " // owner: ".. owner)
+    if type(service) == "string" then warn("No Service found to unpack. serviceName: ".. service.. " // owner: ".. owner)
+    else warn("No Service found to unpack. serviceName: ".. service.serviceName.. " // owner: ".. owner) end
+    
     return nil
 end
 
@@ -132,15 +127,21 @@ function Module:GivePromise(promiseName: string, owner: "Server")
     self.givenPromises:Add(promise)
 end
 
-function Module:TakePromise(takeFrom: Service | string, promiseName: string)
+function Module:TakePromise(takeFrom: Service | string, promiseName: string, callback)
     if type(takeFrom) == "string" then takeFrom = Module.GetService(takeFrom) end
     if not takeFrom then error("No Service Instance to take a Promise from.") end
+
+    if takeFrom.owner == "Server" and not takeFrom.Initialised then
+        repeat task.wait()
+        until takeFrom.Initialised
+    end
 
     local promise: EventPromise = nil
     for _, v in ipairs(takeFrom.givenPromises) do if v.promiseName == promiseName then promise = v end end
     if not promise then error("No Promise to take.") end
 
     self.takenPromises:Add(promise)
+    promise.takenBy[self] = callback
 end
 
 function Module:FirePromise(promiseName: string, ...)
@@ -153,12 +154,14 @@ function Module:FirePromise(promiseName: string, ...)
     end
 end
 
-function Module:handle(promiseName: string, callback)
+function Module:FirePromiseExclusively(client: Player, promiseName: string, ...)
     local promise: EventPromise = nil
-    for _, v in ipairs(self.takenPromises) do if v.promiseName == promiseName then promise = v end end
-    if not promise then error("No Promise to execute.") end
+    for _, v in ipairs(self.givenPromises) do if v.promiseName == promiseName then promise = v end end
+    if not promise then error("No Promise to fire.") end
 
-    promise.takenBy[self] = callback
+    for service, callback in pairs(promise.takenBy) do
+        if callback ~= nil and service.plrOwner == client then callback(...) end
+    end
 end
 
 function Module:kill(promise: string)

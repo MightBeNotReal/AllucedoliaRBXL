@@ -3,11 +3,18 @@ local RunService = game:GetService("RunService")
 local sss = game:GetService("ServerScriptService")
 local rs  = game:GetService("ReplicatedStorage")
 
-local _sh = require(rs.SharedDependencies)
-local _s = require(sss.ServerDependencies)
+local _ = require(rs.TheGreatHandler)
+local service = _.RegisterService("Injuries.Handling")
 
-local _sparkles, HashSet = _sh.SparklesFactory, _sh.HashSet
-local _walkState, _itemHandler = _s.WalkStateManager, _s.ItemHandler
+local unpack = task.spawn(_.UnpackService())
+
+local _sparkles = unpack("SparklesFactory")
+local HashSet = unpack("HashSet")
+
+local _walkState = unpack("WalkStateManager")
+local _itemHandler = unpack("Items")
+
+local _pewpewHandler = unpack("Weapons")
 
 local sounds = rs.Sounds.Injuries
 
@@ -82,7 +89,7 @@ local LimbHitDebuffs = {} do
         animating.new:FireClient(self.targetPlr, anim, AnimationsTable[anim], self.targetHum.Animator, {
             speed = speed, eventCallback = 1, responseEvent = responseEvent, priority = Enum.AnimationPriority.Action2 })
 
-        animating.Play:FireClient(self.targetPlr, anim, 0)
+        animating.Play:FireClient(self.targetPlr, anim, 0.01 / speed)
     end
 
     LimbHitDebuffs["Arm"] = function(self, left): ()
@@ -97,7 +104,7 @@ local LimbHitDebuffs = {} do
 
                 thing.CanCollide = true
                 thing.CFrame = self.targetPlr.Character["Left Arm"].CFrame + self.targetPlr.Character["Left Arm"].CFrame.LookVector * -2
-                rs.RemoteEvents.ItemActions.FlashLightAnimation:FireClient(self.targetPlr)
+                service:FirePromiseExclusively(self.targetPlr, "FlashlightDropped")
                 
             elseif self.targetPlr.Character:FindFirstChild("RadioInhand") then
                 thing = self.targetPlr.Character.RadioInhand
@@ -106,7 +113,7 @@ local LimbHitDebuffs = {} do
                 thing.Parent = workspace
 
                 thing.CFrame = self.targetPlr.Character["Left Arm"].CFrame + self.targetPlr.Character["Left Arm"].CFrame.LookVector * -2
-                rs.RemoteEvents.Radio.UpdateAnimations:FireClient(self.targetPlr, "RadioDropped")
+                service:FirePromiseExclusively(self.targetPlr, "RadioDropped")
             end
             
             rs.RemoteEvents.Weapons.PlayLocalAnimEvent:FireClient(self.targetPlr, "HandOccupy", "Stop", { transitionTime = 0.4 })
@@ -119,16 +126,16 @@ local LimbHitDebuffs = {} do
 
             if thing then thing.Velocity = self.targetPlr.Character.HumanoidRootPart.CFrame.RightVector * -7 end
 
+            service:FirePromiseExclusively(self.targetPlr, "Flinch", "LArm")
             LimbHitDebuffs.PlayAnimation(self, "FlinchLeft")
             task.delay(0.8, function() LimbHitDebuffs.PlayAnimation(self, "PainLArm") end)
-
-            rs.RemoteEvents.Weapons.UpdateGunningState:FireClient(self.targetPlr, "Tough")
+            
+            service:FirePromiseExclusively(self.targetPlr, "GunningStateUpdated", "Tough")
 
             local model = self.targetPlr.InHand:FindFirstChildOfClass("Model")
             if model then 
                 if model:FindFirstChild("Data") == nil then _itemHandler.DropItemsAndReset(self.targetPlr)
                 else
-                    local _pewpewHandler = require(sss.WeaponsServer.WeaponsHandler)
                     _pewpewHandler.ResetAnimations(self.targetPlr, self.targetPlr.Character:FindFirstChildOfClass("Tool"))
 
                     if require(model.Data).Aiming then _pewpewHandler.HandleAiming(self.targetPlr, self.targetPlr.Character:FindFirstChildOfClass("Tool"), false) end
@@ -139,6 +146,7 @@ local LimbHitDebuffs = {} do
             else _itemHandler.DropItemsAndReset(self.targetPlr) end
         else
             _itemHandler.DropItemsAndReset(self.targetPlr)
+            service:FirePromiseExclusively(self.targetPlr, "Flinch", "RArm")
             LimbHitDebuffs.PlayAnimation(self, "FlinchRight")
             task.delay(0.8, function() LimbHitDebuffs.PlayAnimation(self, "PainRArm") end)
         end 
@@ -150,9 +158,11 @@ local LimbHitDebuffs = {} do
         local coolEvent = Instance.new("RemoteEvent", rs)
 
         if left then
+            service:FirePromiseExclusively(self.targetPlr, "Flinch", "LLeg")
             LimbHitDebuffs.PlayAnimation(self, "FlinchLeft")
             LimbHitDebuffs.PlayAnimation(self, "PainLLeg", coolEvent)
         else
+            service:FirePromiseExclusively(self.targetPlr, "Flinch", "RLeg")
             LimbHitDebuffs.PlayAnimation(self, "FlinchRight")
             LimbHitDebuffs.PlayAnimation(self, "PainRLeg", coolEvent)
         end
@@ -167,6 +177,7 @@ local LimbHitDebuffs = {} do
         if _walkState.GetWalkState(self.targetPlr) == 2 or _walkState.GetWalkState(self.targetPlr) == 3 then _walkState.UpdateRunningState(self.targetPlr) end
 
         _walkState.AddDebounce(self.targetPlr, 12)
+        service:FirePromiseExclusively(self.targetPlr, "Flinch", "Torso")
         LimbHitDebuffs.PlayAnimation(self, "FlinchTorso")
     end
 end
@@ -602,4 +613,8 @@ local InjuriesActions = {} do
 end
 --#endregion
 
+service:GivePromise("Flinch")
+service:GivePromise("InjuryCreated")
+
+service:Init(InjuriesActions)
 return InjuriesActions

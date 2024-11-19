@@ -5,11 +5,16 @@ local pl = game:GetService("Players")
 local rs = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local _ = require(rs.SharedDependencies)
-local HashSet = _.HashSet
+local _ = require(rs.TheGreatHandler)
+local service = _.RegisterService("RadioServer")
+service:WaitForMe()
 
-local _walkState = require(sss.MovementServer.WalkStateManager)
+local unpack = task.spawn(_.UnpackService())
 
+local HashSet = unpack("HashSet")
+local _walkState = unpack("WalkStateManager")
+
+-- TODO: Rework rigs when character setup is implemented
 local radioRig = game:GetService("ServerStorage").EquipmentRigs.ImperialBadgeRig
 
 local currentlyWorkingRadios = {}
@@ -73,7 +78,7 @@ local function PlayerAdded(Player: Player)
 						local userCharge = user.Character.RadioYeah:GetAttribute("CurrentWavelength")
 	
 						user.Character.Radio:Destroy()
-						rs.RemoteEvents.Radio.UpdateAnimations:FireClient(user, "RadioSwap", child:GetAttribute("CurrentWavelength"))
+						service:FirePromise("RadioSwapped", user, child:GetAttribute("CurrentWavelength"))
 						
 						child:SetAttribute("CurrentWavelength", userCharge)
 						
@@ -93,7 +98,7 @@ local function PlayerAdded(Player: Player)
 						WeldThing(partA, partB, partA.WeldPart.Value.CFrame:Inverse() * partA.CFrame)
 						partA.Parent = user.Character
 	
-						rs.RemoteEvents.Radio.UpdateAnimations:FireClient(user, "RadioSwap", child:GetAttribute("CurrentWavelength"))
+						service:FirePromise("RadioSwapped", user, child:GetAttribute("CurrentWavelength"))
 						child:Destroy()
 					end
 				end)
@@ -103,13 +108,12 @@ local function PlayerAdded(Player: Player)
 
 	local function Chatted(Message, Recipient)
 		if not Player.Character or Player.Character.Humanoid.Health <= 0 then return end
-		rs.RemoteEvents.Radio.PlayerSentMessageEvent:FireClient(Player, Message, Recipient)
+		service:FirePromise("PlayerChatted", Message, Recipient)
 	end
 	Player.Chatted:Connect(Chatted)
 end
 
-rs.RemoteEvents.Radio.GetWavelengthConnected.OnServerInvoke = function(_, wavelength)
-	local count = 0
+local function GetWavelengthConnected(wavelength)
 	for _, v in pairs(currentlyWorkingRadios) do
 		if v == wavelength then count += 1 end
 	end
@@ -126,12 +130,12 @@ rs.RemoteEvents.Radio.GetWavelengthConnected.OnServerInvoke = function(_, wavele
 	return count
 end
 
-rs.RemoteEvents.Radio.RadioMessageEvent.OnServerEvent:Connect(function(sender, recipient, message, wavelength)
+local function ProcessMessage(sender, recipient, message, wavelength)
 	if recipient == "All" then
 		for i, v in pairs(currentlyWorkingRadios) do
 			local compares = {"-00.000", "-99.999"}
 			if compares[v] then continue end
-			if v == wavelength then rs.RemoteEvents.Radio.RadioMessageEvent:FireClient(i, sender, message) end
+			if v == wavelength then service:FirePromiseExclusively(i, "RadioMessageSent", sender, message) end
 		end
 	elseif recipient == "Nearest" then
 		local charSender = sender.Character
@@ -140,13 +144,13 @@ rs.RemoteEvents.Radio.RadioMessageEvent.OnServerEvent:Connect(function(sender, r
 			local distance = (charSender.HumanoidRootPart.Position - plChar.HumanoidRootPart.Position).Magnitude
 			
 			if distance <= 70 then
-				rs.RemoteEvents.Radio.RadioMessageEvent:FireClient(v, sender, message, true)
+				service:FirePromiseExclusively(v, "RadioMessageSent", sender, message, true)
 			end
 		end
 	else
-		rs.RemoteEvents.Radio.RadioMessageEvent:FireClient(recipient, sender, message)
+		service:FirePromiseExclusively(recipient, "RadioMessageSent", sender, message)
 	end
-end)
+end
 --#endregion
 
 --#region Sound Replication
@@ -573,20 +577,6 @@ local Animations = {
 	end
 }
 
-local function HandleAnimationsUpdate(player, msg, msg1)
-	if type(msg) == "string" then Animations[msg](player) else Animations["Update"](player, msg, msg1) end
-end
-
--- Initialisation
-local GetPlayers = pl:GetPlayers()
-for i = 1, #GetPlayers do
-	local Player = GetPlayers[i]
-	coroutine.resume(coroutine.create(function()
-		PlayerAdded(Player)
-	end))
-end
-pl.PlayerAdded:Connect(PlayerAdded)
-
 -- dynamic connects
 RunService.Heartbeat:Connect(function(deltaTime)
 	for i, v in pairs(droppedWorkingradios) do
@@ -620,10 +610,28 @@ RunService.Heartbeat:Connect(function(deltaTime)
 end)
 
 -- initialize
-rs.RemoteEvents.Radio.HelloIWouldLikeToRetranslateMySoundsThanksBigThanksSir.OnServerEvent:Connect(HandleRadioRetranslation)
-rs.RemoteEvents.Radio.UpdateAnimations.OnServerEvent:Connect(HandleAnimationsUpdate)
+local takePromise = task.spawn(service:TakePromise())
+
+takePromise("RadioSoundRetranslation", HandleRadioRetranslation)
+
+takePromise("UpdateRetranslatedSounds", function(player, soundCollection) soundsRetranslated[player] = soundCollection end)
+takePromise("HandleRadioNetcode", function(player, msg, msg1)
+	if type(msg) == "string" then Animations[msg](player) else Animations["Update"](player, msg, msg1) end
+end)
+
+service:GivePromise("PlayerChatted")
+service:GivePromise("RadioSwapped")
+service:GivePromise("RadioMessageSent")
 
 workspace.ChildAdded:Connect(HandleOnChildAdded)
 
--- value updates
-rs.RemoteEvents.Radio.UpdateRetranslatedSounds.OnServerEvent:Connect(function(player, soundsCollection) soundsRetranslated[player] = soundsCollection end)
+local GetPlayers = pl:GetPlayers()
+for i = 1, #GetPlayers do
+	local Player = GetPlayers[i]
+	coroutine.resume(coroutine.create(function()
+		PlayerAdded(Player)
+	end))
+end
+pl.PlayerAdded:Connect(PlayerAdded)
+
+service:Init({GetWavelengthConnected, ProcessMessage})

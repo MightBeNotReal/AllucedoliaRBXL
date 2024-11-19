@@ -2,28 +2,21 @@
 local pls = game:GetService("Players")
 local sss = game:GetService("ServerScriptService")
 local rns = game:GetService("RunService")
-local ds = game:GetService("Debris")
 local rs = game:GetService("ReplicatedStorage")
-local ts = game:GetService("TweenService")
 local ss = game:GetService("ServerStorage")
 local cs = game:GetService("CollectionService")
 
-local module = require(script:WaitForChild("InjuryModule"))
+local _ = require(rs.TheGreatHandler)
+_.RegisterService("Injuries", {"Injuries.Handling"})
 
-local _s = require(sss.ServerDependencies)
-local _sh = require(rs.SharedDependencies)
+local unpack = task.spawn(_.UnpackService())
 
-local _sparkles, _animate = _sh.SparklesFactory, _sh.AnimationsFactory
-local _walkState = _s.WalkStateManager
+local _handling = unpack("Injuries.Handling")
+local _walkState = unpack("WalkStateManager")
 -- ]]
 
 -- [[ References
 local InjuriesRig = ss.EquipmentRigs.InjuriesRig
--- ]]
-
--- [[ Event
-local events = rs.RemoteEvents.Injuries
-local updateAnimEvent = events.AnimationUpdateEvent
 -- ]]
 
 -- [[ Sounds
@@ -31,9 +24,6 @@ local sounds = rs.Sounds.Injuries
 -- ]]
 
 -- [[ Player management
-local bleedDebounce = {}
-local altBleedDebounces = {}
-
 local adrenalineRushes = {}
 -- ]]
 
@@ -73,7 +63,7 @@ local function WeldThing(partA, partB, offset)
 end
 
 --! move this to injury module
-local function bleedingAnimation(player)
+--[[local function bleedingAnimation(player)
     rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Internal", { 
         BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
         Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
@@ -102,7 +92,7 @@ local function bleedingAnimation(player)
     -- TODO: play cough sound x2
 
     effect.Attachment.Blood:Emit(120)
-end
+end--]]
 
 --! I REALLY HAVE TO MAKE EVENT HANDLER BECAUSE THIS SHIT SUCKS MAN
 sss.ServerBindables.Injuries.BloodHitGround.Event:Connect(function(chunk, hit)
@@ -145,7 +135,7 @@ sss.ServerBindables.Injuries.BloodHitGround.Event:Connect(function(chunk, hit)
     sound.Parent = part
     sound:Play()
 
-    ds:AddItem(part, 27)
+    task.delay(27, function() part:Destroy() end)
 end)
 
 sss.ServerBindables.Injuries.InjuryCreated.Event:Connect(function(player, damage)
@@ -182,7 +172,7 @@ sss.ServerBindables.Injuries.FunnyDamageEvent.Event:Connect(function(character)
 
     decal.Color3 = Color3.fromRGB(125, 0, 0)
 
-    ds:AddItem(part, 48)
+    task.delay(48, function() part:Destroy() end)
 end)
 
 sss.ServerBindables.Injuries.BulletPenetration.Event:Connect(function(result: RaycastResult)
@@ -208,7 +198,7 @@ sss.ServerBindables.Injuries.BulletPenetration.Event:Connect(function(result: Ra
 
     decal.Color3 = Color3.fromRGB(125, 0, 0)
 
-    ds:AddItem(part, 48)
+    task.delay(48, function() part:Destroy() end)
 
     local sound = sounds["BloodSplash".. math.random(1, 3)]:Clone()
     sound.Parent = part
@@ -236,23 +226,11 @@ sss.ServerBindables.Injuries.BulletPenetration.Event:Connect(function(result: Ra
     
         bloodDecal.Color3 = Color3.fromRGB(255, 0, 0)
     
-        ds:AddItem(bloodPart, 27)
+        task.delay(27, function() part:Destroy() end)
     end
 end)
 
 rns.Heartbeat:Connect(function(deltaTime)
-    for i, v in pairs(bleedDebounce) do
-        if v > 0 then
-            bleedDebounce[i] = v - deltaTime
-        end
-    end
-
-    for i, v in pairs(altBleedDebounces) do
-        if v > 0 then
-            altBleedDebounces[i] = v - deltaTime
-        end
-    end
-
     for i, v in pairs(adrenalineRushes) do
         if v > 0 then
             adrenalineRushes[i] = v - deltaTime
@@ -302,12 +280,9 @@ pls.PlayerAdded:Connect(function(player)
             
                 decal.Color3 = Color3.fromRGB(255, 0, 0)
             
-                ds:AddItem(part, 60)
+                task.delay(60, function() part:Destroy() end)
             end
         end)
-
-        bleedDebounce[player] = 0
-        altBleedDebounces[player] = 0
     
         if not char.Head:FindFirstChild("BloodCough") then
             local weld = InjuriesRig.BloodCough:Clone()
@@ -321,11 +296,11 @@ pls.PlayerAdded:Connect(function(player)
         for _, v in char:GetChildren() do
             if not v:IsA("BasePart") or v:FindFirstChild("LimbData") then continue end
 
-            module.RegisterLimb(v, 50)
+            _handling.RegisterLimb(v, 50)
     
             rs.RemoteEvents.Injuries.InjuryCreated:FireClient(player, "Bleeding", { 
-                BleedingButInternal = module.GetAllDamageByType(player.Character, "BleedingButInternal"), 
-                Bleeding = module.GetAllDamageByType(player.Character, "Bleeding") })
+                BleedingButInternal = _handling.GetAllDamageByType(player.Character, "BleedingButInternal"), 
+                Bleeding = _handling.GetAllDamageByType(player.Character, "Bleeding") })
     
             --! this api sucks rewrite later
             --[[
