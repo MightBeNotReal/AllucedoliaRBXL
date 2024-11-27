@@ -1,20 +1,25 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ServerScriptService = game:GetService("ServerScriptService")
 
-local _walkState = require(ServerScriptService.MovementServer.WalkStateManager)
+local _ = require(ReplicatedStorage.TheGreatHandler)
+local service = _.RegisterService("Items.Handling")
 
-local _itemInfo = require(ReplicatedStorage.ItemInfo.ItemInfo)
+local unpack = task.spawn(_.UnpackService())
+
+local HashSet = unpack("HashSet")
+
+local _walkState = unpack("WalkStateManager")
+local _itemInfo = unpack("Items.Data")
 
 local ItemActions = {}
 ItemActions.__index = ItemActions
 
 ItemActions["EquipDC-17Manual"] = function(player): ()
-    local hum = player.Character:FindFirstChildOfClass("Humanoid")
+    local hum = player.Character.Humanoid
 
     local manual = ReplicatedStorage.ItemInfo["DC-17Manual"]["DC-17Manual"]:Clone()
     manual.Parent = player.Character
 
-    player.Inventory:FindFirstChild("DC-17Manual").Parent = player.InHand
+    player.Inventory["DC-17Manual"].Parent = player.InHand
 
     hum:EquipTool(manual)
 
@@ -24,23 +29,18 @@ ItemActions["EquipDC-17Manual"] = function(player): ()
 
     manual.Notebook.TextPages.TEXT.DOC.Enabled = true
 
-    local connection = nil
-    connection = ReplicatedStorage.ItemInfo["DC-17Manual"].UnfreezeMePlease.OnServerEvent:Connect(function(pl)
-        if pl ~= player then return end
-
+    service:TakePromiseExclusively(player, "DC-17ManualUnfreezeTask", function()
         manual:Destroy()
         _walkState.ChangeWalkSpeed(player, 16)
 
         if player.InHand:FindFirstChild("DC-17Manual") then
             player.InHand["DC-17Manual"].Parent = player.Inventory
-            ReplicatedStorage.RemoteEvents.Inventory.InventoryEvent:FireClient(player, "DC-17Manual")
+            service:FirePromiseExclusively(player, "InventoryUIUpdate", "DC-17Manual")
         end
-
-        connection:Disconnect()
     end)
 end
 
-ItemActions["PickUpDC-17Manual"] = function(player, callback): ()
+ItemActions["PickUpDC-17Manual"] = function(player): ()
     local tool = ReplicatedStorage.ItemInfo["DC-17Manual"]:FindFirstChildOfClass("Tool"):Clone()
     tool.Parent = player.Character
 
@@ -51,12 +51,12 @@ ItemActions["PickUpDC-17Manual"] = function(player, callback): ()
         end
     end
 
-    player.Character:FindFirstChildOfClass("Humanoid"):EquipTool(tool)
-    callback.OnServerEvent:Once(function()
+    player.Character.Humanoid:EquipTool(tool)
+    service:TakePromiseExclusively(player, "DC-17ManualEquipCallback", function()
         task.wait(0.6)
 
-        player.Character:FindFirstChildOfClass("Humanoid"):UnequipTools()
-        callback:Destroy()
+        player.Character.Humanoid:UnequipTools()
+        service:GiveUpPromiseExclusively(player, "DC-17ManualEquipCallback")
     end)
 end
 
@@ -80,18 +80,18 @@ ItemActions.DropItems = function(player: Player): ()
     item:SetPrimaryPartCFrame(char.HumanoidRootPart.CFrame + char.HumanoidRootPart.CFrame.LookVector * 2)
     item.Parent = workspace
     
-    char:FindFirstChildOfClass("Humanoid"):UnequipTools()
+    char.Humanoid:UnequipTools()
 
-    local events = {}
+    local events = HashSet.New()
     for _, v in pairs(item:GetDescendants()) do
         if v:IsA("BasePart") then
-            table.insert(events, v.Touched:Connect(function()
+            events:Add(v.Touched:Connect(function()
                 local sound = ReplicatedStorage.Sounds.Inventory.ItemFallSFX[itemInfo.FallSound.. math.random(itemInfo.VarietySoundX, itemInfo.VarietySoundY)]:Clone()
                 sound.Parent = v
 
                 sound:Play()
 
-                for _, vv in pairs(events) do vv:Disconnect() end
+                for _, vv in ipairs(events) do vv:Disconnect() events[vv] = nil end
 
                 sound.Played:Wait()
                 sound:Destroy()
@@ -101,13 +101,13 @@ ItemActions.DropItems = function(player: Player): ()
 end
 
 ItemActions.ResetItems = function(player: Player): ()
-    ReplicatedStorage.RemoteEvents.Inventory.PDAPullOutEvent:FireClient(player)
+    service:FirePromise("ResetItems", player)
 end
 
 ItemActions.DropItemsAndReset = function(player: Player): ()
     local char = player.Character
 
-    ReplicatedStorage.RemoteEvents.Inventory.PDAPullOutEvent:FireClient(player)
+    service:FirePromise("ResetItems", player)
 
     local item = player.InHand:FindFirstChildOfClass("Model")
     if not item then return end
@@ -126,18 +126,18 @@ ItemActions.DropItemsAndReset = function(player: Player): ()
     item:SetPrimaryPartCFrame(char.HumanoidRootPart.CFrame + char.HumanoidRootPart.CFrame.LookVector * 2)
     item.Parent = workspace
     
-    char:FindFirstChildOfClass("Humanoid"):UnequipTools()
+    char.Humanoid:UnequipTools()
 
-    local events = {}
+    local events = HashSet.New()
     for _, v in pairs(item:GetDescendants()) do
         if v:IsA("BasePart") then
-            table.insert(events, v.Touched:Connect(function()
+            events:Add(v.Touched:Connect(function()
                 local sound = ReplicatedStorage.Sounds.Inventory.ItemFallSFX[itemInfo.FallSound.. math.random(itemInfo.VarietySoundX, itemInfo.VarietySoundY)]:Clone()
                 sound.Parent = v
 
                 sound:Play()
 
-                for _, vv in pairs(events) do vv:Disconnect() end
+                for _, vv in ipairs(events) do vv:Disconnect() events[vv] = nil end
 
                 sound.Played:Wait()
                 sound:Destroy()
@@ -146,4 +146,5 @@ ItemActions.DropItemsAndReset = function(player: Player): ()
     end
 end
 
+service:Init(ItemActions)
 return ItemActions

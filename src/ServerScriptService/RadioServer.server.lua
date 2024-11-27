@@ -7,7 +7,6 @@ local TweenService = game:GetService("TweenService")
 
 local _ = require(rs.TheGreatHandler)
 local service = _.RegisterService("RadioServer")
-service:WaitForMe()
 
 local unpack = task.spawn(_.UnpackService())
 

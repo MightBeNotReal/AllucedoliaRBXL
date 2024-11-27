@@ -1,7 +1,8 @@
 local AnimationInstance = {}
 AnimationInstance.__index = AnimationInstance
 
-local rns = game:GetService("RunService")
+local _ = require(game.ReplicatedStorage.TheGreatHandler)
+local service = _.RegisterService("Animations")
 
 AnimationInstance.AnimationEvents = {
     None = 0,
@@ -22,6 +23,7 @@ export type AnimationProto = {
     targetKeyframe: string,
 
     animator: Animator,
+    executor: string,
 
     animInstance: Animation,
     animTrack: AnimationTrack,
@@ -30,72 +32,48 @@ export type AnimationProto = {
     eventCallbackLoop: boolean,
     pauseOnTrigger: boolean,
 
-    responseEvent: RemoteEvent,
-    callbackEvent: BindableEvent
+    responseEvent: string,
 }
 
 local animationEvents = {
     [0] = function(self)
 		self.animTrack.Stopped:Once(function()
-            if self.animInstance ~= nil and self.looped == false then
-                if self.callbackEvent ~= nil then self.callbackEvent:Fire() end
+            if self.animInstance and not self.looped then
+                if self.responseEvent then service:FirePromiseAuto(self.executor, self.responseEvent) end
                 self.animInstance:Destroy()
                 self.animTrack:Destroy()
             end
 		end)
 	end,
 	[1] = function(self)
-        if self.currentEvent ~= nil then self.currentEvent:Disconnect() end
-        if self.eventCallbackLoop then
-            self.currentEvent = self.animTrack.Stopped:Connect(function()
-                if self.responseEvent ~= nil then self.responseEvent:FireServer("Stopped") end
-                if self.callbackEvent ~= nil then self.callbackEvent:Fire() end
-                if self.pauseOnTrigger then self.animTrack:AdjustSpeed(0) end
-                if self.animInstance ~= nil and self.looped == false then
-                    self.animInstance:Destroy()
-                    self.animTrack:Destroy()
-                end
-            end)
-        else
-            self.currentEvent = self.animTrack.Stopped:Once(function()
-                if self.responseEvent ~= nil then self.responseEvent:FireServer("Stopped") end
-                if self.callbackEvent ~= nil then self.callbackEvent:Fire() end
-                if self.pauseOnTrigger then self.animTrack:AdjustSpeed(0) end
-                if self.animInstance ~= nil and self.looped == false then
-                    self.animInstance:Destroy()
-                    self.animTrack:Destroy()
-                end
-            end)
-        end
+        if self.currentEvent then self.currentEvent:Disconnect() end
+        self.currentEvent = self.animTrack.Stopped:Connect(function()
+            if self.responseEvent then service:FirePromiseAuto(self.executor, self.responseEvent) end
+            if self.animInstance and not self.looped then
+                self.animInstance:Destroy()
+                self.animTrack:Destroy()
+            end
+
+            if not self.eventCallbackLoop then self.currentKeyEvent:Disconnect() end
+        end)
 	end,
 	[2] = function(self)
-        if self.currentEvent ~= nil then self.currentEvent:Disconnect() end
-        if self.eventCallbackLoop then
-            self.currentEvent = self.animTrack.Ended:Connect(function()
-                if self.responseEvent ~= nil then self.responseEvent:FireServer("Ended") end
-                if self.callbackEvent ~= nil then self.callbackEvent:Fire() end
-                if self.animInstance ~= nil and self.looped == false then
-                    self.animInstance:Destroy()
-                    self.animTrack:Destroy()
-                end
-            end)
-        else
-            self.currentEvent = self.animTrack.Ended:Once(function()
-                if self.responseEvent ~= nil then self.responseEvent:FireServer("Ended") end
-                if self.callbackEvent ~= nil then self.callbackEvent:Fire() end
-                if self.animInstance ~= nil and self.looped == false then
-                    self.animInstance:Destroy()
-                    self.animTrack:Destroy()
-                end
-            end)
-        end
+        if self.currentEvent then self.currentEvent:Disconnect() end
+        self.currentEvent = self.animTrack.Ended:Connect(function()
+            if self.responseEvent then service:FirePromiseAuto(self.executor, self.responseEvent) end
+            if self.animInstance and not self.looped then
+                self.animInstance:Destroy()
+                self.animTrack:Destroy()
+            end
+
+            if not self.eventCallbackLoop then self.currentKeyEvent:Disconnect() end
+        end)
 	end,
 	[3] = function(self)
-		if self.currentKeyEvent ~= nil then self.currentKeyEvent:Disconnect() end
+		if self.currentKeyEvent then self.currentKeyEvent:Disconnect() end
 		self.currentKeyEvent = self.animTrack.KeyframeReached:Connect(function(keyframeName)
 			if keyframeName ~= self.targetKeyframe then return end
-			if self.responseEvent ~= nil then self.responseEvent:FireServer("Keyframe", keyframeName) end
-            if self.callbackEvent ~= nil then self.callbackEvent:Fire() end
+			if self.responseEvent then service:FirePromiseAuto(self.executor, self.responseEvent, keyframeName) end
 
             if self.pauseOnTrigger then self.animTrack:AdjustSpeed(0) end
             if not self.eventCallbackLoop then self.currentKeyEvent:Disconnect() end
@@ -103,8 +81,7 @@ local animationEvents = {
 	end
 }
 
-function AnimationInstance.new(animationId: string, animator: Animator, info: {}): AnimationProto
-    if not rns:IsClient() then error("Server animating unsupported.") return end
+function AnimationInstance.new(animationId: string, executor: "Server", animator: Animator, info: {}): AnimationProto
     local self = setmetatable({
         animationdId = animationId,
         animator = animator,
@@ -122,7 +99,9 @@ function AnimationInstance.new(animationId: string, animator: Animator, info: {}
         responseEvent = info.responseEvent or nil,
         callbackEvent = info.callbackEvent or nil,
 
-        animInstance = Instance.new("Animation")
+        animInstance = Instance.new("Animation"),
+
+        executor = executor
 	}, AnimationInstance)
 	
     self.animInstance.AnimationId = self.animationdId
@@ -145,10 +124,10 @@ end
 function AnimationInstance:Stop(transitionTime): ()
     self.animTrack:Stop(transitionTime)
 
-    if self.currentEvent ~= nil then self.currentEvent:Disconnect() end
-    if self.currentKeyEvent ~= nil then self.currentKeyEvent:Disconnect() end
+    if self.currentEvent then self.currentEvent:Disconnect() end
+    if self.currentKeyEvent then self.currentKeyEvent:Disconnect() end
 
-    if self.callbackEvent ~= nil then self.callbackEvent:Fire() end
+    if self.responseEvent then service:FirePromiseAuto(self.executor, self.responseEvent) end
 
     self.animTrack:Destroy()
     self.animInstance:Destroy()
@@ -164,8 +143,6 @@ function AnimationInstance:SubscribeOnEvent(event: number, targetKeyframe: strin
     animationEvents[event](self)
 end
 
-function AnimationInstance:UpdateClientCallback(callback): () self.callbackEvent = callback end
-
 function AnimationInstance:Pause(): () self.animTrack:AdjustSpeed(0) end
 function AnimationInstance:Resume(speed): () self.animTrack:AdjustSpeed(speed) end
 
@@ -174,4 +151,5 @@ function AnimationInstance:ChangeSpeed(speed): () self.animTrack:AdjustSpeed(spe
 function AnimationInstance:EditLoop(looped: boolean): () self.looped = looped end
 function AnimationInstance:EditCallbackLoop(looped: boolean): () self.eventCallbackLoop = looped end
 
+service:Init(AnimationInstance)
 return AnimationInstance

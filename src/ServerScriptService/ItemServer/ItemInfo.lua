@@ -1,7 +1,7 @@
 local rs = game:GetService("ReplicatedStorage")
 
-local WeaponEvents = rs.RemoteEvents.Weapons
-local InventoryEvents = rs.RemoteEvents.ItemActions
+local _ = require(rs.TheGreatHandler)
+local service = _.RegisterService("Items.Data")
 
 local Info = {}
 
@@ -16,19 +16,22 @@ Info["DC-17"] = {
     VarietySoundX = 1,
     VarietySoundY = 3,
 
+    PickupTime = 2.4,
+    MaxPickupDistance = 7,
+
     OnlyOne = true,
     OnlyOneMessage = "I don't have space to carry another Secondary.",
 
-    Action1 = { Name = "Equip", Action = WeaponEvents.EquipSecondary, ConsumeItem = true, DisablesPDA = true },
-    Action2 = { Name = "Drop", Action = InventoryEvents.DropAction, ConsumeItem = true, DisablesPDA = false },
-    Action3 = { Name = "Set as Secondary", Action = WeaponEvents.ClientBindables.SecondaryWeaponSet, ConsumeItem = false, DisablesPDA = false },
+    Action1 = { Name = "Equip", Action = "EquipSecondary", ConsumeItem = true, DisablesPDA = true },
+    Action2 = { Name = "Drop", Action = "DropItem", ConsumeItem = true, DisablesPDA = false },
+    Action3 = { Name = "Set as Secondary", Action = "ExclusivelySetSecondary", ConsumeItem = false, DisablesPDA = false },
 
     Action4 = nil
 }
 
 Info["MKAR-35"] = {
     Name = "MKAR-35",
-    Description = "The unmatched assault rifle provided for duties on Nova Prime by Nova Zetan armed forces.",
+    Description = "it shoots bullets, i think",
 
     Weight = 2.74,
     BonusWeightPerBullet = 0.000, -- 0.027
@@ -37,12 +40,15 @@ Info["MKAR-35"] = {
     VarietySoundX = 1,
     VarietySoundY = 3,
 
+    PickupTime = 5,
+    MaxPickupDistance = 7,
+
     OnlyOne = true,
     OnlyOneMessage = "I don't have space to carry another Primary.",
 
-    Action1 = { Name = "Equip", Action = WeaponEvents.EquipPrimary, ConsumeItem = true, DisablesPDA = true },
-    Action2 = { Name = "Drop", Action = InventoryEvents.DropAction, ConsumeItem = true, DisablesPDA = false },
-    Action3 = { Name = "Set as Primary", Action = WeaponEvents.ClientBindables.PrimaryWeaponSet, ConsumeItem = false, DisablesPDA = false },
+    Action1 = { Name = "Equip", Action = "EquipPrimary", ConsumeItem = true, DisablesPDA = true },
+    Action2 = { Name = "Drop", Action = "DropItem", ConsumeItem = true, DisablesPDA = false },
+    Action3 = { Name = "Set as Primary", Action = "ExclusivelySetPrimary", ConsumeItem = false, DisablesPDA = false },
 
     Action4 = nil
 }
@@ -58,10 +64,13 @@ Info["MagDC-17"] = {
     VarietySoundX = 1,
     VarietySoundY = 2,
 
+    PickupTime = 1.7,
+    MaxPickupDistance = 7,
+
     OnlyOne = true,
     OnlyOneMessage = "I don't have enough space for more magazines.",
 
-    Action1 = { Name = "Drop", Action = InventoryEvents.DropAction, ConsumeItem = true, DisablesPDA = false },
+    Action1 = { Name = "Drop", Action = "DropItem", ConsumeItem = true, DisablesPDA = false },
     
     Action2 = nil,
     Action3 = nil,
@@ -81,11 +90,15 @@ Info["DC-17Manual"] = {
     OnlyOne = true,
     OnlyOneMessage = "I have to let others know.",
 
-    Action1 = { Name = "Read", Action = InventoryEvents.EquipItemAction, ConsumeItem = false, DisablesPDA = true },
-    Action2 = { Name = "Drop", Action = InventoryEvents.DropAction, ConsumeItem = true, DisablesPDA = false },
+    PickupTime = 2,
+    MaxPickupDistance = 7,
+
+    Action1 = { Name = "Read", Action = "EquipItem", ConsumeItem = false, DisablesPDA = true },
+    Action2 = { Name = "Drop", Action = "DropItem", ConsumeItem = true, DisablesPDA = false },
 
     Action3 = nil,
     Action4 = nil
 }
 
+service:Init(Info)
 return Info

@@ -1,6 +1,15 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local _ = require(ReplicatedStorage.TheGreatHandler)
+local service = _.RegisterService("MobStateHandler")
+
+local unpack = task.spawn(_.UnpackService())
+
+local _injury = unpack("Injuries")
+local _item = unpack("Items")
+local _walkState = unpack("WalkStateManager")
+
 local Things = {}
 
 Things.MobState = {
@@ -10,7 +19,7 @@ Things.MobState = {
 }
 
 Things.Stamina = function(player): number return player:WaitForChild("Stamina").Value end
-Things.Weight = function(player): number return player:WaitForChild("WeightInt").Value end
+Things.Weight = function(player): number return require(player.InventoryData).Weight end
 
 Things.GetMobState = function(player): ()
     local char = player.Character
@@ -26,8 +35,6 @@ Things.GetMobState = function(player): ()
 end
 
 Things.GetInjuriesMovementDebuff = function(player: Player): number
-    local _injury = require(script.Parent.Parent.InjuryServer.InjuryModule)
-
     local char = player.Character
     local hum = char:FindFirstChildOfClass("Humanoid")
 
@@ -48,9 +55,6 @@ end
 
 Things.CritEmJohn = function(player: Player): ()
     if Things.GetMobState(player) ~= Things.MobState.Alive then return end
-
-    local _item = require(script.Parent.Parent.ItemServer.ItemHandler)
-    local _walkState = require(script.Parent.WalkStateManager)
 
     _item.DropItemsAndReset(player)
     local char = player.Character
@@ -97,4 +101,5 @@ Things.CritEmJohn = function(player: Player): ()
     _walkState.ChangeWalkSpeed(player, 0)
 end
 
+service:Init(Things)
 return Things

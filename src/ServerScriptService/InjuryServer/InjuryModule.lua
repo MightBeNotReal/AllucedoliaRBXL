@@ -104,7 +104,7 @@ local LimbHitDebuffs = {} do
 
                 thing.CanCollide = true
                 thing.CFrame = self.targetPlr.Character["Left Arm"].CFrame + self.targetPlr.Character["Left Arm"].CFrame.LookVector * -2
-                service:FirePromiseExclusively(self.targetPlr, "FlashlightDropped")
+                service:FirePromise("FlashlightDropped", self.targetPlr, thing)
                 
             elseif self.targetPlr.Character:FindFirstChild("RadioInhand") then
                 thing = self.targetPlr.Character.RadioInhand
@@ -113,7 +113,7 @@ local LimbHitDebuffs = {} do
                 thing.Parent = workspace
 
                 thing.CFrame = self.targetPlr.Character["Left Arm"].CFrame + self.targetPlr.Character["Left Arm"].CFrame.LookVector * -2
-                service:FirePromiseExclusively(self.targetPlr, "RadioDropped")
+                service:FirePromise("RadioDropped", self.targetPlr, thing)
             end
             
             rs.RemoteEvents.Weapons.PlayLocalAnimEvent:FireClient(self.targetPlr, "HandOccupy", "Stop", { transitionTime = 0.4 })
@@ -287,11 +287,7 @@ local InjuriesHelpers = {} do
             injury.bleedingDamageSoft += math.random(-(injury.bleedingDamageSoft / 8), injury.bleedingDamageSoft  / 8)
         else injury.bleedingDamage *= math.random(1.1, 1.5) end
 
-        if injury.targetPlr ~= nil then
-            rs.RemoteEvents.Injuries.InjuryCreated:FireClient(injury.targetPlr, "Bleeding", { 
-                BleedingButInternal = InjuriesHelpers.GetInternalBleeding(injury.targetPlr.Character), 
-                Bleeding = InjuriesHelpers.GetAllDamageByType(injury.targetPlr.Character, "Bleeding") })
-        end
+        service:FirePromise("InjuryCreated")
 
         if injury.damageType == DamageTypes["Bleeding"] and injury.damage > 7 then
             local velocity = math.clamp(math.floor(injury.damage * 0.75), 4, 11)
@@ -340,6 +336,8 @@ local InjuriesHelpers = {} do
 
         if InjuriesHelpers.GetAllDamageForBody(body) >= 100 then InjuriesHelpers.CreditKills(pls:GetPlayerFromCharacter(body)) end
         body.Humanoid.Health = body.Humanoid.MaxHealth - InjuriesHelpers.GetAllDamageForBody(body)
+        
+        service:FirePromise("InjuryCreated")
     end
 
     RunService.Heartbeat:Connect(function(deltaTime)
@@ -362,7 +360,7 @@ local InjuriesHelpers = {} do
                 touchedEvent = sss.ServerBindables.Injuries.BloodHitGround
             }):Emit("Spray")
                 
-            task.wait(math.clamp(bleedsAmount / (bleeding.targetHum.MaxHealth - bleeding.targetHum.Health), 0.4, 2.7))
+            task.wait(math.random(0.7, 2.4) / (50 / bleeding.targetData.integrity))
         end
     end
 
@@ -381,7 +379,8 @@ local InjuriesHelpers = {} do
     end
 
     function InjuriesHelpers.ApplyLimbDebuff(self): ()
-        if self.targetPlr == nil then return end
+        --! Make it support NPCs later
+        if not self.targetPlr then return end
         if self.damage <= 24 then return end
 
         local model = self.targetPlr.InHand:FindFirstChildOfClass("Model")
@@ -408,13 +407,7 @@ end
 --#region Damaging, Public API
 local InjuryApplying = {} do
     InjuryApplying[1] = function(self): ()
-        local injuryValue = self.target.LimbData.InjuriesList:FindFirstChild("Piercing")
-        if not injuryValue then
-            injuryValue = Instance.new("NumberValue", self.target.LimbData.InjuriesList)
-            injuryValue.Name = "Piercing"
-        end
-
-        injuryValue.Value += self.damage
+        self.targetData.injuries:Add(self)
 
         if InjuriesHelpers.GetAllDamageForBody(self.target.Parent) >= 100 then InjuriesHelpers.CreditKills(self) end
         self.targetHum.Health = self.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(self.target.Parent)
@@ -429,7 +422,7 @@ local InjuryApplying = {} do
             else playerData.HitBy[self.plrInflicter] += 1 end
         end
 
-        if self.targetPlr ~= nil then sss.ServerBindables.Injuries.InjuryCreated:Fire(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent)) end
+        service:FirePromise("InjuryCreated")
 
         if math.random() > 0.5 and table.find(canApplyIntegralBleed, self.target.Name) ~= nil then
             self.bleedingDamage = (self.damage / 5) * (self.targetHum.MaxHealth / self.targetHum.Health)
@@ -443,17 +436,13 @@ local InjuryApplying = {} do
     end
 
     InjuryApplying[2] = function(self): ()
-        local injuryValue = self.target.LimbData.InjuriesList:FindFirstChild("NotPiercing")
-        if not injuryValue then
-            injuryValue = Instance.new("NumberValue", self.target.LimbData.InjuriesList)
-            injuryValue.Name = "NotPiercing"
-        end
-
-        injuryValue.Value += self.damage
+        self.targetData.injuries:Add(self)
 
         if InjuriesHelpers.GetAllDamageForBody(self.target.Parent) >= 100 then InjuriesHelpers.CreditKills(self) end
         self.targetHum.Health = self.targetHum.MaxHealth - InjuriesHelpers.GetAllDamageForBody(self.target.Parent)
         self.target.LimbData.LimbIntegrity.Value = 100 - InjuriesHelpers.GetAllDamageForLimb(self.target)
+
+        InjuriesHelpers.ApplyLimbDebuff(self)
 
         if self.mainCause then
             local playerData = require(self.targetPlr.PlayerData)
@@ -462,9 +451,7 @@ local InjuryApplying = {} do
             else playerData.HitBy[self.plrInflicter] += 1 end
         end
 
-        InjuriesHelpers.ApplyLimbDebuff(self)
-
-        if self.targetPlr ~= nil then sss.ServerBindables.Injuries.InjuryCreated:Fire(self.targetPlr, InjuriesHelpers.GetAllDamageForBody(self.target.Parent)) end
+        service:FirePromise("InjuryCreated")
 
         self.bleedingDamageSoft = (self.damage / 3) * (self.targetHum.MaxHealth / self.targetHum.Health)
         self.bleedingDamage = 0

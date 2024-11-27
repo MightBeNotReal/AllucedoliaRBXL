@@ -22,9 +22,6 @@ export type EventPromise = {
     promiseName: string,
     callback: any,
 
-    givenBy: Service,
-    takenBy: {},
-
     owner: string
 }
 
@@ -118,59 +115,107 @@ function Module:GivePromise(promiseName: string, owner: "Server")
         promiseName = promiseName,
         callback = nil,
 
-        givenBy = self,
-        takenBy = HashSet.New(),
-
         owner = owner
     }
 
     self.givenPromises:Add(promise)
 end
 
-function Module:TakePromise(takeFrom: Service | string, promiseName: string, callback)
-    if type(takeFrom) == "string" then takeFrom = Module.GetService(takeFrom) end
-    if not takeFrom then error("No Service Instance to take a Promise from.") end
+function Module:TakePromise(promiseName: string, callback)
+    for _, v in ipairs(services) do
+        if v.owner == "Server" then
+            if not v.Initialised then repeat task.wait() until v.Initialised end
 
-    if takeFrom.owner == "Server" and not takeFrom.Initialised then
-        repeat task.wait()
-        until takeFrom.Initialised
+            for _, vv in ipairs(v.givenPromises) do
+                if vv.promiseName == promiseName then
+                    self.takenPromises:Add(vv)
+                    vv.takenBy[self] = callback
+                end
+            end
+        else
+            for _, vv in ipairs(v.givenPromises) do
+                if vv.promiseName == promiseName then
+                    self.takenPromises:Add(vv)
+                    vv.takenBy[self] = callback
+                end
+            end
+        end
     end
+end
 
-    local promise: EventPromise = nil
-    for _, v in ipairs(takeFrom.givenPromises) do if v.promiseName == promiseName then promise = v end end
-    if not promise then error("No Promise to take.") end
+function Module:TakePromiseExclusively(player: Player, promiseName: string, callback)
+    for _, v in ipairs(services) do
+        if v.plrOwner == player then
+            for _, vv in ipairs(v.givenPromises) do
+                if vv.promiseName == promiseName then
+                    self.takenPromises:Add(vv)
+                    vv.takenBy[self] = callback
+                end
+            end
+        end
+    end
+end
 
-    self.takenPromises:Add(promise)
-    promise.takenBy[self] = callback
+function Module:GiveUpPromise(promiseName: string)
+    for _, v in ipairs(services) do
+        if v.owner == "Server" then
+            for _, vv in ipairs(v.givenPromises) do
+                if vv.promiseName == promiseName then
+                    self.takenPromises:Remove(vv)
+                    vv.takenBy[self] = nil
+                end
+            end
+        else
+            for _, vv in ipairs(v.givenPromises) do
+                if vv.promiseName == promiseName then
+                    self.takenPromises:Remove(vv)
+                    vv.takenBy[self] = nil
+                end
+            end
+        end
+    end
+end
+
+function Module:GiveUpPromiseExclusively(player: Player, promiseName: string)
+    for _, v in ipairs(services) do
+        if v.plrOwner == player then
+            for _, vv in ipairs(v.givenPromises) do
+                if vv.promiseName == promiseName then
+                    self.takenPromises:Remove(vv)
+                    vv.takenBy[self] = nil
+                end
+            end
+        end
+    end
 end
 
 function Module:FirePromise(promiseName: string, ...)
-    local promise: EventPromise = nil
-    for _, v in ipairs(self.givenPromises) do if v.promiseName == promiseName then promise = v end end
-    if not promise then error("No Promise to fire.") end
-
-    for _, callback in pairs(promise.takenBy) do
-        if callback ~= nil then callback(...) end
+    for _, v in ipairs(services) do
+        for _, vv in ipairs(v.takenPromises) do
+            if vv.promiseName == promiseName and vv.callback then vv.callback(...) end
+        end 
     end
 end
 
 function Module:FirePromiseExclusively(client: Player, promiseName: string, ...)
-    local promise: EventPromise = nil
-    for _, v in ipairs(self.givenPromises) do if v.promiseName == promiseName then promise = v end end
-    if not promise then error("No Promise to fire.") end
-
-    for service, callback in pairs(promise.takenBy) do
-        if callback ~= nil and service.plrOwner == client then callback(...) end
-    end
-end
-
-function Module:kill(promise: string)
-    for _, v in ipairs(self.takenPromises) do
-        if v.promiseName == promise then
-            promise.takenBy[self] = nil
-            self.takenPromises:Remove(v)
+    for _, v in ipairs(services) do
+        if v.plrOwner ~= client then continue end
+        for _, vv in ipairs(v.takenPromises) do
+            if vv.promiseName == promiseName and vv.callback then vv.callback(...) end
         end
     end
 end
+
+function Module.FirePromiseAuto(executor, promiseName: string, ...)
+    for _, v in ipairs(services) do
+        if v.owner == executor or v.plrOwner == executor then
+            for _, vv in ipairs(v.takenPromises) do
+                if vv.promiseName == promiseName and vv.callback then vv.callback(...) end
+            end
+        end
+    end
+end
+
+-- TODO: Make client auto promise connect when player instance is created because yeah
 
 return Module

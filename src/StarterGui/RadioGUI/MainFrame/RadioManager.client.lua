@@ -5,9 +5,14 @@ local ts = game:GetService("TweenService")
 local rs = game:GetService("ReplicatedStorage")
 local PL = game:GetService("Players").LocalPlayer
 
-local _ = require(rs.SharedDependencies)
-local _CSNS, animatingModule, HashSet = 
-_.CSNS, _.AnimationsFactory, _.HashSet
+local _ = require(rs.TheGreatHandler)
+_.RegisterClientService(PL, "RadioManager")
+
+local unpack = task.spawn(_.UnpackService())
+
+local HashSet = unpack("Hashset")
+
+local _controls = unpack("ControlsManager", PL)
 
 local playerGui = PL:WaitForChild("PlayerGui")
 
@@ -24,10 +29,6 @@ local recording = false
 local changingWavelength = false
 local beingPinged = false
 local sending = false
-
-local currentWaveLength = "70.000"
-
-local recordingDeathThreshold = math.random(3, 7)
 
 local currentStress = 0
 local maxStress = 32
@@ -201,7 +202,6 @@ end
 --#endregion
 
 --#region General Controls Managment
-local _controls = require(PL.PlayerScripts.DeathClient.ControlsManager)
 local function ProcessPinging()
 	if peengDebounce > 0 or beingPinged or changingWavelength then return end
 

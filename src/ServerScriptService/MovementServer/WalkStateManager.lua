@@ -2,7 +2,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
-local _mobState = require(script.Parent.MobStateHandler)
+local _ = require(ReplicatedStorage.TheGreatHandler)
+local service = _.RegisterService("WalkStateManager")
+
+local unpack = task.spawn(_.UnpackService())
+
+local _mobState = unpack("MobStateHandler")
+
+local HashSet = unpack("HashSet")
 
 export type WalkStateData = {
     Player: Player,
@@ -24,7 +31,7 @@ export type WalkStateData = {
 local Manager = {}
 Manager.__index = Manager
 
-Manager.currentStoredStates = {}
+Manager.currentStoredStates = HashSet.New()
 
 Manager.SpeedState = {
     Downed = 0,
@@ -78,7 +85,7 @@ Manager.GetWalkState = function(player: Player): number
 end
 
 Manager.GetWalkStateData = function(player: Player): WalkStateData
-    for _, v in pairs(Manager.currentStoredStates) do
+    for _, v in ipairs(Manager.currentStoredStates) do
         if v.Player.Name == player.Name then return v end
     end
     return nil
@@ -102,13 +109,13 @@ end
 
 Manager.AddDebounce = function(player: Player, debounce: number): ()
     local data = Manager.GetWalkStateData(player)
-    if data == nil then 
+    if not data then 
         data = Manager.newStateData(player)
-        table.insert(Manager.currentStoredStates, data)
+        Manager.currentStoredStates:Add(data)
     end
 
     data.RunningDebounce += debounce
-    if data.RunDebConnection ~= nil then data.RunDebConnection:Disconnect() end
+    if data.RunDebConnection then data.RunDebConnection:Disconnect() end
     data.RunDebConnection = RunService.Heartbeat:Connect(function(deltaTime)
         if data.RunningDebounce > 0 then data.RunningDebounce -= deltaTime end
     end)
@@ -142,22 +149,22 @@ Manager.newStateData = function(player: Player): WalkStateData
 
         WalkSpeedTween = nil
     }, Manager)
-    table.insert(Manager.currentStoredStates, self)
+    Manager.currentStoredStates:Add(self)
 
     return self
 end
 
 Manager.ChangeWalkSpeed = function(player: Player, walkSpeed: number, independent: false): ()
-    if player.Character == nil then return Manager.SpeedState.Downed end
+    if not player.Character then return end
     local char = player.Character
 
     local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum == nil then return end
+    if not hum then return end
 
     local data = Manager.GetWalkStateData(player)
-    if data == nil then 
+    if not data then 
         data = Manager.newStateData(player)
-        table.insert(Manager.currentStoredStates, data)
+        Manager.currentStoredStates:Add(data)
     end
 
     if independent then hum.WalkSpeed = math.clamp(walkSpeed, 0, 32)
@@ -168,18 +175,19 @@ end
 
 Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
     local data = Manager.GetWalkStateData(player)
-    if data == nil then 
+    if not data then 
         data = Manager.newStateData(player)
-        table.insert(Manager.currentStoredStates, data)
+        Manager.currentStoredStates:Add(data)
     end
 
     if data.CurrentState == Manager.SpeedState.Downed then return end
 
     data.AdrenalineRush += math.clamp(n, 4, 32)
 
+    -- TODO: make an adrenaline rush promise
     ReplicatedStorage.RemoteEvents.Injuries.AdrenalineRush:FireClient(player, true)
 
-    if data.AdRushRNSConnection ~= nil then data.AdRushRNSConnection:Disconnect() end
+    if data.AdRushRNSConnection then data.AdRushRNSConnection:Disconnect() end
     data.AdRushRNSConnection = RunService.Heartbeat:Connect(function(deltaTime)
         _mobState.GetInjuriesMovementDebuff(player)
 
@@ -188,17 +196,36 @@ Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
     end)
 end
 
+Manager.IsPlayerRunning = function(player: Player): boolean
+    if not player.Character then return false end
+    local char = player.Character
+
+    local hum = char.Humanoid
+    if not hum then return false end
+
+    local data = Manager.GetWalkStateData(player)
+    if not data then 
+        data = Manager.newStateData(player)
+        table.insert(Manager.currentStoredStates, data)
+    end
+
+    local compares = {Manager.SpeedState.Running, Manager.SpeedState.RunningLow}
+    if compares[data.CurrentState] then return true end
+
+    return false
+end
+
 Manager.UpdateRunningState = function(player: Player): ()
-    if player.Character == nil then return Manager.SpeedState.Downed end
+    if player.Character == nil then return end
     local char = player.Character
 
     local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum == nil then return end
+    if not hum then return end
 
     local data = Manager.GetWalkStateData(player)
-    if data == nil then 
+    if not data then 
         data = Manager.newStateData(player)
-        table.insert(Manager.currentStoredStates, data)
+        Manager.currentStoredStates:Add(data)
     end
 
     if data.RunningDebounce > 0 then return end
@@ -230,12 +257,12 @@ Manager.UpdateRunningState = function(player: Player): ()
             data.CurrentState = Manager.SpeedState.Running
         end
 
-        if data.RunningConnection ~= nil then data.RunningConnection:Disconnect() end
+        if data.RunningConnection then data.RunningConnection:Disconnect() end
         data.RunningConnection = hum:GetPropertyChangedSignal("MoveDirection"):Connect(function()
             if hum.MoveDirection:Dot(char.HumanoidRootPart.CFrame.LookVector) < 0.6 then Manager.UpdateRunningState(player) end
         end)
     else
-        if data.RunningConnection ~= nil then data.RunningConnection:Disconnect() end
+        if data.RunningConnection then data.RunningConnection:Disconnect() end
         local tween = TweenService:Create(hum, TweenInfo.new(1.5, Enum.EasingStyle.Exponential), { 
             WalkSpeed = Manager.SpeedValues[Manager.SpeedState.Walking] - (_mobState.GetInjuriesMovementDebuff(player) + Manager.GetSpeedLose(player)) })
 
@@ -266,4 +293,5 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
+service:Init(Manager)
 return Manager

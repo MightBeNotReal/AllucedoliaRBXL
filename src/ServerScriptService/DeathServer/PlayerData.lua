@@ -12,6 +12,7 @@ Info.__index = Info
 Info.CurrentPrefferedGrip = "Gun"
 
 Info.Pronouns = "She"
+Info.CharacterGender = "Male"
 
 Info["Kills"] = {}
 Info["HitBy"] = {}
