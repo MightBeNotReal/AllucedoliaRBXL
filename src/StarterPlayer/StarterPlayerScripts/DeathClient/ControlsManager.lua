@@ -1,27 +1,30 @@
 local ManagerItself = {}
 ManagerItself.__index = ManagerItself
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local rs = game:GetService("ReplicatedStorage")
 local uis = game:GetService("UserInputService")
-
-local currentConnects = {}
+local rns = game:GetService("RunService")
 
 export type ControlConnection = {
-    control: InputObject,
+	control: InputObject,
 
-    holdable: boolean,
-    holdInterval: number,
+	holdable: boolean,
+	holdInterval: number,
 
-    owner: string,
+	owner: string,
 
-    heldAccumulated: number,
-    heldDown: boolean,
+	heldAccumulated: number,
+	heldDown: boolean,
 
-    callback: any,
-    releasedCallback: any,
+	killed: boolean,
+
+	callback: any,
+	releasedCallback: any,
 }
 
-local defaultKeys = {			
+ManagerItself.CurrentConnects = {}
+
+ManagerItself.DefaultKeys = {		
     ["INTERACT"] = "F",
     ["ALT_INTERACT"] = "Q",
     ["PDA"] = "Q",
@@ -32,147 +35,212 @@ local defaultKeys = {
     ["PRIMARY_SLOT"] = "One",
     ["SECONDARY_SLOT"] = "Two",
     ["SPRINT"] = "LeftShift",
+	["CROUCH"] = "LeftControl",
     ["RADIO"] = "Y",
     ["FLASHLIGHT"] = "T"
 }
-local localKeys = {
-    ["INTERACT"] = "F",
-    ["ALT_INTERACT"] = "Q",
-    ["PDA"] = "Q",
-    ["RELOAD"] = "R",
-    ["SAFETY_KEY"] = "V",
-    ["INSPECT"] = "K",
-    ["UNJAM"] = "MouseMiddleButton",
-    ["PRIMARY_SLOT"] = "One",
-    ["SECONDARY_SLOT"] = "Two",
-    ["SPRINT"] = "LeftShift",
-    ["RADIO"] = "Y",
-    ["FLASHLIGHT"] = "T"
-}
+ManagerItself.LocalKeys = {}
 
 ManagerItself.ConnectsScrapped = true
-ManagerItself.UpdateControls = function(controls)
-    localKeys = controls
-    ManagerItself.ConnectsScrapped = false
-
-    ReplicatedStorage.RemoteEvents.Death.ControlsInitialised:Fire()
+function ManagerItself.UpdateControls(controls)
+	ManagerItself.LocalKeys = controls
+	ManagerItself.ConnectsScrapped = false
 end
 
-ManagerItself.DefaultKeys = defaultKeys
-ManagerItself.LocalKeys = localKeys
-
 uis.InputBegan:Connect(function(input, gameProcessedEvent)
-    if gameProcessedEvent or ManagerItself.ConnectsScrapped then return end
+	if gameProcessedEvent or ManagerItself.ConnectsScrapped then return end
 
-    local connect = currentConnects[input.KeyCode]
-    if connect and connect.holdable then connect.heldDown = true else connect.callback() end
+	local connect = ManagerItself.CurrentConnects[input.KeyCode.Name]
+	if connect == nil or #connect == 0 then return end
+
+	for _, v in pairs(connect) do
+		print("began: ".. input.KeyCode.Name)
+		print("input owner: ".. v.owner)
+		v.killed = false
+		if v.holdable then v.heldDown = true else
+			local thing = v.callback
+			if thing ~= nil then thing() end
+		end
+
+		v:RelayToServer("Began")
+	end
 end)
 
 uis.InputEnded:Connect(function(input, gameProcessedEvent)
-    if gameProcessedEvent or ManagerItself.ConnectsScrapped then return end
+	if gameProcessedEvent or ManagerItself.ConnectsScrapped then return end
 
-    local connect = currentConnects[input.KeyCode]
-    if connect then connect.heldDown = false end
+	local connect = ManagerItself.CurrentConnects[input.KeyCode.Name]
+	if connect == nil or #connect == 0 then return end
+
+	for _, v in pairs(connect) do
+		print("ended: ".. input.KeyCode.Name)
+		print("input owner: ".. v.owner)
+		if v.holdable then v.heldDown = false else
+			local thing = v.releasedCallback
+			if thing ~= nil then thing() end
+		end
+
+		v:RelayToServer("Ended")
+	end
 end)
 
 local mouse = game:GetService("Players").LocalPlayer:GetMouse()
 mouse.Button1Down:Connect(function()
-    local connect = currentConnects["MouseLeftButton"]
-    if connect and connect.holdable then connect.heldDown = true else connect.callback() end
+	local connect = ManagerItself.CurrentConnects["MouseLeftButton"]
+	if not connect or #connect == 0 then return end
+
+	for _, v in pairs(connect) do
+		v.killed = false
+		if v.holdable then v.heldDown = true else
+			local thing = v.callback
+			if thing ~= nil then thing() end
+		end
+
+		v:RelayToServer("Began")
+	end
 end)
 
 mouse.Button1Up:Connect(function()
-    local connect = currentConnects["MouseLeftButton"]
-    if connect then
-        connect.heldDown = false
-        connect.heldAccumulated = 0
+	local connect = ManagerItself.CurrentConnects["MouseLeftButton"]
+	if not connect or #connect == 0 then return end
 
-        if connect.releasedCallback ~= nil then connect.releasedCallback() end
-    end
+	for _, v in pairs(connect) do
+		v.heldDown = false
+		v.heldAccumulated = 0
+
+		if v.releasedCallback ~= nil then v.releasedCallback() end
+
+		v:RelayToServer("Ended")
+	end
 end)
 
 mouse.Button2Down:Connect(function()
-    local connect = currentConnects["MouseRightButton"]
-    if connect and connect.holdable then connect.heldDown = true else connect.callback() end
+	local connect = ManagerItself.CurrentConnects["MouseRightButton"]
+	if not connect or #connect == 0 then return end
+
+	for _, v in pairs(connect) do
+		v.killed = false
+		if v.holdable then v.heldDown = true else
+			local thing = v.callback
+			if thing ~= nil then thing() end
+		end
+
+		v:RelayToServer("Began")
+	end
 end)
 
 mouse.Button2Up:Connect(function()
-    local connect = currentConnects["MouseRightButton"]
-    if connect then
-        connect.heldDown = false
-        connect.heldAccumulated = 0
+	local connect = ManagerItself.CurrentConnects["MouseRightButton"]
+	if not connect or #connect == 0 then return end
 
-        if connect.releasedCallback ~= nil then connect.releasedCallback() end
-    end
+	for _, v in pairs(connect) do
+		v.heldDown = false
+		v.heldAccumulated = 0
+
+		if v.releasedCallback ~= nil then v.releasedCallback() end
+
+		v:RelayToServer("Ended")
+	end
 end)
 
 uis.WindowFocusReleased:Connect(function()
-    ManagerItself.ResetAllConnects()
-    for _, v in pairs(currentConnects) do if v.releasedCallback ~= nil then v.releasedCallback() end end
+	for _, v in pairs(ManagerItself.CurrentConnects) do
+		for _, vv in pairs(v) do
+			if vv.releasedCallback ~= nil then v.releasedCallback() end
+			vv:RelayToServer("Ended")
+		end
+	end
 end)
 
-game:GetService("RunService").Heartbeat:Connect(function(deltaTime)
-    for _, v in pairs(currentConnects) do
-        if v.heldDown then v.heldAccumulated += deltaTime end
-        if v.heldAccumulated > v.holdDuration then v.callback() end
-    end
+rns.Heartbeat:Connect(function(deltaTime)
+	for _, v in pairs(ManagerItself.CurrentConnects) do
+		for _, vv in pairs(v) do
+			if not vv.holdable or vv.killed then continue end
+
+			if vv.heldDown then vv.heldAccumulated += deltaTime end
+			if vv.heldAccumulated > vv.holdDuration then
+				vv.heldAccumulated -= vv.holdDuration
+
+				local thingToCall = v.callback
+				if thingToCall ~= nil then thingToCall() end
+
+				print("Hold-trigger after ".. vv.heldAccumulated + vv.holdDuration.. " seconds, owner & control: ".. vv.owner.. " & ".. vv.control)
+
+				vv.killed = vv.killAfterTrigger
+				vv:RelayToServer("Held")
+			end
+		end
+	end
 end)
 
-function ManagerItself.CreateConnection(control, owner, holdable, holdDuration, callback, releasedCallback): ControlConnection
-    if ManagerItself.FindSameByInputKey(control) then return end
+function ManagerItself.CreateConnection(control, owner, holdable, holdDuration, killAfterTrigger, callback, releasedCallback): ControlConnection
+	repeat task.wait() until not ManagerItself.ConnectsScrapped
 
-    local self = setmetatable({
-        holdable = holdable,
-        holdDuration = holdDuration or 0,
+	if ManagerItself.FindSameByInputKey(control, owner) then warn("Same control (".. control.. ") already existing for owner: ".. owner) return end
 
-        heldAccumulated = 0,
-        heldDown = false,
+	local self = setmetatable({
+		control = control,
 
-        owner = owner,
+		holdable = holdable,
+		holdDuration = holdDuration or 0,
 
-        callback = callback,
-        releasedCallback = releasedCallback
-    }, ManagerItself)
-    currentConnects[control] = self
+		heldAccumulated = 0,
+		heldDown = false,
 
-    return self
+		owner = owner,
+
+		callback = callback,
+		releasedCallback = releasedCallback
+	}, ManagerItself)
+
+	if killAfterTrigger == nil then self.killAfterTrigger = true else self.killAfterTrigger = self.killAfterTrigger end
+
+	if rns:IsStudio() then print("Registering control ".. tostring(control).. " under owner ".. owner) end
+	if ManagerItself.CurrentConnects[control] then
+		table.insert(ManagerItself.CurrentConnects[control], self)
+	else ManagerItself.CurrentConnects[control] = {self} end
+
+	return self
 end
 
-function ManagerItself.KillConnection(control)
-    local connect = currentConnects[control]
-    if connect then currentConnects[control] = nil end
+function ManagerItself:RelayToServer(msg: string)
+	if rns:IsServer() then error("Can only relay on client!") return end
+	rs.RemoteEvents.Controls.ControlsRelay:FireServer(msg, self)
 end
 
-function ManagerItself.FindSameByInputKey(compare)
-    if currentConnects[compare] then return true else return false end
+function ManagerItself.FindSameByInputKey(compare, owner)
+	for _, v in pairs(ManagerItself.CurrentConnects) do
+		if v.owner == owner and v.control == compare then
+			return true
+		end
+	end
+
+	return false
 end
 
-function ManagerItself.SetConnects(state: boolean)
-    ManagerItself.ConnectsScrapped = state
-    ManagerItself.ResetAllConnects()
-end
-function ManagerItself.ConnectTurn()
-    ManagerItself.ConnectsScrapped = not ManagerItself.ConnectsScrapped
-    ManagerItself.ResetAllConnects()
+function ManagerItself.ToggleConnects(state: boolean)
+	ManagerItself.ConnectsScrapped = state
+	ManagerItself.ResetAllConnects()
 end
 
 function ManagerItself.GetLocalControl(action)
-    return ManagerItself.LocalKeys[action]
+	repeat task.wait() until not ManagerItself.ConnectsScrapped
+	return ManagerItself.LocalKeys[action]
 end
 
 function ManagerItself.ResetAllConnects()
-    for _, v in pairs(currentConnects) do
-        v.heldDown = false
-        v.heldAccumulated = 0
-    end
+	for _, v in pairs(ManagerItself.CurrentConnects) do
+		v.heldDown = false
+		v.heldAccumulated = 0
+	end
 end
 
 function ManagerItself.ClearUpConnectsByOwner(Owner)
-    for i, v in pairs(currentConnects) do if v.owner == Owner then currentConnects[i] = nil end end
+	for i, v in pairs(ManagerItself.CurrentConnects) do if v.owner == Owner then ManagerItself.CurrentConnects[i] = nil end end
 end
 
 function ManagerItself.ClearUpConnections()
-    for i, _ in pairs(currentConnects) do currentConnects[i] = nil end
+	for i, _ in pairs(ManagerItself.CurrentConnects) do ManagerItself.CurrentConnects[i] = nil end
 end
 
 return ManagerItself

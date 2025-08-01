@@ -8,12 +8,12 @@ local sg = game:GetService("StarterGui")
 local cs = game:GetService("ContentProvider")
 
 local deathCauses = require(script.DeathCauses)
-local typewriter = require(rs.TextGlitchEffect)
+local typewriter = require(rs.UIEffects.TypewriterEffects)
 
 local coolTypewrite = require(script.CoolTypewriter)
 local controlsManager = require(script.ControlsManager)
 
-local _static = require(rs.StaticModule)
+local _static = require(rs.UIEffects.StaticModule)
 -- ]]
 
 -- [[ Player data
@@ -548,11 +548,14 @@ rns.Heartbeat:Connect(function(deltaTime)
 end)
 
 repeat 
-	-- sorry, but no
+	-- sorry, but no, you can't leave now.
     local disabled = pcall(function() 
         sg:SetCore("ResetButtonCallback", false)
     end)
     task.wait()
 until disabled 
 
-Animation(pl.PlayerGui.DeathGUI)
+-- TODO: it actually should work
+--Animation(pl.PlayerGui.DeathGUI)
+
+controlsManager.UpdateControls(controlsManager.DefaultKeys)

@@ -2,149 +2,66 @@ local player = game.Players.LocalPlayer
 local char = player.Character
 
 local humanoid = char:WaitForChild("Humanoid")
-local HumanoidRootPart = char:WaitForChild("HumanoidRootPart")
-local Lighting = game:GetService("Lighting")
+local hrp = char:WaitForChild("HumanoidRootPart")
 
-local RunService = game:GetService("RunService")
+local rns = game:GetService("RunService")
 local rs = game:GetService("ReplicatedStorage")
 local uis = game:GetService("UserInputService")
 local gs = game:GetService("GuiService")
 local ts = game:GetService("TweenService")
+local ls = game:GetService("Lighting")
 
-local _shake = require(rs.CameraShake)
+local _shake = require(rs.VisualEffects.CameraShake)
+
+local _controls = require(player.PlayerScripts.DeathClient.ControlsManager)
 
 local _camera = require(script:WaitForChild("CameraManager"))
-local _ctask = nil
+local _mouse = require(script:WaitForChild("MouseManager"))
 
-local bobblespeed = .40
-local stamina = player:WaitForChild("Stamina")
+local _animations = require(rs.Animations)
 
-local cursorClones = {}
-
-local fuckTheseAccessories = 
-	{Enum.AccessoryType.Hat, Enum.AccessoryType.Face, Enum.AccessoryType.Hair, 
-	Enum.AccessoryType.Eyebrow, Enum.AccessoryType.Eyelash}
-
-local aimingAnimations = {
-	"rbxassetid://16643661830", --! DC-17
-	"rbxassetid://16762299008",
-	"rbxassetid://74626129174843",
-	"rbxassetid://18972202192",
-	"rbxassetid://92010535223098", --! MKAR-35
-	"rbxassetid://89719349691475",
-	"rbxassetid://131240619909074",
-	"rbxassetid://125151025147878",
-	"rbxassetid://107022745658541",
-	"rbxassetid://122728292859996", 
-	"rbxassetid://80395800363847"
-}
-
-local animateHandToo = {
-	"rbxassetid://89588242489655",
-	"rbxassetid://87486688350180"
-}
-
-local interactingAnimations = {
-	"rbxassetid://18391608545"
-}
+local fuckTheseAccessories = {Enum.AccessoryType.Hat, Enum.AccessoryType.Face, Enum.AccessoryType.Hair, Enum.AccessoryType.Eyebrow, Enum.AccessoryType.Eyelash}
 
 local camera = workspace.CurrentCamera
 
-local cameraRate = .4
-local rate = .005
-local runEffectsRate = 3
-
-local clonesCount = 3
-
-local lastUpdateCamera = 0
-local lastUpdate = 0
-local lastUpdateRunEffects = 0
-
-local turn = 0
-
 local mouse = player:GetMouse()
+local turn = 0
 
 local gui = player.PlayerGui.MouseGUI
 local cursor = gui:WaitForChild("Cursor")
 
-local aiming = false
-local interacting = false
-local animatingHandToo = false
-
-local interactionInterestPos = nil
+char.Humanoid.AutoJumpEnabled = false
+char.Humanoid.AutoRotate = false
 
 uis.MouseIconEnabled = false
-for _, v in char:GetDescendants() do
-	if v:IsA("BasePart") then
-		if v.Name == "Head" or 
-			(v.Parent:IsA("Accessory") and table.find(fuckTheseAccessories, v.Parent.AccessoryType) ~= nil) then continue end
 
-		v:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
-			v.LocalTransparencyModifier = v.Transparency
-		end)
+_controls.CreateConnection(_controls.GetLocalControl("SPRINT"), "SPRINT", false, 0, false)
+_controls.CreateConnection(_controls.GetLocalControl("CROUCH"), "CROUCH", false, 0, false)
 
+local function UpdateVisibility(v)
+	if not v:IsA("BasePart") then return end
+
+	if v.Name == "Head" or (v.Parent:IsA("Accessory") and table.find(fuckTheseAccessories, v.Parent.AccessoryType) ~= nil) then return end
+
+	v:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
 		v.LocalTransparencyModifier = v.Transparency
-	end
+	end)
+
+	v.LocalTransparencyModifier = v.Transparency
 end
 
-char.DescendantAdded:Connect(function(v)
-	if v:IsA("BasePart") then
-		if v.Name == "Head" or 
-			(v.Parent:IsA("Accessory") and table.find(fuckTheseAccessories, v.Parent.AccessoryType) ~= nil) then return end
+for _, v in pairs(char:GetDescendants()) do UpdateVisibility(v) end
+char.DescendantAdded:Connect(function(v) UpdateVisibility(v) end)
 
-		v:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
-			v.LocalTransparencyModifier = v.Transparency
-		end)
+local cameraPartRig = rs.CameraPartRig
+local cameraPart = cameraPartRig.CameraPart:Clone()
+cameraPart.Parent = char
 
-		v.LocalTransparencyModifier = v.Transparency
-	end
-end)
+local cameraPartWeld = cameraPartRig.Torso.CameraPart:Clone()
+cameraPartWeld.Parent = char.Torso
+cameraPartWeld.Part0 = char.Torso
+cameraPartWeld.Part1 = cameraPart
 
-local function GetInput(action) 
-	return rs.RemoteEvents.Death.GiveMeKeyQuick:Invoke(action)
-end
-uis.InputBegan:Connect(function(input)
-	if input.KeyCode == GetInput("SPRINT") or 
-		(input.UserInputType == Enum.UserInputType.MouseButton3 and GetInput("SPRINT") == Enum.KeyCode.MouseMiddleButton) and humanoid.MoveDirection.Magnitude > 0 then
-		for _, v in humanoid.Animator:GetPlayingAnimationTracks() do
-			if table.find(aimingAnimations, v.Animation.AnimationId) or table.find(interactingAnimations, v.Animation.AnimationId) then return end
-		end
-		rs.RemoteEvents.Movement.SprintEvent:FireServer("Began")
-	end
-end)
-
-uis.InputEnded:Connect(function(input)
-	if input.KeyCode == GetInput("SPRINT") or (input.UserInputType == Enum.UserInputType.MouseButton3 and GetInput("SPRINT") == Enum.KeyCode.MouseMiddleButton) then
-		rs.RemoteEvents.Movement.SprintEvent:FireServer("Ended")
-	end
-end)
-
-humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-	if humanoid.WalkSpeed > 16 then
-		bobblespeed = .80
-
-		_ctask = _camera.new(-7, 3600, TweenInfo.new(2.4, Enum.EasingStyle.Exponential))
-		_ctask:Play()
-	elseif humanoid.WalkSpeed <= 4 then
-		bobblespeed = 0
-
-		if _ctask ~= nil then
-			_ctask:ModifyTweenInfo(TweenInfo.new(1.4, Enum.EasingStyle.Exponential))
-			_ctask:Stop()
-		end
-	else
-		bobblespeed = .40
-
-		if _ctask ~= nil then
-			_ctask:ModifyTweenInfo(TweenInfo.new(1.4, Enum.EasingStyle.Exponential))
-			_ctask:Stop()
-		end
-	end
-end)
-
-rs.RemoteEvents.Inventory.InteractionInterestUpdate.OnClientEvent:Connect(function(pos) interactionInterestPos = pos end)
-
-local neck = char:FindFirstChild("Neck", true)
 local lShoulder = char:FindFirstChild("Left Shoulder", true)
 local rShoulder = char:FindFirstChild("Right Shoulder", true)
 
@@ -158,192 +75,325 @@ local function Lerp(a, b, t)
 	return a + (b - a) * t
 end
 
-RunService.RenderStepped:Connect(function(step)
+	--if neck then
+	--	local camDirection = HumanoidRootPart.CFrame:ToObjectSpace(camera.CFrame).LookVector
+
+	--	local changeValue = nil
+	--	if humanoid.WalkSpeed == 0 and player.InHand:FindFirstChildOfClass("Model") then
+	--		changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi/2, 0, math.pi)
+	--		* CFrame.Angles(-math.asin(camDirection.Y), 0, -math.asin(camDirection.X))
+
+	--	elseif humanoid.WalkSpeed == 0 and not player.InHand:FindFirstChildOfClass("Model") then
+	--		changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi, 0, math.pi)
+	--		* CFrame.Angles(math.clamp(-math.asin(camDirection.Y) + math.rad(-140), -1.8, -1), 0, math.clamp(math.rad(37) - math.asin(camDirection.X), 0, 0.7))
+
+	--	else
+	--		changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi/2, 0, math.pi)
+	--		* CFrame.Angles(0, 0, 0) * CFrame.Angles(-math.asin(camDirection.Y), 0, 0)
+
+	--		for _, v in humanoid.Animator:GetPlayingAnimationTracks() do
+	--			if table.find(animateHandToo, v.Animation.AnimationId) then
+	--				animatingHandToo = true
+
+	--				local changeValueL = CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(-90), 0)
+	--					* CFrame.Angles(math.asin(camDirection.X), 0, -math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, math.rad(turn))
+	--				lShoulder.C0 = changeValueL
+
+	--				rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, changeValueL, true)
+	--			end
+	--		end
+
+	--	end
+
+		--rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(neck, changeValue, true)
+
+		--if aiming then
+		--	local changeValueL = CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(-90), 0)
+		--		* CFrame.Angles(math.clamp(math.asin(camDirection.X), -3, 0.02), 0, -math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, math.rad(turn))
+
+		--	local changeValueR = CFrame.new(rx, ry, rz) * CFrame.Angles(0, math.rad(90), 0)
+		--		* CFrame.Angles(math.asin(camDirection.X), 0, math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, -math.rad(turn))
+
+		--	lShoulder.C0 = changeValueL
+		--	rShoulder.C0 = changeValueR
+
+		--	rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, changeValueL, true)
+		--	rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(rShoulder, changeValueR, true)
+
+		--end
+
+		
+		--if interacting then
+		--	local interactDirection = HumanoidRootPart.CFrame:ToObjectSpace(CFrame.new(interactionInterestPos)).LookVector
+        --    local changeValueL = (CFrame.new(lx, ly, lz) + HumanoidRootPart.CFrame.RightVector * 0.3) * CFrame.Angles(0, math.rad(-90), 0)
+		--		* CFrame.Angles(math.asin(interactDirection.X), 0, math.asin(interactDirection.Y))
+
+		--	lShoulder.C0 = changeValueL
+		--	rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, changeValueL, true)
+
+		--end
+
+		--if aiming == false and interacting == false and animatingHandToo == false then
+		--	ts:Create(lShoulder, TweenInfo.new(0.13, Enum.EasingStyle.Linear), { C0 = origLC0 }):Play()
+		--	ts:Create(rShoulder, TweenInfo.new(0.13, Enum.EasingStyle.Linear), { C0 = origRC0 }):Play()
+
+		--	rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, origLC0, true)
+		--	rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(rShoulder, origRC0, true)
+		--end
+	--end
+
+-- TODO: Tie this to the mouse behaviour
+mouse.Button1Down:Connect(function()
+	if true then return end
+	ts:Create(gui.Cursor, TweenInfo.new(0.34, Enum.EasingStyle.Quint), { BackgroundColor3 = Color3.fromRGB(90, 0, 0) }):Play()
+	ts:Create(gui.Cursor.Stroke.UIStroke, TweenInfo.new(0.34, Enum.EasingStyle.Quint), { Thickness = 0 }):Play()
+end)
+
+mouse.Button1Up:Connect(function()
+	if true then return end
+	ts:Create(gui.Cursor, TweenInfo.new(0.8, Enum.EasingStyle.Quint), { BackgroundColor3 = Color3.fromRGB(90, 90, 90) }):Play()
+	ts:Create(gui.Cursor.Stroke.UIStroke, TweenInfo.new(0.8, Enum.EasingStyle.Quint), { Thickness = 3 }):Play()
+end)
+
+-- limit camera
+local rotationTime = 0.67
+
+local neck = char:FindFirstChild("Neck", true)
+
+local tween;
+
+local latestTurnAnimInst;
+local latestTurnAnimTrack;
+
+local function UpdateCharacter()
+	if _camera.CURRENT_OWNER ~= "NONE" then return end
+
+	-- TODO: when moving somewhere, the character must turn to there, no matter the camera direction
+	local hrpLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
+	local camLook = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z).Unit
+
+	local dot = hrpLook:Dot(camLook)
+	local angle = math.acos(math.clamp(dot, -1, 1))
+
+	local camDirection = hrp.CFrame:ToObjectSpace(camera.CFrame).LookVector
+	local valuesData = {}
+
+	local C0 = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi/2, 0, math.pi)
+		* CFrame.Angles(0, 0, -math.asin(camDirection.X)) * CFrame.Angles(-math.asin(camDirection.Y), 0, 0)
+
+	valuesData["C0"] = C0
+	neck.C0 = C0
+
+	if angle > 0.37 then
+		local targetCf = CFrame.lookAt(hrp.Position, Vector3.new(mouse.Hit.Position.X, hrp.Position.Y, mouse.Hit.Position.Z))
+		tween = ts:Create(hrp, TweenInfo.new(rotationTime / angle, Enum.EasingStyle.Back), { CFrame = targetCf })
+
+		if angle > 1 then
+			local cross = hrpLook:Cross(camLook)
+			local right = cross.Y < 0
+
+			if not latestTurnAnimTrack then
+				local anim = Instance.new("Animation")
+				if right then 
+					-- TODO: reanimate this.
+					anim.AnimationId = _animations.GetAnimation("RightTurn")
+				else anim.AnimationId = _animations.GetAnimation("LeftTurn") end
+
+				latestTurnAnimInst = anim
+		
+				local track = humanoid.Animator:LoadAnimation(anim) :: AnimationTrack
+				track.Priority = Enum.AnimationPriority.Core
+
+				latestTurnAnimTrack = track
+				track:Play()
+
+			elseif latestTurnAnimTrack and not latestTurnAnimTrack.IsPlaying then
+				latestTurnAnimTrack:Destroy()
+				latestTurnAnimInst:Destroy()
+
+				local anim = Instance.new("Animation")
+				if right then 
+					anim.AnimationId = _animations.GetAnimation("RightTurn")
+				else anim.AnimationId = _animations.GetAnimation("LeftTurn") end
+
+				latestTurnAnimInst = anim
+		
+				local track = humanoid.Animator:LoadAnimation(anim) :: AnimationTrack
+				track.Priority = Enum.AnimationPriority.Core
+
+				latestTurnAnimTrack = track
+				track:Play()
+
+			end
+		end
+
+		tween:Play()
+	else 
+		if tween then tween:Cancel() end
+	end
+
+	rs.RemoteEvents.Movement.CharacterAnimationRequest:FireServer(valuesData)
+end
+
+local cursorClones = {}
+
+local func1 = 0
+local func2 = 0
+local func3 = 0
+local func4 = 0
+local val = 0
+local val2 = 0
+local magnitude = 10
+local roughness = 10 -- TODO: this should change when exhausted
+local vect3 = Vector3.new()
+
+local lastCFrame = camera.CFrame
+local MAX_ROTATION_SPEED = math.rad(500)
+
+local lastCameraUpdate = tick()
+local function UpdateCamera()
+	if not _camera.AllowBaseCameraMovement then return end
+
+	local step = tick() - lastCameraUpdate
+	lastCameraUpdate = tick()
+
+	local newCFrame = camera.CFrame
+	local currentRot = lastCFrame - lastCFrame.Position
+	local targetRot = newCFrame - newCFrame.Position
+
+	local dot = currentRot.LookVector:Dot(targetRot.LookVector)
+	local angleBetween = math.acos(dot)
+
+	local maxAngle = MAX_ROTATION_SPEED * step
+	if angleBetween > maxAngle then
+		local limitedRot = currentRot:Lerp(targetRot, maxAngle / angleBetween)
+		camera.CFrame = CFrame.new(newCFrame.Position) * limitedRot
+	else
+		camera.CFrame = newCFrame
+	end
+
+	lastCFrame = camera.CFrame
+
 	local mouseDelta = uis:GetMouseDelta()
 
 	local rayParams = RaycastParams.new()
 	rayParams.FilterDescendantsInstances = {char}
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 
-	local result = 
-		workspace:Raycast(char.Head.Position, ((char.Head.CFrame + char.Head.CFrame.LookVector * 2) - char.Head.Position).Position.Unit, rayParams)
-
-	if result then
-		char.Humanoid.CameraOffset = Vector3.new(0, 0, -(char.Head.Position - result.Position).Magnitude)
+	local difference = camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0))
+	if difference < -.6 then
+		char.Humanoid.CameraOffset = Vector3.new(0, -0.225 * -difference, -1.125)
+	elseif difference > .6 then
+		char.Humanoid.CameraOffset = Vector3.new(0, -0.225 * -difference, -1.125)
 	else
-		char.Humanoid.CameraOffset = Vector3.new(0, 0, -1)
+		char.Humanoid.CameraOffset = Vector3.new(0, -0.155, -1.125)
 	end
-	
+
 	turn = Lerp(turn, math.clamp(mouseDelta.X, -6, 6), (6 * step))
 	camera.CFrame = camera.CFrame * CFrame.Angles(0, 0, math.rad(turn))
 
-	ts:Create(cursor.Crosshair, TweenInfo.new(0.2), { Rotation = turn * 2.7 }):Play()
+	cursor.Crosshair.Rotation = turn * 3
+	ls.TurnBlur.Size = math.abs(turn) * 3
 
-	if turn < 0 then Lighting.TurnBlur.Size = turn * -2.1
-	else Lighting.TurnBlur.Size = turn * 2.1 end
-	
-	if neck then
-		local camDirection = HumanoidRootPart.CFrame:ToObjectSpace(camera.CFrame).LookVector
+	step = step * 60
+	local rootMagnitude = humanoid.RootPart and Vector3.new(humanoid.RootPart.Velocity.X, 0, humanoid.RootPart.Velocity.Z).Magnitude or 0
+	local calcRootMagnitude = math.min(rootMagnitude, 50)
+	if step > 3 then
+		func1 = 0
+		func2 = 0
+	else
+		func1 = Lerp(func1, math.cos(tick() * 0.5 * math.random(10, 15)) * (math.random(5, 20) / 200) * step, 0.05 * step)
+		func2 = Lerp(func2, math.cos(tick() * 0.5 * math.random(5, 10)) * (math.random(2, 10) / 200) * step, 0.05 * step)
+	end
 
-		local changeValue = nil
-		if humanoid.WalkSpeed == 0 and player.InHand:FindFirstChildOfClass("Model") then
-			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi/2, 0, math.pi) 
-			* CFrame.Angles(-math.asin(camDirection.Y), 0, -math.asin(camDirection.X))
+	camera.CFrame = camera.CFrame *
+	(CFrame.fromEulerAnglesXYZ(0, 0, math.rad(func3))
+	* CFrame.fromEulerAnglesXYZ(math.rad(func4 * step), math.rad(val * step), val2)
+	* CFrame.Angles(0, 0, math.rad(func4 * step * (calcRootMagnitude / 5)))
+	* CFrame.fromEulerAnglesXYZ(math.rad(func1), math.rad(func2), math.rad(func2 * 10)))
 
-		elseif humanoid.WalkSpeed == 0 and not player.InHand:FindFirstChildOfClass("Model") then
-			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi, 0, math.pi) 
-			* CFrame.Angles(math.clamp(-math.asin(camDirection.Y) + math.rad(-140), -1.8, -1), 0, math.clamp(math.rad(37) - math.asin(camDirection.X), 0, 0.7))
-			
-		else
-			changeValue = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi/2, 0, math.pi) 
-			* CFrame.Angles(0, 0, 0) * CFrame.Angles(-math.asin(camDirection.Y), 0, 0)
+	val2 = math.clamp(Lerp(val2, -camera.CFrame:VectorToObjectSpace((humanoid.RootPart and humanoid.RootPart.Velocity or Vector3.new())
+		/ math.max(humanoid.WalkSpeed, 0.01)).X * 0.08, 0.1 * step), -0.35, 0.2)
 
-			for _, v in humanoid.Animator:GetPlayingAnimationTracks() do
-				if table.find(animateHandToo, v.Animation.AnimationId) then
-					animatingHandToo = true
+	func3 = Lerp(func3, math.clamp(uis:GetMouseDelta().X, -5, 5), 0.25 * step)
+	func4 = Lerp(func4, math.sin(tick() * magnitude) / 5 * math.min(1, roughness / 10), 0.25 * step)
 
-					local changeValueL = CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(-90), 0) 
-						* CFrame.Angles(math.asin(camDirection.X), 0, -math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, math.rad(turn))
-					lShoulder.C0 = changeValueL
+	if rootMagnitude > 1 then
+		val = Lerp(val, math.cos(tick() * 0.5 * math.floor(magnitude)) * (magnitude / 200), 0.25 * step)
+	else val = Lerp(val, 0, 0.05 * step) end
 
-					rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, changeValueL, true)
-				end
+	if rootMagnitude > 12 then
+		magnitude = 20
+		roughness = 18
+	elseif rootMagnitude > 0.1 then
+		magnitude = 12
+		roughness = 14
+	else
+		roughness = 0
+	end
+
+	vect3 = Lerp(vect3, camera.CFrame.LookVector, 0.125 * step)
+end
+
+rns:BindToRenderStep("BaseCameraUpdate", Enum.RenderPriority.Camera.Value + 1, UpdateCamera)
+rns:BindToRenderStep("BaseCharacterUpdate", Enum.RenderPriority.Character.Value + 1, UpdateCharacter)
+
+local clonesCount = 3
+
+local nextMouseUpdate = 0
+local mouseUpdateDebounce = .005
+
+local nextCameraUpdate = 0
+local cameraUpdateDebounce = .4
+
+rns.PreRender:Connect(function(deltaTime)
+	if _mouse.AllowPositionHandling then
+		local guiInset = Vector2.zero
+		if gui.IgnoreGuiInset then
+			guiInset = gs:GetGuiInset()
+		end
+
+		local mousePos = UDim2.fromOffset(mouse.X + guiInset.X, mouse.Y + guiInset.Y)
+
+		cursor.Position = mousePos
+	end
+
+	if _mouse.GetMouseState() == "NONE" then
+		nextMouseUpdate += deltaTime
+		if nextMouseUpdate >= mouseUpdateDebounce then
+			mouseUpdateDebounce = 0
+
+			-- TODO: Improve the default cursor
+			if cursorClones[clonesCount] then
+				cursorClones[clonesCount]:Destroy()
+				table.remove(cursorClones, clonesCount)
 			end
 
+			for i, clone in cursorClones do
+				clone.BackgroundColor3 = Color3.fromRGB(180, 33, 0):Lerp(Color3.fromRGB(62, 62, 62), i * 0.09)
+
+				clone.ZIndex -= 1
+				clone.BackgroundTransparency += 0.016
+				clone.Size -= UDim2.fromOffset(1, 1)
+			end
+
+			local newClone = cursor:Clone()
+			newClone.ZIndex = clonesCount - 1
+			newClone.BackgroundTransparency = 0.45
+			newClone.Parent = gui
+			newClone.Crosshair:Destroy()
+			newClone.Name = "CursorFade"
+
+			table.insert(cursorClones, 1, newClone)
 		end
-
-		rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(neck, changeValue, true)
-
-		for _, v in humanoid.Animator:GetPlayingAnimationTracks() do
-			if table.find(aimingAnimations, v.Animation.AnimationId) then aiming = true end
-			if table.find(interactingAnimations, v.Animation.AnimationId) then interacting = true end 
-		end
-
-		if aiming then
-			local changeValueL = CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(-90), 0) 
-				* CFrame.Angles(math.clamp(math.asin(camDirection.X), -3, 0.02), 0, -math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, math.rad(turn))
-
-			local changeValueR = CFrame.new(rx, ry, rz) * CFrame.Angles(0, math.rad(90), 0)
-				* CFrame.Angles(math.asin(camDirection.X), 0, math.asin(camDirection.Y)) * CFrame.Angles(math.rad(turn), 0, -math.rad(turn))
-				
-			lShoulder.C0 = changeValueL
-			rShoulder.C0 = changeValueR
-
-			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, changeValueL, true)
-			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(rShoulder, changeValueR, true)
-			
-		end
-
-		if aiming and gui.Cursor.Crosshair.ImageTransparency ~= 0 then 
-			task.spawn(function()
-				ts:Create(gui.Cursor.Crosshair, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { ImageTransparency = 0 }):Play()
-				ts:Create(gui.Cursor.Stroke.UIStroke, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { Thickness = 0 }):Play()
-			end)
-
-		else
-			task.spawn(function()
-				task.wait(2)
-				ts:Create(gui.Cursor.Crosshair, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { ImageTransparency = 1 }):Play()
-				ts:Create(gui.Cursor.Stroke.UIStroke, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { Thickness = 3 }):Play()
-			end)
-
-		end	
-
-		if interacting then
-			local interactDirection = HumanoidRootPart.CFrame:ToObjectSpace(CFrame.new(interactionInterestPos)).LookVector
-            local changeValueL = (CFrame.new(lx, ly, lz) + HumanoidRootPart.CFrame.RightVector * 0.3) * CFrame.Angles(0, math.rad(-90), 0) 
-				* CFrame.Angles(math.asin(interactDirection.X), 0, math.asin(interactDirection.Y))
-
-			lShoulder.C0 = changeValueL
-			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, changeValueL, true)
-
-		end
-
-		if aiming == false and interacting == false and animatingHandToo == false then
-			ts:Create(lShoulder, TweenInfo.new(0.13, Enum.EasingStyle.Linear), { C0 = origLC0 }):Play()
-			ts:Create(rShoulder, TweenInfo.new(0.13, Enum.EasingStyle.Linear), { C0 = origRC0 }):Play()
-
-			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(lShoulder, origLC0, true)
-			rs.RemoteEvents.Movement.PlayerCameraUpdateEvent:FireServer(rShoulder, origRC0, true)
-		end
-
-		animatingHandToo = false
-		aiming = false
-		interacting = false
-
-		local currentTime = tick()
-		if humanoid.MoveDirection.Magnitude > 0 and humanoid.Health > 0 then
-			local bobbleX = math.cos(currentTime * 10) * bobblespeed
-			local bobbleY = math.abs(math.sin(currentTime * 10)) * bobblespeed
-	
-			local bobble = Vector3.new(bobbleX, bobbleY, 0)
-	
-			humanoid.CameraOffset = humanoid.CameraOffset:lerp(bobble, .45)
-		else
-			humanoid.CameraOffset = humanoid.CameraOffset * .65
-		end
+	else
+		cursor.Visible = false
 	end
-end)
 
-rs.RemoteEvents.Weapons.GunUIUpdate.OnClientEvent:Connect(function(guiState, value)
-	if guiState.Name == "JammedState" then
-		if value then gui.Cursor.Crosshair.ImageColor3 = Color3.fromRGB(90, 0, 0)	
-		else gui.Cursor.Crosshair.ImageColor3 = Color3.fromRGB(210, 210, 210) end
-	end
-end)
-
-mouse.Button1Down:Connect(function()
-	ts:Create(gui.Cursor, TweenInfo.new(0.34, Enum.EasingStyle.Quint), { BackgroundColor3 = Color3.fromRGB(90, 0, 0) }):Play()
-	ts:Create(gui.Cursor.Stroke.UIStroke, TweenInfo.new(0.34, Enum.EasingStyle.Quint), { Thickness = 0 }):Play()
-end)
-
-mouse.Button1Up:Connect(function()
-	ts:Create(gui.Cursor, TweenInfo.new(0.8, Enum.EasingStyle.Quint), { BackgroundColor3 = Color3.fromRGB(90, 90, 90) }):Play()
-	ts:Create(gui.Cursor.Stroke.UIStroke, TweenInfo.new(0.8, Enum.EasingStyle.Quint), { Thickness = 3 }):Play()
-end)
-
-RunService.PreRender:Connect(function()
-	local now = os.clock()
-	
-	local guiInset = Vector2.zero
-	if gui.IgnoreGuiInset then
-		guiInset = gs:GetGuiInset()
-	end
-	
-	local mousePos = UDim2.fromOffset(mouse.X + guiInset.X, mouse.Y + guiInset.Y)
-	
-	cursor.Position = mousePos
-
-	if now - lastUpdate >= rate then
-		lastUpdate = now
-		
-		if cursorClones[clonesCount] then
-			cursorClones[clonesCount]:Destroy()
-			table.remove(cursorClones, clonesCount)
-		end
-		
-		for i, clone in cursorClones do
-			clone.BackgroundColor3 = Color3.fromRGB(180, 33, 0):Lerp(Color3.fromRGB(62, 62, 62), i * 0.09)
-			
-			clone.ZIndex -= 1
-			clone.BackgroundTransparency += 0.016
-			clone.Size -= UDim2.fromOffset(1, 1)
-		end
-		
-		local newClone = cursor:Clone()
-		newClone.ZIndex = clonesCount - 1
-		newClone.BackgroundTransparency = 0.45
-		newClone.Parent = gui
-		newClone.Crosshair:Destroy()
-		newClone.Name = "CursorFade"
-		
-		table.insert(cursorClones, 1, newClone)
-	end
-	
-	if now - lastUpdateCamera >= cameraRate then
+	nextCameraUpdate += deltaTime
+	if nextCameraUpdate >= cameraUpdateDebounce  then
+		nextCameraUpdate -= cameraUpdateDebounce
 		if humanoid.MoveDirection.Magnitude > 0 and humanoid.WalkSpeed > 0 then
-			lastUpdateCamera = now
-
 			if camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0)) <= -.53 then return end
 			local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
 				camera.CFrame = camera.CFrame * cfShake
@@ -358,49 +408,5 @@ RunService.PreRender:Connect(function()
 		end
 	end
 
-	if now - lastUpdateRunEffects >= runEffectsRate then
-		lastUpdateRunEffects = now
-
-		local RunBlur = game:GetService("Lighting").RunBlur
-		local ColorCorrection = game:GetService("Lighting").RunCorrectionEffects
-
-		local panicEffectGui = player.PlayerGui.PanicEffect
-
-		local panicEffectVert = panicEffectGui.PanicEffectVertical
-		local panicEffectHorz = panicEffectGui.PanicEffectHorizontal
-
-		local effectTask = nil
-		if stamina.Value < 500 then
-			if effectTask ~= nil then
-				task.cancel(effectTask)
-			end
-
-			effectTask = task.spawn(function()
-				ts:Create(panicEffectVert, TweenInfo.new(1.8), { ImageTransparency = 0 }):Play()
-				ts:Create(panicEffectHorz, TweenInfo.new(1.8), { ImageTransparency = 0 }):Play()
-
-				ts:Create(ColorCorrection, TweenInfo.new(1.8), { Contrast = 0.4, Saturation = 0.4 }):Play()
-
-				ts:Create(RunBlur, TweenInfo.new(1.8), { Size = 32 }):Play()
-
-			end)
-
-		elseif stamina.Value > 500 then
-			if effectTask ~= nil then
-				task.wait(2)
-				task.cancel(effectTask)
-			end
-
-			task.wait(2)
-
-			effectTask = task.spawn(function()
-				ts:Create(panicEffectVert, TweenInfo.new(3), { ImageTransparency = 1 }):Play()
-				ts:Create(panicEffectHorz, TweenInfo.new(3), { ImageTransparency = 1 }):Play()
-
-				ts:Create(ColorCorrection, TweenInfo.new(3), { Contrast = 0, Saturation = 0}):Play()
-
-				ts:Create(RunBlur, TweenInfo.new(4), { Size = 0 }):Play()
-			end)
-		end
-	end
+	-- TODO: Exhaustion effects
 end)

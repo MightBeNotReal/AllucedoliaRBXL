@@ -6,13 +6,6 @@ local rs = game:GetService("ReplicatedStorage")
 local ss = game:GetService("ServerStorage")
 local cs = game:GetService("CollectionService")
 
-local _ = require(rs.TheGreatHandler)
-_.RegisterService("Injuries", {"Injuries.Handling"})
-
-local unpack = task.spawn(_.UnpackService())
-
-local _handling = unpack("Injuries.Handling")
-local _walkState = unpack("WalkStateManager")
 -- ]]
 
 -- [[ References

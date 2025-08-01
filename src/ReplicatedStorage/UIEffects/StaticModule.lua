@@ -1,11 +1,11 @@
-local Lighting = game:GetService("Lighting")
-local Players = game:GetService("Players")
+local uis = game:GetService("UserInputService")
+local pls = game:GetService("Players")
 local rns = game:GetService("RunService")
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
+local ls = game:GetService("Lighting")
 
-local sillyEffect = require(rs.EvenSillierTextGlitchEffect)
+local sillyEffect = require(rs.UIEffects.DistortedTextEffect)
 
 export type StaticProto = {
     intensity: number,
@@ -250,35 +250,35 @@ local StaticEvents = {} do
         if self.mainFrame.Parent.Name == "JumpskarGUI" then
             StaticEvents.GUIBlink(self)
 
-            Lighting.ErrorColorCorrection.Enabled = true
+            ls.ErrorColorCorrection.Enabled = true
 
             if math.random() <= 0.6 then
-                Lighting.ErrorColorCorrection.Contrast = 100
+                ls.ErrorColorCorrection.Contrast = 100
 
                 task.spawn(function()
                     local stop = math.random(1, 7)
                     local i = 0 repeat
-                        if Lighting.ErrorColorCorrection.Contrast == 100 then 
-                            Lighting.ErrorColorCorrection.Contrast = 0
-                        else Lighting.ErrorColorCorrection.Contrast = 100 end
+                        if ls.ErrorColorCorrection.Contrast == 100 then 
+                            ls.ErrorColorCorrection.Contrast = 0
+                        else ls.ErrorColorCorrection.Contrast = 100 end
 
                         task.wait(math.random(400, 1200) / 1000)
 
                         i += 1
                     until i == stop
 
-                    Lighting.ErrorColorCorrection.Contrast = 0
+                    ls.ErrorColorCorrection.Contrast = 0
                 end)
             end
 
-            Lighting.ErrorColorCorrection.Saturation = -0.2
-            ts:Create(Lighting.ErrorColorCorrection, TweenInfo.new(2, Enum.EasingStyle.Elastic), { Saturation = -1 }):Play()
+            ls.ErrorColorCorrection.Saturation = -0.2
+            ts:Create(ls.ErrorColorCorrection, TweenInfo.new(2, Enum.EasingStyle.Elastic), { Saturation = -1 }):Play()
 
             task.delay(6, function()
-                ts:Create(Lighting.ErrorColorCorrection, TweenInfo.new(6, Enum.EasingStyle.Elastic), { Saturation = 0 }):Play()
+                ts:Create(ls.ErrorColorCorrection, TweenInfo.new(6, Enum.EasingStyle.Elastic), { Saturation = 0 }):Play()
                 task.wait(6)
 
-                Lighting.ErrorColorCorrection.Enabled = false
+                ls.ErrorColorCorrection.Enabled = false
             end)
         end
 
@@ -583,7 +583,7 @@ local StaticEvents = {} do
             local debounce = false
 
             task.spawn(function()
-                local jumpskarGui = Players.LocalPlayer.PlayerGui.JumpskarGUI
+                local jumpskarGui = pls.LocalPlayer.PlayerGui.JumpskarGUI
                 if jumpskarGui.StaticComesHere:FindFirstChild("SillyStatic") then
                     jumpskarGui.StaticComesHere.SillyStatic:Destroy() end
     
@@ -618,14 +618,14 @@ local StaticEvents = {} do
             end)
 
             local sillyConnect = nil
-            sillyConnect = UserInputService.InputBegan:Connect(function(_, chat)
+            sillyConnect = uis.InputBegan:Connect(function(_, chat)
                 if chat then return end
 
                 if not debounce then
                     debounce = true
                     task.delay(0.14, function() debounce = false end)
 
-                    local textLabel = Instance.new("TextLabel", Players.LocalPlayer.PlayerGui.JumpskarGUI.StaticComesHere)
+                    local textLabel = Instance.new("TextLabel", pls.LocalPlayer.PlayerGui.JumpskarGUI.StaticComesHere)
 
                     textLabel.BackgroundTransparency = 1
                     textLabel.TextScaled = true
@@ -695,7 +695,7 @@ local StaticEvents = {} do
                     errorGUI.ITBURNS.Text = "[YOU CAN'T EVEN IMAGINE HOW IT HURTS]"
                     rs.Sounds.Injuries.Heartbeat:Play()
 
-                    local _ctask = require(Players.LocalPlayer.Character.MovementClient.CameraManager).new(-4, 9999, TweenInfo.new(0.4, Enum.EasingStyle.Exponential))
+                    local _ctask = require(pls.LocalPlayer.Character.MovementClient.CameraManager).new(-4, 9999, TweenInfo.new(0.4, Enum.EasingStyle.Exponential))
                     _ctask:Play()
 
                     task.wait(2.7)

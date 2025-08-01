@@ -5,21 +5,13 @@ local pl = game:GetService("Players")
 local rs = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local _ = require(rs.TheGreatHandler)
-local service = _.RegisterService("RadioServer")
-
-local unpack = task.spawn(_.UnpackService())
-
-local HashSet = unpack("HashSet")
-local _walkState = unpack("WalkStateManager")
-
 -- TODO: Rework rigs when character setup is implemented
 local radioRig = game:GetService("ServerStorage").EquipmentRigs.ImperialBadgeRig
 
 local currentlyWorkingRadios = {}
 local droppedWorkingradios = {}
 
-local sendingRadios = HashSet.New()
+local sendingRadios = {}
 local beepsters = {}
 
 --#region Helpers

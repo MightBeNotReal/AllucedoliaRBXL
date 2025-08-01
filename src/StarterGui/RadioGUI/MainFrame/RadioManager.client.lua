@@ -5,15 +5,6 @@ local ts = game:GetService("TweenService")
 local rs = game:GetService("ReplicatedStorage")
 local PL = game:GetService("Players").LocalPlayer
 
-local _ = require(rs.TheGreatHandler)
-_.RegisterClientService(PL, "RadioManager")
-
-local unpack = task.spawn(_.UnpackService())
-
-local HashSet = unpack("Hashset")
-
-local _controls = unpack("ControlsManager", PL)
-
 local playerGui = PL:WaitForChild("PlayerGui")
 
 local ScrollingFrame = script.Parent

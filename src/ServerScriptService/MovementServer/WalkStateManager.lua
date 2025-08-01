@@ -1,18 +1,14 @@
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
-local _ = require(ReplicatedStorage.TheGreatHandler)
-local service = _.RegisterService("WalkStateManager")
-
-local unpack = task.spawn(_.UnpackService())
-
-local _mobState = unpack("MobStateHandler")
-
-local HashSet = unpack("HashSet")
+local _mobState = require(script.Parent:WaitForChild("MobStateHandler"))
 
 export type WalkStateData = {
     Player: Player,
+
+    RawWalkSpeed: number,
 
     CurrentState: number,
 
@@ -31,7 +27,7 @@ export type WalkStateData = {
 local Manager = {}
 Manager.__index = Manager
 
-Manager.currentStoredStates = HashSet.New()
+Manager.CurrentStoredStates = {}
 
 Manager.SpeedState = {
     Downed = 0,
@@ -43,8 +39,8 @@ Manager.SpeedState = {
 Manager.SpeedValues = {
     [0] = 4,
     [1] = 16,
-    [2] = 32,
-    [3] = 27
+    [2] = 28,
+    [3] = 22
 }
 
 Manager.WeightStaminaConsumption = {
@@ -61,11 +57,11 @@ Manager.WeightSpeedDecrease = {
     [7] = 3 -- 7, 3
 }
 
-local LOW_EXHAUSTION_THRESHOLD = 900
-local LATE_EXHAUSTION_THRESHOLD = 500
+local LOW_EXHAUSTION_THRESHOLD = 1400
+local LATE_EXHAUSTION_THRESHOLD = 600
 
-local BASE_STAMINA_COST = 4
-local BASE_STAMINA_REGEN = 3
+local BASE_STAMINA_COST = 3
+local BASE_STAMINA_REGEN = 2
 
 Manager.GetWalkState = function(player: Player): number
     if player == nil then return end
@@ -85,7 +81,7 @@ Manager.GetWalkState = function(player: Player): number
 end
 
 Manager.GetWalkStateData = function(player: Player): WalkStateData
-    for _, v in ipairs(Manager.currentStoredStates) do
+    for _, v in ipairs(Manager.CurrentStoredStates) do
         if v.Player.Name == player.Name then return v end
     end
     return nil
@@ -111,7 +107,7 @@ Manager.AddDebounce = function(player: Player, debounce: number): ()
     local data = Manager.GetWalkStateData(player)
     if not data then 
         data = Manager.newStateData(player)
-        Manager.currentStoredStates:Add(data)
+        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
     end
 
     data.RunningDebounce += debounce
@@ -125,11 +121,43 @@ Manager.GetStaminaRegen = function(player: Player): number
     return math.clamp(BASE_STAMINA_REGEN - Manager.GetWalkStateData(player).HardDamage, 1, 3)
 end
 
-Manager.GetSpeedLose = function(player: Player): number
+Manager.SpeedDebuffs = {}
+Manager.ChangeAdditionalSpeed = function(player: Player, identifier: string, amount: number)
+    if not Manager.SpeedDebuffs[player] then Manager.SpeedDebuffs[player] = {} end
+    Manager.SpeedDebuffs[player][identifier] = amount
+
+    local data = Manager.GetWalkStateData(player)
+    if not data then 
+        data = Manager.newStateData(player)
+        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
+    end
+
+    Manager.ChangeWalkSpeed(player, data.RawWalkSpeed, false)
+end
+
+Manager.RemoveAdditionalSpeed = function(player: Player, identifier: string)
+    if not Manager.SpeedDebuffs[player] then return end
+    Manager.SpeedDebuffs[player][identifier] = nil 
+
+    local data = Manager.GetWalkStateData(player)
+    if not data then 
+        data = Manager.newStateData(player)
+        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
+    end
+
+    Manager.ChangeWalkSpeed(player, data.RawWalkSpeed, false)
+end
+
+Manager.GetSpeedLoss = function(player: Player): number
     local modifier = 1
     if Manager.GetWalkStateData(player).AdrenalineRush > 0 then modifier = 2 end
 
-    return Manager.GetClosestThreshold(Manager.WeightStaminaConsumption, _mobState.Weight(player)) / modifier
+    local change = Manager.GetClosestThreshold(Manager.WeightStaminaConsumption, _mobState.Weight(player)) / modifier
+    if Manager.SpeedDebuffs[player] then
+        for _, v in pairs(Manager.SpeedDebuffs[player]) do change += v end
+    end
+
+    return -change
 end
 
 Manager.newStateData = function(player: Player): WalkStateData
@@ -137,6 +165,7 @@ Manager.newStateData = function(player: Player): WalkStateData
         Player = player,
 
         CurrentState = Manager.GetWalkState(player),
+        RawWalkSpeed = 16,
 
         AdrenalineRush = 0,
         HardDamage = 0,
@@ -147,9 +176,10 @@ Manager.newStateData = function(player: Player): WalkStateData
         RunningConnection = nil,
         RunDebConnection = nil,
 
-        WalkSpeedTween = nil
+        WalkSpeedTween = nil,
+        TweenData = {},
     }, Manager)
-    Manager.currentStoredStates:Add(self)
+    Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = self
 
     return self
 end
@@ -164,11 +194,13 @@ Manager.ChangeWalkSpeed = function(player: Player, walkSpeed: number, independen
     local data = Manager.GetWalkStateData(player)
     if not data then 
         data = Manager.newStateData(player)
-        Manager.currentStoredStates:Add(data)
+        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
     end
 
-    if independent then hum.WalkSpeed = math.clamp(walkSpeed, 0, 32)
-    else hum.WalkSpeed = math.clamp(walkSpeed, 0, 32) - (Manager.GetSpeedLose(player) + _mobState.GetInjuriesMovementDebuff(player)) end
+    data.RawWalkSpeed = walkSpeed
+
+    if independent then hum.WalkSpeed = math.clamp(data.RawWalkSpeed, 0, 32)
+    else hum.WalkSpeed = math.clamp(data.RawWalkSpeed, 0, 32) - Manager.GetSpeedLoss(player) end
     
     if not independent then data.CurrentState = Manager.GetWalkState(player) end
 end
@@ -177,7 +209,7 @@ Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
     local data = Manager.GetWalkStateData(player)
     if not data then 
         data = Manager.newStateData(player)
-        Manager.currentStoredStates:Add(data)
+        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
     end
 
     if data.CurrentState == Manager.SpeedState.Downed then return end
@@ -197,8 +229,8 @@ Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
 end
 
 Manager.IsPlayerRunning = function(player: Player): boolean
-    if not player.Character then return false end
     local char = player.Character
+    if not char then return false end
 
     local hum = char.Humanoid
     if not hum then return false end
@@ -206,7 +238,7 @@ Manager.IsPlayerRunning = function(player: Player): boolean
     local data = Manager.GetWalkStateData(player)
     if not data then 
         data = Manager.newStateData(player)
-        table.insert(Manager.currentStoredStates, data)
+        table.insert(Manager.CurrentStoredStates, data)
     end
 
     local compares = {Manager.SpeedState.Running, Manager.SpeedState.RunningLow}
@@ -216,8 +248,8 @@ Manager.IsPlayerRunning = function(player: Player): boolean
 end
 
 Manager.UpdateRunningState = function(player: Player): ()
-    if player.Character == nil then return end
     local char = player.Character
+    if not char then return end
 
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum then return end
@@ -225,37 +257,44 @@ Manager.UpdateRunningState = function(player: Player): ()
     local data = Manager.GetWalkStateData(player)
     if not data then 
         data = Manager.newStateData(player)
-        Manager.currentStoredStates:Add(data)
+        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
     end
-
-    if data.RunningDebounce > 0 then return end
-    if _mobState.GetMobState(player) ~= _mobState.MobState.Alive then return end
-
+    
     if data.WalkSpeedTween ~= nil then data.WalkSpeedTween:Cancel() end
     
-    if data.CurrentState == Manager.SpeedState.Downed then return
-    elseif data.CurrentState == Manager.SpeedState.Walking then
-        if _mobState.GetInjuriesMovementDebuff(player) > 7 then return end
-        if (player.Character:FindFirstChild("RadioInhand") or player.Character:FindFirstChild("FlashlightInhand")) 
-            and player.InHand:FindFirstChildOfClass("Model") then return end
+    if data.CurrentState == Manager.SpeedState.Walking then
+        if data.RunningDebounce > 0 then return end
 
-        if player.Stamina.Value <= LOW_EXHAUSTION_THRESHOLD then 
-            local tween = TweenService:Create(hum, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { 
-                WalkSpeed = Manager.SpeedValues[Manager.SpeedState.RunningLow] - (_mobState.GetInjuriesMovementDebuff(player) + Manager.GetSpeedLose(player)) })
+        if _mobState.GetMobState(player) ~= _mobState.MobState.Alive then return end
 
-            data.WalkSpeedTween = tween
-            tween:Play()
-
-            data.CurrentState = Manager.SpeedState.RunningLow
-        else 
-            local tween = TweenService:Create(hum, TweenInfo.new(1.5, Enum.EasingStyle.Exponential), { 
-                WalkSpeed = Manager.SpeedValues[Manager.SpeedState.Running] - (_mobState.GetInjuriesMovementDebuff(player) + Manager.GetSpeedLose(player)) })
-
-            data.WalkSpeedTween = tween
-            tween:Play()
-
-            data.CurrentState = Manager.SpeedState.Running
+        local speed = Manager.SpeedValues[Manager.SpeedState.Running]
+        local transitionSpeed = 1.5
+        if _mobState.Stamina(player) <= LOW_EXHAUSTION_THRESHOLD then 
+            speed = Manager.SpeedValues[Manager.SpeedState.RunningLow]
+            transitionSpeed = 2.2
         end
+
+        local tweenInstance = Instance.new("NumberValue")
+        tweenInstance.Value = data.RawWalkSpeed
+
+        local tween = TweenService:Create(tweenInstance, TweenInfo.new(transitionSpeed, Enum.EasingStyle.Linear), { 
+            Value = speed + Manager.GetSpeedLoss(player) })
+        
+        local connect;
+        connect = tweenInstance:GetPropertyChangedSignal("Value"):Connect(function() 
+            data.RawWalkSpeed = tweenInstance.Value
+            Manager.ChangeWalkSpeed(player, data.RawWalkSpeed, false)
+        end)
+
+        if data.TweenData then
+            if data.TweenData[1] then data.TweenData[1]:Destroy() end
+            if data.TweenData[2] then data.TweenData[2]:Disconnect() end
+        end
+        
+        data.TweenData = { tweenInstance, connect}
+        data.WalkSpeedTween = tween
+
+        tween:Play()
 
         if data.RunningConnection then data.RunningConnection:Disconnect() end
         data.RunningConnection = hum:GetPropertyChangedSignal("MoveDirection"):Connect(function()
@@ -263,35 +302,60 @@ Manager.UpdateRunningState = function(player: Player): ()
         end)
     else
         if data.RunningConnection then data.RunningConnection:Disconnect() end
-        local tween = TweenService:Create(hum, TweenInfo.new(1.5, Enum.EasingStyle.Exponential), { 
-            WalkSpeed = Manager.SpeedValues[Manager.SpeedState.Walking] - (_mobState.GetInjuriesMovementDebuff(player) + Manager.GetSpeedLose(player)) })
 
+        local tweenInstance = Instance.new("NumberValue")
+        tweenInstance.Value = data.RawWalkSpeed
+
+        local tween = TweenService:Create(tweenInstance, TweenInfo.new(0.7, Enum.EasingStyle.Linear), { 
+            Value = Manager.SpeedValues[Manager.SpeedState.Walking] + Manager.GetSpeedLoss(player) })
+        
+        local connect;
+        connect = tweenInstance:GetPropertyChangedSignal("Value"):Connect(function() 
+            data.RawWalkSpeed = tweenInstance.Value
+            Manager.ChangeWalkSpeed(player, data.RawWalkSpeed, false)
+        end)
+
+        if data.TweenData then
+            if data.TweenData[1] then data.TweenData[1]:Destroy() end
+            if data.TweenData[2] then data.TweenData[2]:Disconnect() end
+        end
+        
+        data.TweenData = { tweenInstance, connect}
         data.WalkSpeedTween = tween
+
         tween:Play()
 
         data.CurrentState = Manager.SpeedState.Walking
     end
 end
 
+Players.PlayerRemoving:Connect(function(player)
+    for i, v in Manager.CurrentStoredStates do
+        if v.Player == player then Manager.CurrentStoredStates[i] = nil end
+    end
+end)
+
 RunService.Heartbeat:Connect(function()
-    for _, v in Manager.currentStoredStates do
-        if v.CurrentState == Manager.SpeedState.Running or v.CurrentState == Manager.SpeedState.RunningLow then
-            v.Player.Stamina.Value = math.clamp(v.Player.Stamina.Value - Manager.GetStaminaCost(v.Player), 0, 2500)
-            if v.Player.Stamina.Value <= LATE_EXHAUSTION_THRESHOLD then v.HardDamage = math.clamp(v.HardDamage + (LATE_EXHAUSTION_THRESHOLD - v.Player.Stamina.Value) / 175, 0, 2) end
+    for _, v in Manager.CurrentStoredStates do
+        local stamina = _mobState.Stamina(v.Player)
+        local compares = { Manager.SpeedState.Running, Manager.SpeedState.RunningLow }
+        if table.find(compares, v.CurrentState) then
+            require(v.Player.PlayerData).Stamina = math.clamp(stamina - Manager.GetStaminaCost(v.Player), 0, 2500)
+            if stamina <= LATE_EXHAUSTION_THRESHOLD then v.HardDamage = math.clamp(v.HardDamage + (LATE_EXHAUSTION_THRESHOLD - stamina) / 175, 0, 2) end
             
-            if v.Player.Stamina.Value <= LOW_EXHAUSTION_THRESHOLD then
-                v.Player.Character.Humanoid.WalkSpeed = Manager.SpeedValues[Manager.SpeedState.RunningLow] - Manager.GetSpeedLose(v.Player)
+            if stamina <= LOW_EXHAUSTION_THRESHOLD then
+                v.Player.Character.Humanoid.WalkSpeed = Manager.SpeedValues[Manager.SpeedState.RunningLow] - Manager.GetSpeedLoss(v.Player)
                 v.CurrentState = Manager.SpeedState.RunningLow
             end
 
-            if v.Player.Stamina.Value <= 0 then Manager.UpdateRunningState(v.Player) end
+            if stamina <= 0 then Manager.UpdateRunningState(v.Player) end
         else
             if v.RunningDebounce > 0 then return end
-            v.Player.Stamina.Value = math.clamp(v.Player.Stamina.Value + Manager.GetStaminaRegen(v.Player), 0, 2500)
-            if v.Player.Stamina.Value >= LATE_EXHAUSTION_THRESHOLD then v.HardDamage = math.clamp(v.HardDamage - 0.005, 0, 2) end
+            require(v.Player.PlayerData).Stamina = math.clamp(stamina + Manager.GetStaminaRegen(v.Player), 0, 2500)
+
+            if stamina >= LATE_EXHAUSTION_THRESHOLD then v.HardDamage = math.clamp(v.HardDamage - 0.005, 0, 2) end
         end
     end
 end)
 
-service:Init(Manager)
 return Manager

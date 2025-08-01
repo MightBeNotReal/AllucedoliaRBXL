@@ -1,9 +1,6 @@
 local AnimationInstance = {}
 AnimationInstance.__index = AnimationInstance
 
-local _ = require(game.ReplicatedStorage.TheGreatHandler)
-local service = _.RegisterService("Animations")
-
 AnimationInstance.AnimationEvents = {
     None = 0,
     Stopped = 1,
@@ -150,6 +147,4 @@ function AnimationInstance:ChangeSpeed(speed): () self.animTrack:AdjustSpeed(spe
 
 function AnimationInstance:EditLoop(looped: boolean): () self.looped = looped end
 function AnimationInstance:EditCallbackLoop(looped: boolean): () self.eventCallbackLoop = looped end
-
-service:Init(AnimationInstance)
 return AnimationInstance

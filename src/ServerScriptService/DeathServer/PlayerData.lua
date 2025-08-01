@@ -11,7 +11,12 @@ Info.__index = Info
 
 Info.CurrentPrefferedGrip = "Gun"
 
-Info.Pronouns = "She"
+-- hell yeah!12!!!1
+Info.Stamina = 2500
+Info.MaxStamina = 2500
+
+-- i hate libersl
+Info.Pronouns = "He"
 Info.CharacterGender = "Male"
 
 Info["Kills"] = {}
@@ -23,7 +28,7 @@ Info.Role = "NONE"
 Info.IsCritted = false
 Info.WasCritted = false
 
-Info.ImmuneToSafety = false
+Info.Paranoia = false
 
 Info.AddKill = function(target, hits, targetRogue, directKill, mainCause): ()
     local self = setmetatable({

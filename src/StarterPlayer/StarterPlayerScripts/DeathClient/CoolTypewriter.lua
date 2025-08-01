@@ -13,8 +13,8 @@ local TypewriterMoodData = {
 
 local _deathCause = require(script.Parent.DeathCauses)
 
-local _typewrite = require(ReplicatedStorage.TextGlitchEffect)
-local sillyEffect = require(ReplicatedStorage.EvenSillierTextGlitchEffect)
+local _typewrite = require(ReplicatedStorage.UIEffects.TypewriterEffects)
+local sillyEffect = require(ReplicatedStorage.UIEffects.DistortedTextEffect)
 
 local Moods = {
     ["ProbablyWoolfie"] = {

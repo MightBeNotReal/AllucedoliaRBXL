@@ -1,8 +1,3 @@
-local rs = game:GetService("ReplicatedStorage")
-
-local _ = require(rs.TheGreatHandler)
-local service = _.RegisterService("Items.Data")
-
 local Info = {}
 
 Info["DC-17"] = {
@@ -100,5 +95,4 @@ Info["DC-17Manual"] = {
     Action4 = nil
 }
 
-service:Init(Info)
 return Info

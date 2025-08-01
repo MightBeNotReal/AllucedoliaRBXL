@@ -4,23 +4,6 @@ local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
 local cs = game:GetService("CollectionService")
 
-local _ = require(rs.TheGreatHandler)
-local service = _.RegisterService("Items", {"Items.Handling", "Items.Data"})
-
-local unpack = task.spawn(_.UnpackService())
-
-local _handling = unpack("Items.Handling")
-local _itemInfo = unpack("Items.Data")
-
-local _walkState = unpack("WalkStateManager")
-
-local _weapons = unpack("Weapons")
-local _animate = unpack("Animations")
-
-local HashSet = unpack("HashSet")
-
-local _CSNS = unpack("CSNS")
-
 local MaxItems = 16
 local MaxWeight = 10
 -- TODO: Would be cool to unhardcode this

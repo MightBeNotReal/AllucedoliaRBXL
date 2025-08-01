@@ -3,19 +3,6 @@ local RunService = game:GetService("RunService")
 local sss = game:GetService("ServerScriptService")
 local rs  = game:GetService("ReplicatedStorage")
 
-local _ = require(rs.TheGreatHandler)
-local service = _.RegisterService("Injuries.Handling")
-
-local unpack = task.spawn(_.UnpackService())
-
-local _sparkles = unpack("SparklesFactory")
-local HashSet = unpack("HashSet")
-
-local _walkState = unpack("WalkStateManager")
-local _itemHandler = unpack("Items")
-
-local _pewpewHandler = unpack("Weapons")
-
 local sounds = rs.Sounds.Injuries
 
 local bleedingCoroutines = {}

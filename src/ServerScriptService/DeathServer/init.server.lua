@@ -1,26 +1,10 @@
 local sss = game:GetService("ServerScriptService")
-local dss = game:GetService("DataStoreService")
 local pl = game:GetService("Players")
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
 
 local _walkState = require(sss.MovementServer.WalkStateManager)
-local _injuries = require(sss.InjuryServer.InjuryModule)
-
-local base_key_data = {
-	["INTERACT"] = "F",
-	["ALT_INTERACT"] = "Q",
-	["PDA"] = "Q",
-	["RELOAD"] = "R",
-	["SAFETY_KEY"] = "V",
-	["INSPECT"] = "K",
-	["UNJAM"] = "MouseMiddleButton",
-	["PRIMARY_SLOT"] = "One",
-	["SECONDARY_SLOT"] = "Two",
-	["SPRINT"] = "LeftShift",
-	["RADIO"] = "Y",
-	["FLASHLIGHT"] = "T"
-}
+--local _injuries = require(sss.InjuryServer.InjuryModule)
 
 pl.PlayerAdded:Connect(function(player)
 	_walkState.newStateData(player)
@@ -30,7 +14,7 @@ pl.PlayerAdded:Connect(function(player)
 
 	player.CharacterAdded:Connect(function(character)
 		local humanoid = character.Humanoid
-		humanoid.WalkSpeed = 0
+		humanoid.WalkSpeed = 16
 
 		local causeOfDeath = Instance.new("StringValue", character)
 		causeOfDeath.Name = "CauseOfDeath"
@@ -61,7 +45,7 @@ pl.PlayerAdded:Connect(function(player)
 			local tool = character:FindFirstChildOfClass("Tool")
 			if tool then tool:Destroy() end
 	
-		    _injuries.BodyFallSound(player)
+		    --_injuries.BodyFallSound(player)
 
 			character.Torso:ApplyImpulse(Vector3.new(math.random(-100, 100), 250, math.random(-100, 100)))
 			for _, joint in pairs(character:GetDescendants()) do
@@ -91,45 +75,6 @@ pl.PlayerAdded:Connect(function(player)
 	end)
 
 	player:LoadCharacter()
-end)
-
-rs.RemoteEvents.Death.PassRandomKeyData.OnServerInvoke = function(player): Enum.KeyCode
-	local allActions = {}
-	for i, _ in base_key_data do
-		table.insert(allActions, i)
-	end
-
-	local randomAction = allActions[math.random(1, #allActions)]
-	local keyStore = dss:GetDataStore("KeyData".. player.UserId)
-	
-	local getState, key = pcall(function()
-		return keyStore:GetAsync(randomAction)
-	end)
-	if not getState or key == nil then
-		return Enum.KeyCode[base_key_data[randomAction]]
-	else return Enum.KeyCode[key] end
-end
-
-rs.RemoteEvents.Death.PassKeyData.OnServerInvoke = function(player, action): Enum.KeyCode
-	local keyStore = dss:GetDataStore("KeyData".. player.UserId)
-	local getState, key = pcall(function()
-		return keyStore:GetAsync(action)
-	end)
-	if not getState or key == nil then
-		return Enum.KeyCode[base_key_data[action]]
-	else return Enum.KeyCode[key] end
-end
-
-rs.RemoteEvents.Death.ChangeKeyData.OnServerInvoke = function(player, action, key): ()
-	local keyStore = dss:GetDataStore("KeyData".. player.UserId)
-	local setState, warnMessage = pcall(function()
-		keyStore:SetAsync(action, key)
-	end)
-	if not setState then warn(warnMessage) end
-end
-
-rs.RemoteEvents.Death.PlayerLoadedIn.OnServerEvent:Connect(function(player)
-	_walkState.ChangeWalkSpeed(player, 16)
 end)
 
 rs.RemoteEvents.Death.DeathAnimationPlayed.OnServerEvent:Connect(function(player)
