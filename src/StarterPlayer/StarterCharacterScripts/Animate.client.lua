@@ -33,7 +33,7 @@ local animNames = {
 		        { id = "rbxassetid://102589776866126", weight = 20 },
 				{ id = "rbxassetid://121471317635604", weight = 14 },
 				{ id = "rbxassetid://73256303743378", weight = 6 },
-				{ id = "rbxassetid://101736146642258", weight = 20, special = true },
+				{ id = "rbxassetid://101736146642258", weight = 3, special = true },
 
 				transitionTime = 0.7,
 			},
