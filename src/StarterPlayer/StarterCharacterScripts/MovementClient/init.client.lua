@@ -157,6 +157,7 @@ end)
 
 -- limit camera
 local rotationTime = 0.67
+local movementRotationSpeed = 10
 local vertRotLimit = 75
 
 local neck = char:FindFirstChild("Neck", true)
@@ -169,9 +170,15 @@ local latestTurnAnimTrack;
 local function UpdateCharacter()
 	if _camera.CURRENT_OWNER ~= "NONE" then return end
 
-	-- TODO: when moving somewhere, the character must turn to there, no matter the camera direction
 	local hrpLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
 	local camLook = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z).Unit
+
+local moveDirection = humanoid.MoveDirection
+	if moveDirection.Magnitude > 0 then
+		local targetCFrame = CFrame.lookAt(hrp.Position, hrp.Position + Vector3.new(moveDirection.X, 0, moveDirection.Z))
+		
+		hrp.CFrame = hrp.CFrame:Lerp(targetCFrame, math.clamp(deltaTime * movementRotationSpeed, 0, 1))
+	end
 
 	local dot = hrpLook:Dot(camLook)
 	local angle = math.acos(math.clamp(dot, -1, 1))
