@@ -173,7 +173,7 @@ local function UpdateCharacter()
 	local hrpLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
 	local camLook = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z).Unit
 
-      local moveDirection = humanoid.MoveDirection
+        local moveDirection = humanoid.MoveDirection
 	if moveDirection.Magnitude > 0 then
 		local targetCFrame = CFrame.lookAt(hrp.Position, hrp.Position + Vector3.new(moveDirection.X, 0, moveDirection.Z))
 		hrp.CFrame = hrp.CFrame:Lerp(targetCFrame, math.clamp(deltaTime * movementRotationSpeed, 0, 1))
