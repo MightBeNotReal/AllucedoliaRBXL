@@ -157,6 +157,7 @@ end)
 
 -- limit camera
 local rotationTime = 0.67
+local vertRotLimit = 75
 
 local neck = char:FindFirstChild("Neck", true)
 
@@ -179,7 +180,7 @@ local function UpdateCharacter()
 	local valuesData = {}
 
 	local C0 = CFrame.new(0, neck.C0.Y, 0) * CFrame.Angles(3 * math.pi/2, 0, math.pi)
-		* CFrame.Angles(0, 0, -math.asin(camDirection.X)) * CFrame.Angles(-math.asin(camDirection.Y), 0, 0)
+		* CFrame.Angles(0, 0, math.clamp(-math.asin(camDirection.X), math.rad(-vertRotLimit), math.rad(vertRotLimit))) * CFrame.Angles(-math.asin(camDirection.Y), 0, 0)
 
 	valuesData["C0"] = C0
 	neck.C0 = C0
