@@ -29,8 +29,8 @@ function doWhileRunning()
     Connection:Disconnect();
     running = true;
 	
-  while (running and Humanoid.Parent.HumanoidRootPart.Velocity.magnitude > 0) do
-        task.wait()
+  while (running and Humanoid.MoveyDirection.Magnitude > 0) do
+  -- this might be bad without a task.wait()
 		if material == "None" then continue end
 		
 		local sound = script.Parent:FindFirstChild(material)
