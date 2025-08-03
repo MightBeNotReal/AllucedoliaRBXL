@@ -2,10 +2,10 @@ local pls = game:GetService("Players")
 
 pls.PlayerAdded:Connect(function(p)
 	p.CharacterAppearanceLoaded:Connect(function(c)
-               -- this does not make any sense
-               local clonedInstances = {}
+                -- this does not make any sense
+                local clonedInstances = {}
 		if c:FindFirstChild('Sound') then
-			c.Sound:Destroy()
+			c.Sound:Destroy() -- do something with this
 		end
 
 		for _, v in pairs(script:GetChildren()) do
@@ -25,9 +25,10 @@ pls.PlayerAdded:Connect(function(p)
 		end
 		
 		c.Humanoid.Died:Once(function())
-			if v:IsA('Sound') then
+			for _, v in pairs(clonedInstances) do
 				v:Destroy()
-			end)
-		end
+			end
+   clonedInstances = nil
+		end)
 	end)
 end)
