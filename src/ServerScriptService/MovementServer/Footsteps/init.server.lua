@@ -28,7 +28,7 @@ pls.PlayerAdded:Connect(function(p)
 			for _, v in pairs(clonedInstances) do
 				v:Destroy()
 			end
-   clonedInstances = nil
+           clonedInstances = nil
 		end)
 	end)
 end)
