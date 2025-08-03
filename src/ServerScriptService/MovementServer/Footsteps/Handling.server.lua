@@ -1,10 +1,9 @@
-local running = true;
-local Connection = nil;
+local rns = game:GetService("RunService")
 
 local Humanoid = script.Parent.Parent.Humanoid
 
 local normalVolumeValues = {
-	["Brick"] = 0.7,
+	   ["Brick"] = 0.7,
     ["Cobblestone"] = 0.7,
     ["Concrete"] = 0.7, 
     ["Corroded Metal"] = 0.5, 
@@ -23,6 +22,8 @@ local normalVolumeValues = {
     ["Tile"] = 0.7, 
     ["Wood"] = 0.7, 
     ["WoodPlanks"] = 0.7}
+
+rns.Heartbeat
 
 function doWhileRunning()
     Connection:Disconnect();
@@ -45,7 +46,3 @@ function doWhileRunning()
     running = false;
     Connection = Humanoid.Running:Connect(doWhileRunning);
 end
-
-Connection = Humanoid.Running:Connect(doWhileRunning)
-
-Humanoid.Died:Once(function() Connection:Disconnect() end)
