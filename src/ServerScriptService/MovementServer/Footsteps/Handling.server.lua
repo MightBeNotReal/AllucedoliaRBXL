@@ -3,7 +3,7 @@ local rns = game:GetService("RunService")
 local Humanoid = script.Parent.Parent.Humanoid
 
 local normalVolumeValues = {
-	   ["Brick"] = 0.7,
+["Brick"] = 0.7,
     ["Cobblestone"] = 0.7,
     ["Concrete"] = 0.7, 
     ["Corroded Metal"] = 0.5, 
