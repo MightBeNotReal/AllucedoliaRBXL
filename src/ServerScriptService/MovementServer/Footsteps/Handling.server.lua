@@ -24,7 +24,7 @@ local normalVolumeValues = {
     ["Wood"] = 0.7, 
     ["WoodPlanks"] = 0.7}
 
-Humanoid:GetPropertyChangedSignal("FloorMaterial"):Connect(function(value)) material = value.Name end)
+Humanoid:GetPropertyChangedSignal("FloorMaterial"):Connect(function(value)) material = Humanoid.FloorMatetial.Name end)
 
 function doWhileRunning()
   while Humanoid.MoveDirection.Magnitude > 0 do
