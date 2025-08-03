@@ -23,7 +23,9 @@ local normalVolumeValues = {
     ["Wood"] = 0.7, 
     ["WoodPlanks"] = 0.7}
 
-rns.Heartbeat
+rns.Heartbeat:Connect(function())
+
+end)
 
 function doWhileRunning()
     Connection:Disconnect();
