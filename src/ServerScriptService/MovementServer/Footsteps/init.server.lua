@@ -2,6 +2,7 @@ local pls = game:GetService("Players")
 
 pls.PlayerAdded:Connect(function(p)
 	p.CharacterAppearanceLoaded:Connect(function(c)
+       -- this does not make any sense
 		if c:FindFirstChild('Sound') then
 			c.Sound:Destroy()
 		end
