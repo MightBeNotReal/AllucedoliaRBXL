@@ -26,9 +26,9 @@ local normalVolumeValues = {
 
 function doWhileRunning()
     Connection:Disconnect();
-	running = true;
+    running = true;
 	
-	while (running and Humanoid.Parent.HumanoidRootPart.Velocity.magnitude > 0) do
+  while (running and Humanoid.Parent.HumanoidRootPart.Velocity.magnitude > 0) do
         task.wait()
 		if script.Parent.Materials.Value == "None" then continue end
 		
