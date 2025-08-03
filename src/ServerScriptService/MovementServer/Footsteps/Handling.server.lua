@@ -1,4 +1,3 @@
-local running = false
 local Connection
 
 local Humanoid = script.Parent.Parent.Humanoid
@@ -26,10 +25,7 @@ local normalVolumeValues = {
     ["WoodPlanks"] = 0.7}
 
 function doWhileRunning()
-    Connection:Disconnect();
-    running = true;
-	
-  while (running and Humanoid.MoveyDirection.Magnitude > 0) do
+  while Humanoid.MoveDirection.Magnitude > 0 do
   -- this might be bad without a task.wait()
 		if material == "None" then continue end
 		
@@ -42,7 +38,6 @@ function doWhileRunning()
         if Humanoid.WalkSpeed == 0 then Connection:Disconnect()
         else task.wait(0.13 / (0.022 * Humanoid.WalkSpeed)) end
 	end
-	
-    running = false;
-    Connection = Humanoid.Running:Connect(doWhileRunning);
+
+    Connection = Humanoid.Running:Connect(doWhileRunning)
 end
