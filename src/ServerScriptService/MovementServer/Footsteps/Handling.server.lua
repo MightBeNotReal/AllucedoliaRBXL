@@ -1,7 +1,8 @@
 local running = false
-local Connection;
+local Connection
 
 local Humanoid = script.Parent.Parent.Humanoid
+local material = "NONE"
 
 local normalVolumeValues = {
     ["Brick"] = 0.7,
@@ -30,12 +31,12 @@ function doWhileRunning()
 	
   while (running and Humanoid.Parent.HumanoidRootPart.Velocity.magnitude > 0) do
         task.wait()
-		if script.Parent.Materials.Value == "None" then continue end
+		if material == "None" then continue end
 		
-		local sound = script.Parent:FindFirstChild(script.Parent.Materials.Value)
-		if not normalVolumeValues[script.Parent.Materials.Value] then continue end
+		local sound = script.Parent:FindFirstChild(material)
+		if not normalVolumeValues[matetial] then continue end
 
-        sound.Volume = normalVolumeValues[script.Parent.Materials.Value] * (0.0375 * Humanoid.WalkSpeed)	
+        sound.Volume = normalVolumeValues[material] * (0.0375 * Humanoid.WalkSpeed)	
 		sound:Play()
 
         if Humanoid.WalkSpeed == 0 then Connection:Disconnect()
