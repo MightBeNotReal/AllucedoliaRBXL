@@ -37,8 +37,8 @@ Manager.SpeedState = {
 }
 
 Manager.SpeedValues = {
-    [0] = 4,
-    [1] = 16,
+    [0] = 0,
+    [1] = 9,
     [2] = 28,
     [3] = 22
 }
