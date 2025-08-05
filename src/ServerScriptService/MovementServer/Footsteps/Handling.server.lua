@@ -31,9 +31,9 @@ function doWhileRunning()
   -- this might be bad without a task.wait()
 		if not normalVolumeValues[material] then break end
 		
-local sound = script.Parent:FindFirstChild(material)
+        local sound = script.Parent:FindFirstChild(material)
         sound.Volume = normalVolumeValues[material] * (0.0375 * Humanoid.WalkSpeed)	
-		      sound:Play()
+sound:Play()
 
         if Humanoid.WalkSpeed == 0 then Connection:Disconnect()
         else task.wait(0.13 / (0.022 * Humanoid.WalkSpeed)) end
