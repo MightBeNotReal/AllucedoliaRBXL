@@ -1,7 +1,9 @@
-local Connection
+local ts = game:GetService("TweenService")
 
-local Humanoid = script.Parent.Parent.Humanoid
-local material = "NONE"
+local hum = script.Parent.Parent.Humanoid
+
+local connection;
+local material = "heh"
 
 local normalVolumeValues = {
     ["Brick"] = 0.7,
@@ -33,7 +35,9 @@ function doWhileRunning()
         local sound = script.Parent:FindFirstChild(material)
         sound.Volume = normalVolumeValues[material] * (0.0375 * Humanoid.WalkSpeed)	
         sound:Play()
-
+        
+        local waitTime = math.random(100, 400 / 1000
+        ts:Create(sound, TweenInfo.new(waitTime)), { Pitch = math.random(80, 120) / 100 }):Play()
         if Humanoid.WalkSpeed == 0 then Connection:Disconnect()
         else task.wait(0.13 / (0.022 * Humanoid.WalkSpeed)) end
     end
