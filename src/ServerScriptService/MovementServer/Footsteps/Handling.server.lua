@@ -36,6 +36,7 @@ function doWhileRunning()
         sound.Volume = normalVolumeValues[material] * (0.0375 * Humanoid.WalkSpeed)	
         sound:Play()
         
+        -- TODO: this should change depending on speed and exhaustion
         local waitTime = math.random(100, 400) / 1000
         ts:Create(sound, TweenInfo.new(waitTime)), { Pitch = math.random(80, 120) / 100 }):Play()
 
