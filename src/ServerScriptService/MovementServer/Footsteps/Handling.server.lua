@@ -29,7 +29,7 @@ Humanoid:GetPropertyChangedSignal("FloorMaterial"):Connect(function(value)) mate
 function doWhileRunning()
   while Humanoid.MoveDirection.Magnitude > 0 do
   -- this might be bad without a task.wait()
-		if not normalVolumeValues[material] then continue end
+		if not normalVolumeValues[material] then break end
 		
 		local sound = script.Parent:FindFirstChild(material)
         sound.Volume = normalVolumeValues[material] * (0.0375 * Humanoid.WalkSpeed)	
