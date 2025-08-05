@@ -291,7 +291,7 @@ Manager.UpdateRunningState = function(player: Player): ()
             if data.TweenData[2] then data.TweenData[2]:Disconnect() end
         end
         
-        data.TweenData = { tweenInstance, connect}
+        data.TweenData = { tweenInstance, connect }
         data.WalkSpeedTween = tween
 
         tween:Play()
