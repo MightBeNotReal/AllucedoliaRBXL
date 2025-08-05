@@ -42,6 +42,7 @@ function doWhileRunning()
         task.delay(waitTime, function()
             ts:Create(sound, TweenInfo.new(0.2)), { Pitch = 1 }):Play()
         end)
+
         if Humanoid.WalkSpeed == 0 then Connection:Disconnect()
         else task.wait(0.13 / (0.022 * Humanoid.WalkSpeed)) end
     end
