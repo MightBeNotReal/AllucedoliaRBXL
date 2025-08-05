@@ -26,6 +26,9 @@ local currentAnimInstance: Animation = nil
 local currentAnimTrack: AnimationTrack = nil
 local currentAnimKeyframeHandler = nil
 
+local currentStrafeAnim: Animation = nil
+local currentStrafeTrack: AnimationTrack = nil
+
 -- TODO: there should be a framework that allows to change animation sets
 local specialBreakoutAnim = "rbxassetid://92576716611428"
 local animNames = {
