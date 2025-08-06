@@ -42,6 +42,7 @@ local animNames = {
 		        { id = "rbxassetid://87432220688072", weight = 10 },
           
           strafing = true,
+          canStrafeTo = { "sideR", "sideL" },
 				-- TODO: Idle special walking animations cuz yeah
 	        }, 
     -- TODO: redo this animation
@@ -54,14 +55,17 @@ local animNames = {
 	sideR = {
 		        { id = "rbxassetid://113295559071769", weight = 10, speed = 0.85 }
           strafing = true,
+          canStrafeTo = { "walk", "backw" },
 	        },
 	sideL = {
 		        { id = "rbxassetid://83682862412543", weight = 10, speed = 0.85 }
           strafing = true,
+          canStrafeTo = { "walk", "backw" },
 	        },
 	backw = {
 		        { id = "rbxassetid://116416462715132", weight = 10, speed = 0.75 }
-          strafing = true
+          strafing = true,
+          canStrafeTo = { "sideR", "sideL" },
 	        },
 	runr =  {
 		        { id = "rbxassetid://16477379478", weight = 10 }	
