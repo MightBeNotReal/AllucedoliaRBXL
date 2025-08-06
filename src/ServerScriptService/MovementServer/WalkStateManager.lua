@@ -85,10 +85,7 @@ Manager.GetWalkStateData = function(player: Player): WalkStateData
     local playerData = require(player.PlayerData)
 
     local data = playerData.WalkStateData
-    if not data then
-        data = Manager.newStateData(player)
-        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
-    end
+    if not data then data = Manager.newStateData(player) end
 
     return data
 end
@@ -111,10 +108,6 @@ end
 
 Manager.AddDebounce = function(player: Player, debounce: number): ()
     local data = Manager.GetWalkStateData(player)
-    if not data then 
-        data = Manager.newStateData(player)
-        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
-    end
 
     data.RunningDebounce += debounce
     if data.RunDebConnection then data.RunDebConnection:Disconnect() end
@@ -133,10 +126,6 @@ Manager.ChangeAdditionalSpeed = function(player: Player, identifier: string, amo
     Manager.SpeedDebuffs[player][identifier] = amount
 
     local data = Manager.GetWalkStateData(player)
-    if not data then 
-        data = Manager.newStateData(player)
-        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
-    end
 
     Manager.ChangeWalkSpeed(player, data.RawWalkSpeed, false)
 end
@@ -146,10 +135,6 @@ Manager.RemoveAdditionalSpeed = function(player: Player, identifier: string)
     Manager.SpeedDebuffs[player][identifier] = nil 
 
     local data = Manager.GetWalkStateData(player)
-    if not data then 
-        data = Manager.newStateData(player)
-        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
-    end
 
     Manager.ChangeWalkSpeed(player, data.RawWalkSpeed, false)
 end
@@ -172,6 +157,8 @@ Manager.newStateData = function(player: Player): WalkStateData
 
         CurrentState = Manager.GetWalkState(player),
         RawWalkSpeed = 16,
+
+        IsCrouched = false,
 
         AdrenalineRush = 0,
         HardDamage = 0,
@@ -198,10 +185,6 @@ Manager.ChangeWalkSpeed = function(player: Player, walkSpeed: number, independen
     if not hum then return end
 
     local data = Manager.GetWalkStateData(player)
-    if not data then 
-        data = Manager.newStateData(player)
-        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
-    end
 
     data.RawWalkSpeed = walkSpeed
 
@@ -213,16 +196,10 @@ end
 
 Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
     local data = Manager.GetWalkStateData(player)
-    if not data then 
-        data = Manager.newStateData(player)
-        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
-    end
 
     if data.CurrentState == Manager.SpeedState.Downed then return end
 
     data.AdrenalineRush += math.clamp(n, 4, 32)
-
-    -- TODO: make an adrenaline rush promise
     ReplicatedStorage.RemoteEvents.Injuries.AdrenalineRush:FireClient(player, true)
 
     if data.AdRushRNSConnection then data.AdRushRNSConnection:Disconnect() end
@@ -242,10 +219,6 @@ Manager.IsPlayerRunning = function(player: Player): boolean
     if not hum then return false end
 
     local data = Manager.GetWalkStateData(player)
-    if not data then 
-        data = Manager.newStateData(player)
-        table.insert(Manager.CurrentStoredStates, data)
-    end
 
     local compares = {Manager.SpeedState.Running, Manager.SpeedState.RunningLow}
     if compares[data.CurrentState] then return true end
@@ -261,10 +234,6 @@ Manager.UpdateRunningState = function(player: Player): ()
     if not hum then return end
 
     local data = Manager.GetWalkStateData(player)
-    if not data then 
-        data = Manager.newStateData(player)
-        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
-    end
     
     if data.WalkSpeedTween ~= nil then data.WalkSpeedTween:Cancel() end
     
