@@ -253,9 +253,9 @@ local function move()
 	 end
 	
 		if sideDirection < -0.5 then
-				playAnimation("sideR", 0.4, Humanoid)
+				playAnimation("sideL", 0.4, Humanoid)
 		elseif sideDirection > 0.5 then
-				playAnimation("runr", 0.1, Humanoid)
+				playAnimation("sideR", 0.1, Humanoid)
 		end
 	
 		if direction < -0.5 then
