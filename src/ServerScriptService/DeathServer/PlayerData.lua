@@ -15,6 +15,8 @@ Info.CurrentPrefferedGrip = "Gun"
 Info.Stamina = 2500
 Info.MaxStamina = 2500
 
+Info.WalkStateData = nil
+
 -- i hate libersl
 Info.Pronouns = "He"
 Info.CharacterGender = "Male"
