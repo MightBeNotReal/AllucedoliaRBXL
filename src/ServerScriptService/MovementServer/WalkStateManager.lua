@@ -53,8 +53,8 @@ Manager.WeightStaminaConsumption = {
 
 Manager.WeightSpeedDecrease = {
     [0] = 0, -- 0, 0
-[2] = 1, -- 2, 1
-[4] = 2, -- 4, 2
+    [2] = 1, -- 2, 1
+    [4] = 2, -- 4, 2
     [7] = 3 -- 7, 3
 }
 
