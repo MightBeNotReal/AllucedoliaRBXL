@@ -19,8 +19,6 @@ local function getRigScale()
 	end
 end
 
--- TODO: TODO: very TODO: we need strafing anims
-
 local lastAnim = ""
 local currentAnimInstance: Animation = nil
 local currentAnimTrack: AnimationTrack = nil
