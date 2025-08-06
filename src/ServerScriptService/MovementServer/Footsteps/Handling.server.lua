@@ -38,7 +38,7 @@ function doWhileRunning()
         
         -- TODO: this should change depending on speed and exhaustion
         local waitTime = math.random(100, 400) / 1000
-        ts:Create(sound, TweenInfo.new(waitTime)), { Pitch = math.random(80, 120) / 100 }):Play()
+        ts:Create(sound, TweenInfo.new(waitTime, Enum.EasingStyle.Exponential)), { Pitch = math.random(80, 120) / 100 }):Play()
 
         task.delay(waitTime, function()
             ts:Create(sound, TweenInfo.new(0.2)), { Pitch = 1 }):Play()
