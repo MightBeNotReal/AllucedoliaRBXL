@@ -45,16 +45,16 @@ Manager.SpeedValues = {
 }
 
 Manager.WeightStaminaConsumption = {
-	[0] = 0, -- 0, 0
-	[2] = 0.65, -- 2, 0.65
-	[4.5] = 1.7, -- 4.5, 1.7
-	[7] = 2.5 -- 7, 2.5
+[0] = 0, -- 0, 0
+[2] = 0.65, -- 2, 0.65
+[4.5] = 1.7, -- 4.5, 1.7
+[7] = 2.5 -- 7, 2.5
 }
 
 Manager.WeightSpeedDecrease = {
     [0] = 0, -- 0, 0
-	[2] = 1, -- 2, 1
-	[4] = 2, -- 4, 2
+	   [2] = 1, -- 2, 1
+	   [4] = 2, -- 4, 2
     [7] = 3 -- 7, 3
 }
 
@@ -90,7 +90,7 @@ Manager.GetWalkStateData = function(player: Player): WalkStateData
         Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
     end
 
-    return nil
+    return data
 end
 
 Manager.GetClosestThreshold = function(table, value): number
