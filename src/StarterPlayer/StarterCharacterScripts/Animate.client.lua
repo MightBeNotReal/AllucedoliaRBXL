@@ -153,27 +153,40 @@ local function playAnimation(animName, transitionTime, humanoid)
 
 	local anim = animNames[animName][idx].anim
 	if anim ~= currentAnimInstance then
+  local strafing = animNames[lastAnim].strafing == true 
 
 		if lastAnim ~= animName then nonuniqueAnimsSinceLastSpecial = 0 end
 		lastAnim = animName
 
 		nonuniqueAnimsSinceLastSpecial += 1
 
-		if currentAnimTrack ~= nil then
-			currentAnimTrack:Stop(transitionTime)
-			currentAnimTrack:Destroy()
+  if strafing then
+    if currentStrafeTrack ~= nil then
+			   currentStrafeTrack:Stop(transitionTime)
+			   currentStrafeTrack:Destroy()
+		  end
+  else
+		  if currentAnimTrack ~= nil then
+			   currentAnimTrack:Stop(transitionTime)
+			   currentAnimTrack:Destroy()
+    end
 		end
 
 		local speed = animNames[animName][idx].speed or 1
 	
-		currentAnimTrack = animator:LoadAnimation(anim)
-		currentAnimTrack.Priority = Enum.AnimationPriority.Idle
-		currentAnimTrack.Looped = true
+		local track = animator:LoadAnimation(anim)
+		track.Priority = Enum.AnimationPriority.Idle
+		track.Looped = true
 		 
-		currentAnimTrack:Play(transitionTime)
-		currentAnimInstance = anim
+		track:Play(transitionTime)
+  if strafing then
+     currentStrafeTrack = track 
+  else 
+     currentAnimTrack = track 
+     currentAnimInstance = anim
+  end
 
-		currentAnimTrack:AdjustSpeed(speed)
+		track:AdjustSpeed(speed)
 
 		if currentAnimKeyframeHandler then currentAnimKeyframeHandler:Disconnect() end
 		currentAnimKeyframeHandler = currentAnimTrack.DidLoop:Connect(function()
