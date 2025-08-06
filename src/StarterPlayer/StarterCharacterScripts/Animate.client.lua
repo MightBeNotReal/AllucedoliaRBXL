@@ -153,24 +153,24 @@ local function playAnimation(animName, transitionTime, humanoid)
 
 	local anim = animNames[animName][idx].anim
 	if anim ~= currentAnimInstance then
-  local strafing = animNames[lastAnim].strafing == true 
+  local strafing = animNames[lastAnim].strafing and currentAnimTrack and currentAnimTrack.IsPlaying
 
 		if lastAnim ~= animName then nonuniqueAnimsSinceLastSpecial = 0 end
 		lastAnim = animName
 
 		nonuniqueAnimsSinceLastSpecial += 1
 
-  if strafing then
-    if currentStrafeTrack ~= nil then
-			   currentStrafeTrack:Stop(transitionTime)
-			   currentStrafeTrack:Destroy()
+  if not strafing then
+    if currentAnimTrack ~= nil then
+			   currentAnimTrack(transitionTime)
+			   currentAnimTrack()
 		  end
-  else
-		  if currentAnimTrack ~= nil then
-			   currentAnimTrack:Stop(transitionTime)
-			   currentAnimTrack:Destroy()
-    end
 		end
+
+		if currentStrafeTrack ~= nil then
+			 currentStrafeTrack:Stop(transitionTime)
+			 currentStrafeTrack:Destroy()
+  end
 
 		local speed = animNames[animName][idx].speed or 1
 	
