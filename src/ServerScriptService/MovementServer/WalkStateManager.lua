@@ -9,6 +9,7 @@ export type WalkStateData = {
     Player: Player,
 
     RawWalkSpeed: number,
+    IsCrouched: bool,
 
     CurrentState: number,
 
