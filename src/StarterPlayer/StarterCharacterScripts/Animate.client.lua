@@ -247,29 +247,21 @@ local function move()
 	if (pose == "Running") then
 		local direction = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.LookVector)
 		local sideDirection = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.RightVector)
-		if sideDirection < -0.7 then
-			if Humanoid.WalkSpeed > 21 then
-				playAnimation("runr", 0.1, Humanoid)
-			else
-				playAnimation("sideL", 0.4, Humanoid)
-			end
+		if Humanoid.WalkSpeed > 21 then
+			playAnimation("runr", 0.3, Humanoid)
+			return
+	 end
 	
-		elseif sideDirection > 0.7 then
-			if Humanoid.WalkSpeed > 21 then
-				playAnimation("runr", 0.1, Humanoid)
-			else
+		if sideDirection < -0.5 then
 				playAnimation("sideR", 0.4, Humanoid)
-			end
-		elseif direction > 0.7 then
-			if Humanoid.WalkSpeed > 21 then
+		elseif sideDirection > 0.5 then
 				playAnimation("runr", 0.1, Humanoid)
-			else
-				playAnimation("walk", 0.4, Humanoid)
-			end
+		end
 	
-		elseif direction < -0.7 then
+		if direction < -0.5 then
 			playAnimation("backw", 0.4, Humanoid)
-	
+	 else
+   playAnimation("walk", 0.4, Humanoid)
 		end
 	end
 end
