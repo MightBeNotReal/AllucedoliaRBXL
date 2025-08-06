@@ -5,6 +5,8 @@ local ts = game:GetService("TweenService")
 local _mobState = require(script.MobStateHandler)
 local _walkState = require(script.WalkStateManager)
 
+local _checker = require(rs.ActionChecker)
+
 pl.PlayerAdded:Connect(function(player)
 	player.CharacterAppearanceLoaded:Connect(function(character)
 		for _, v in pairs(character:GetDescendants()) do
@@ -81,6 +83,7 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 
 	if control.owner == "SPRINT" then
 		if message == "Began" then
+   if _checker.IsBlockedExcept(player, 1, "Sprinting") then return end
 			if humanoid.MoveDirection.Magnitude <= 0 or 
 				humanoid.MoveDirection:Dot(player.Character.HumanoidRootPart.CFrame.LookVector) < 0.6 then return end
 
