@@ -9,7 +9,7 @@ export type WalkStateData = {
     Player: Player,
 
     RawWalkSpeed: number,
-    IsCrouched: bool,
+    IsCrouched: boolean,
 
     CurrentState: number,
 
@@ -82,9 +82,14 @@ Manager.GetWalkState = function(player: Player): number
 end
 
 Manager.GetWalkStateData = function(player: Player): WalkStateData
-    for _, v in ipairs(Manager.CurrentStoredStates) do
-        if v.Player.Name == player.Name then return v end
+    local playerData = require(player.PlayerData)
+
+    local data = playerData.WalkStateData
+    if not data then
+        data = Manager.newStateData(player)
+        Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = data
     end
+
     return nil
 end
 
