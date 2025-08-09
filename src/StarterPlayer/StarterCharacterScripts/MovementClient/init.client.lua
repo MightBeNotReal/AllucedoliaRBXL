@@ -259,10 +259,10 @@ local MAX_ROTATION_SPEED = math.rad(500)
 
 local lastCameraUpdate = tick()
 local function UpdateCamera()
-	if not _camera.AllowBaseCameraMovement then return end
-
 	local step = tick() - lastCameraUpdate
 	lastCameraUpdate = tick()
+
+	if not _camera.AllowBaseCameraMovement then return end
 
 	local newCFrame = camera.CFrame
 	local currentRot = lastCFrame - lastCFrame.Position
