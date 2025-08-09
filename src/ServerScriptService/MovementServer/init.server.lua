@@ -101,6 +101,6 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 		end
 	elseif control.owner == "CROUCH" then
                 if _checker.IsBlockedExcept(player, 2, "Crouching") then return end
-		  _walkState.UpdateCrouchingState(player)
+		 _walkState.UpdateCrouchingState(player)
 	end
 end)
