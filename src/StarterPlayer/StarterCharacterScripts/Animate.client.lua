@@ -154,7 +154,7 @@ local function playAnimation(animName, transitionTime, humanoid)
 
 	local anim = animNames[animName][idx].anim
 	if anim ~= currentAnimInstance then
-  local strafing = animNames[lastAnim].strafing and currentAnimTrack and currentAnimTrack.IsPlaying
+  local strafing = animNames[lastAnim].strafing and currentAnimTrack and currentAnimTrack.IsPlaying and table.find(animNames[lastAnim].canStrafeTo, animName) ~= nil
 
 		if lastAnim ~= animName then nonuniqueAnimsSinceLastSpecial = 0 end
 		lastAnim = animName
