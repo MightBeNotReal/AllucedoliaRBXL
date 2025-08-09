@@ -83,10 +83,9 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 
 	if control.owner == "SPRINT" then
 		if message == "Began" then
-                        if _checker.IsBlockedExcept(player, 1, "Sprinting") then return end
+                        if _checker.IsBlockedExcept(player, 2, "Crouching") then return end
 			if humanoid.MoveDirection.Magnitude <= 0 or 
 				humanoid.MoveDirection:Dot(player.Character.HumanoidRootPart.CFrame.LookVector) < 0.6 then return end
-
 			-- TODO: I need an action check
 			if _mobState.Stamina(player) <= 0 then return end
 
@@ -101,6 +100,7 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 
 		end
 	elseif control.owner == "CROUCH" then
+                        if _checker.IsBlockedExcept(player, 2, "Crouching") then return end
 		
 	end
 end)
