@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local _mobState = require(script.Parent:WaitForChild("MobStateHandler"))
+local _checker = require(ReplicatedStorage.ActionChecker)
 
 export type WalkStateData = {
     Player: Player,
@@ -244,9 +245,15 @@ Manager.UpdateRunningState = function(player: Player): ()
 
         local speed = Manager.SpeedValues[Manager.SpeedState.Running]
         local transitionSpeed = 1.5
+
         if _mobState.Stamina(player) <= LOW_EXHAUSTION_THRESHOLD then 
             speed = Manager.SpeedValues[Manager.SpeedState.RunningLow]
             transitionSpeed = 2.2
+        end
+
+        if data.IsCrouched then
+            transitionSpeed *= 2.5
+            speed -= 5
         end
 
         local tweenInstance = Instance.new("NumberValue")
@@ -309,6 +316,23 @@ Players.PlayerRemoving:Connect(function(player)
         if v.Player == player then Manager.CurrentStoredStates[i] = nil end
     end
 end)
+
+Manager.UpdateCrouchingState = function(player: Player): ()
+    local char = player.Character
+    if not char then return end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    local data = Manager.GetWalkStateData(player)
+
+    data.IsCrouched = not data.IsCrouched
+    if data.IsCrouched then
+        
+    else
+
+    end
+end
 
 RunService.Heartbeat:Connect(function()
     for _, v in Manager.CurrentStoredStates do
