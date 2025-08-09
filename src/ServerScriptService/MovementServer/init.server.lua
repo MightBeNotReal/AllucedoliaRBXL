@@ -86,7 +86,6 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
                         if _checker.IsBlockedExcept(player, 2, "Crouching") then return end
 			if humanoid.MoveDirection.Magnitude <= 0 or 
 				humanoid.MoveDirection:Dot(player.Character.HumanoidRootPart.CFrame.LookVector) < 0.6 then return end
-			-- TODO: I need an action check
 			if _mobState.Stamina(player) <= 0 then return end
 
 			_walkState.UpdateRunningState(player)
