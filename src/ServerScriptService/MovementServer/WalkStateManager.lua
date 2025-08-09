@@ -311,12 +311,6 @@ Manager.UpdateRunningState = function(player: Player): ()
     end
 end
 
-Players.PlayerRemoving:Connect(function(player)
-    for i, v in Manager.CurrentStoredStates do
-        if v.Player == player then Manager.CurrentStoredStates[i] = nil end
-    end
-end)
-
 Manager.UpdateCrouchingState = function(player: Player): ()
     local char = player.Character
     if not char then return end
@@ -329,11 +323,19 @@ Manager.UpdateCrouchingState = function(player: Player): ()
     data.IsCrouched = not data.IsCrouched
     if data.IsCrouched then
         _checker.AddBlock(player, "Crouching", 2)
+        Manager.ChangeAdditionalSpeed(player, "Crouching", -3)
     else
         -- TODO: play the get up and sit down anim, in the first case remove the block only when the animation is completed
         _checker.RemoveBlock(player, "Crouching")
+        Manager.RemoveAdditionSpeed(player, "Crouching")
     end
 end
+
+Players.PlayerRemoving:Connect(function(player)
+    for i, v in Manager.CurrentStoredStates do
+        if v.Player == player then Manager.CurrentStoredStates[i] = nil end
+    end
+end)
 
 RunService.Heartbeat:Connect(function()
     for _, v in Manager.CurrentStoredStates do
