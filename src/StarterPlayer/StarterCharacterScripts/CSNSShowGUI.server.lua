@@ -50,13 +50,11 @@ local function UpdateGraphics(health)
 end
 
 local titles = { 
-	EndTheTrueDemon = "| END",
+	EndTheTrueDemon = "hi :) ",
     PlagueDoctorTVINK2 = "| 10H",
 	Besenfr = "B.S.N",
 	jeanmiep = "JEEN",
 	igiwar = "KVASS ",
-	farmerjoe911 = "ONKEL ",
-	kazek05 = "NEFUW ",
 	DaOverse = "FERAL ",
 	Player1 = "TEST",
 	Player2 = "TEST" }
