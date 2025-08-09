@@ -328,9 +328,10 @@ Manager.UpdateCrouchingState = function(player: Player): ()
 
     data.IsCrouched = not data.IsCrouched
     if data.IsCrouched then
-        
+        _checker.AddBlock(player, "Crouching", 2)
     else
-
+        -- TODO: play the get up and sit down anim, in the first case remove the block only when the animation is completed
+        _checker.RemoveBlock(player, "Crouching")
     end
 end
 
