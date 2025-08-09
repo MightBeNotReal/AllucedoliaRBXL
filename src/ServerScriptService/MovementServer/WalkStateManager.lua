@@ -320,6 +320,7 @@ Manager.UpdateCrouchingState = function(player: Player): ()
 
     local data = Manager.GetWalkStateData(player)
 
+    -- TODO: while running you can change crouching state with a stamina waste
     data.IsCrouched = not data.IsCrouched
     if data.IsCrouched then
         _checker.AddBlock(player, "Crouching", 2)
