@@ -1,5 +1,3 @@
 {
-    "robloxLsp.diagnostics.disable": [
-        "trailing-space"
-    ]
+    "stylua.targetReleaseVersion": "latest"
 }

@@ -1,0 +1,70 @@
+local pls = game:GetService("Players")
+local rns = game:GetService("RunService")
+
+local player = pls.LocalPlayer
+local char;
+
+player.CharacterAdded:Connect(function(character) char = character end)
+
+local effect = Instance.new("CompressorSoundEffect", script)
+effect.Name = "DistanceCompression"
+effect.Attack = 0.12
+effect.Priority = 2
+effect.Release = 0.07
+effect.Threshold = -40
+
+local anotherEffect = Instance.new("DistortionSoundEffect", script)
+anotherEffect.Name = "DistanceDistortion"
+anotherEffect.Priority = 1
+anotherEffect.Level = 0.24
+
+-- TODO: replace this with map manager's local audio sources
+local allAudios = {}
+local soundsToChange = {}
+workspace.DescendantAdded:Connect(function(descendant: Sound)
+    if not descendant:IsA("Sound") then return end
+    descendant:SetAttribute("BaseVolume", descendant.Volume)
+    allAudios[#allAudios+1] = descendant
+end)
+
+workspace.DescendantRemoving:Connect(function(descendant)
+    if not descendant:IsA("Sound") then return end
+
+    local audio = table.find(allAudios, descendant)
+    if audio then table.remove(allAudios, audio) end
+end)
+
+rns.PostSimulation:Connect(function()
+    if not char then return end
+    for _, v in ipairs(allAudios) do
+        if not v:IsA("Sound") then continue end
+
+        local dist = (char.Head.Position - v.Parent.Position).Magnitude
+        if dist > 34 and dist < 120 then
+            if not soundsToChange[v] then
+                local oldVolume = v.Volume
+
+                effect:Clone().Parent = v
+                anotherEffect:Clone().Parent = v
+
+                soundsToChange[v] = v:GetPropertyChangedSignal("Volume"):Connect(function()
+                    if math.abs(v.Volume - oldVolume) > 0.1 then v:SetAttribute("BaseVolume", v.Volume) end
+                end)
+            end
+        else
+            if soundsToChange[v] then
+                v.DistanceCompression:Destroy()
+                v.DistanceDistortion:Destroy()
+
+                soundsToChange[v]:Disconnect() 
+                soundsToChange[v] = nil
+            end
+        end
+    end
+
+    for i, _ in pairs(soundsToChange) do
+        local volume = i:GetAttribute("BaseVolume") + math.random(-100, 100) / 1000
+        i.Volume = volume
+        i.DistanceDistortion.Level = math.random(190, 290) / 1000
+    end
+end)

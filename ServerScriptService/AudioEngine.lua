@@ -1,0 +1,140 @@
+local ts = game:GetService("TweenService")
+
+local module = {}
+module.__index = module
+
+export type AudioBuffer = {
+    audios: {Sound},
+    bufferLength: number,
+
+    directory: Folder,
+    possibleAudios: {Sound},
+
+    pitchDifference: number,
+}
+
+function module.new(directory: Folder, audio: string, bufferLength: number, pitchDifference: number)
+    local self = setmetatable({
+        audios = {},
+        bufferLength = bufferLength,
+
+        directory = directory,
+        possibleAudios = {},
+
+        pitchDifference = pitchDifference
+    }, module)
+
+    for _, v in ipairs(self.directory:GetChildren()) do
+        if string.find(v.Name, audio) then self.possibleAudios[#self.possibleAudios+1] = v end
+    end
+    if #self.possibleAudios == 0 then error("it seems there's no audios for ".. audio.. " in ".. directory.Name.. " bye") end
+
+    repeat
+        self:addAudio()
+    until #self.audios == bufferLength
+
+    return self
+end
+
+function module.playOnce(directory: Folder, audio: string, playOn: BasePart, volume: number)
+    if not volume then volume = 1 end
+
+    local lastPlayed = directory:GetAttribute("LastPlayed".. audio)
+    local audios = {}
+    for _, v in ipairs(directory:GetChildren()) do
+        if string.find(v.Name, audio) and v.Name ~= lastPlayed then audios[#audios+1] = v end
+    end
+    if #audios == 1 and lastPlayed then audios[#audios+1] = directory[lastPlayed] end 
+
+    local toPlay = audios[math.random(1, #audios)]:Clone()
+    if #audios ~= 1 then directory:SetAttribute("LastPlayed".. audio, toPlay.Name) end
+
+    toPlay.Parent = playOn
+    toPlay.Volume = volume
+    toPlay:Play()
+
+    local ended;
+    local stopped;
+    ended = toPlay.Ended:Once(function()
+        task.wait(0.1)
+        toPlay:Destroy()
+        stopped:Disconnect()
+    end)
+
+    stopped = toPlay.Stopped:Once(function()
+        task.wait(0.1)
+        toPlay:Destroy()
+        ended:Disconnect()
+    end)
+end
+
+function module:addAudio(): Sound
+    local sound;
+    if #self.possibleAudios == 1 then
+        sound = self.possibleAudios[1]
+    else
+        sound = self.possibleAudios[math.random(1, #self.possibleAudios)]
+    end
+
+    local clone = sound:Clone()
+
+    self.audios[#self.audios+1] = clone
+    return clone
+end
+
+-- TODO: make a script on the client that will manipulate world sounds
+function module:play(playOn: BasePart, volume: number)
+    if not volume then volume = 1 end
+
+    local currentIndex = #self.audios
+    local soundToPlay = self.audios[#self.audios]
+    repeat
+        soundToPlay = self.audios[currentIndex]
+        currentIndex -= 1
+
+        if currentIndex <= 1 then soundToPlay = self:addAudio() end
+    until soundToPlay and not soundToPlay.IsPlaying
+
+    soundToPlay.Volume = volume
+    soundToPlay.Parent = playOn
+    soundToPlay:Play()
+
+    local p = self.pitchDifference
+    if p ~= 0 then
+        local waitTime = math.random(100, 400) / 1000
+        ts:Create(soundToPlay, TweenInfo.new(waitTime), { Pitch = math.random(100 - p, 100 + p) / 100 }):Play()
+
+        task.delay(waitTime, function()
+            ts:Create(soundToPlay, TweenInfo.new(0.4), { Pitch = 1 }):Play()
+        end)
+    end
+
+    local ended;
+    local stopped;
+    ended = soundToPlay.Ended:Once(function()
+        self.audios[currentIndex+1] = nil
+        soundToPlay:Destroy()
+
+        stopped:Disconnect()
+
+        self:addAudio()
+    end)
+
+    stopped = soundToPlay.Stopped:Once(function()
+        self.audios[currentIndex+1] = nil
+        soundToPlay:Destroy()
+
+        ended:Disconnect()
+
+        self:addAudio()
+    end)
+end
+
+function module:goAway()
+    for i, v in ipairs(self.audios) do
+        self.audios[i] = nil
+        v:Destroy()
+    end
+end
+
+return module
