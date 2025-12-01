@@ -174,9 +174,9 @@ local function UpdateCharacter()
 	local targetRight = CFrame.new()
 	if _checker.HasBlock(nil, "AimingAnimation") then
 		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 8)
+		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 10)
 		targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(90), 0)
-		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * armFactorZ * 8)
+		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * armFactorZ * 10)
 	else
 		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
 		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 0.2)
