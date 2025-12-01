@@ -22,8 +22,8 @@ Info.WalkStateData = nil
 Info.RadioWavelength = "120.000"
 
 -- i hate libersl
-Info.Pronouns = "He"
-Info.AnotherPronouns = "Him"
+Info.Pronouns = "She"
+Info.AnotherPronouns = "Her"
 Info.CharacterGender = "Female"
 
 Info["Kills"] = {}
