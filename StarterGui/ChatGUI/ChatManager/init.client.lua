@@ -74,14 +74,16 @@ _valueBinder.Subscribe("RadioPulledOut", function()
 
 		_checker.AddBlock(nil, "AimingAnimation", 0, "CLIENT", false)
 
+        task.wait(0.7)
+
 		local startTime = tick()
-		local duration = 1.1
+		local duration = 0.4
 		local appliedOffset = 0
 		local connection
 		connection = rns.Heartbeat:Connect(function()
 			local elapsed = tick() - startTime
 			local t = math.clamp(elapsed / duration, 0, 1)
-			local targetOffset = math.lerp(0, 4.5, t)
+			local targetOffset = math.lerp(0, 1, t)
 			local deltaOffset = targetOffset - appliedOffset
 			camera.CFrame = camera.CFrame * CFrame.Angles(math.rad(deltaOffset), math.random(-0.5, 0.5), math.random(-0.5, 0.5))
 			appliedOffset = targetOffset
@@ -90,7 +92,7 @@ _valueBinder.Subscribe("RadioPulledOut", function()
 			end
 		end)
 
-		_camera.new(3, 0.3, TweenInfo.new(1.2)):Play()
+		_camera.new(1.5, 0.3, TweenInfo.new(0.4)):Play()
 	end)
 
 	_controls.CreateConnection("ALT_INTERACT", "RADIO", false, 0)
