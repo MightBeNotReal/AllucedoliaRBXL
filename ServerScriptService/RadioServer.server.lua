@@ -399,7 +399,7 @@ local actions = {
 
 			walkieTalkie.CFrame = CFrame.new(walkieTalkie.Position)
 			* CFrame.Angles(math.rad(math.random(-90, 90)), math.rad(math.random(-90, 90)), math.rad(math.random(-90, 90)))
-			walkieTalkie.Velocity = (player.Characte["Right Arm"].CFrame.LookVector * 100) + Vector3.new(0, 40, 0)
+			walkieTalkie.Velocity = (player.Character["Right Arm"].CFrame.UpVector * -100) + Vector3.new(0, 25, 0)
 
 			walkieTalkie:SetNetworkOwner(player)
 		end)
