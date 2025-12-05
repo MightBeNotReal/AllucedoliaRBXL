@@ -397,7 +397,7 @@ local actions = {
 			walkieTalkie.Parent = workspace
 			motor6D:Destroy()
 
-			walkieTalkie.CFrame = CFrame.new(walkieTalkie.Position)
+			walkieTalkie.CFrame = CFrame.new(walkieTalkie.Position + player.Character["Right Arm"].CFrame.UpVector * -0.4)
 			* CFrame.Angles(math.rad(math.random(-90, 90)), math.rad(math.random(-90, 90)), math.rad(math.random(-90, 90)))
 			walkieTalkie.Velocity = (player.Character["Right Arm"].CFrame.UpVector * -100) + Vector3.new(0, 25, 0)
 
