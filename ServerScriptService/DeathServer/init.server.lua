@@ -40,6 +40,11 @@ pl.PlayerAdded:Connect(function(player)
 
 			newMotor6D.C0 = c0
 
+			if v.Name == "Flashlight" then
+				local flashData = sss.InventoryServer.FlashlightData:Clone()
+				flashData.Parent = v
+			end
+
 			v.Parent = character
 			v.Weld.Value = partToWeldToC
 		end

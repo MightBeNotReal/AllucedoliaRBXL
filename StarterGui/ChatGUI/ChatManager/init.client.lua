@@ -37,11 +37,9 @@ local mouse = pl:GetMouse()
 _chat.PlayerMentions[#_chat.PlayerMentions+1] = string.lower(pl.DisplayName)
 -- TODO: custom mentions
 
-local HashSet = require(rs.Utilities.HashSet)
-
 local sending = false
-local targettedSounds = HashSet.New()
-local retranslatedSounds = HashSet.New()
+local targettedSounds = {}
+local retranslatedSounds = {}
 
 local knobAnim;
 
@@ -50,6 +48,11 @@ local radioWvLabelGui = pl.PlayerGui.ChatGUI.LiterallyWavelengthLabel
 
 _controls.CreateConnection("RADIO", "RADIO", false, 0)
 _controls.CreateConnection("USE_ITEM", "RADIO", false, 0)
+
+_valueBinder.Subscribe("RadioTurned", function(turned)
+	sending = turned
+	if not turned then rs.RemoteEvents.Radio.UpdateRetranslatedSounds:FireServer({}) end
+end)
 
 _valueBinder.Subscribe("RadioPulledOut", function()
 	radioWvLabelGui.Wavelength.TextTransparency = 1
@@ -223,6 +226,9 @@ _valueBinder.Subscribe("YouCanDoTheWavelengthAnimNow", function(args)
 	end)
 
 	changing = true
+	sending = false
+	rs.RemoteEvents.Radio.UpdateRetranslatedSounds:FireServer({})
+
 	task.spawn(function()
 		while changing do
 			local nearbyWavelengths = {}
@@ -298,58 +304,10 @@ rs.RemoteEvents.Radio.ChangeWavelengthEvent.OnClientInvoke = function()
 		radioWvGui.Visible = false
 	end)
 
-	task.delay(0.47, function() changing = false end)
+	task.delay(0.47, function() changing = false sending = true end)
 
 	return lastCachedWavelength
 end
-
-for _, v in pairs(workspace:GetDescendants()) do
-	if v:IsA("Sound") then
-		if v.Parent.Name == "RadioSounds" then return end
-
-		local owner = v.Parent
-		if v.Parent.Name == "PlayedSounds" then
-			owner = v:FindFirstAncestorOfClass("Model")
-		end
-		if v.Parent:IsA("Animation") then
-			local tool = v:FindFirstAncestorOfClass("Tool")
-			owner = tool.Parent.HumanoidRootPart
-		end
-
-		if owner:IsA("Model") then
-			if pl:DistanceFromCharacter(owner.PrimaryPart.Position) < 70 then
-				retranslatedSounds:Add(v)
-			else targettedSounds:Add(v) end
-		else
-			if pl:DistanceFromCharacter(owner.Position) < 70 then
-				retranslatedSounds:Add(v)
-			else targettedSounds:Add(v) end
-		end
-	end
-end
-
-workspace.DescendantAdded:Connect(function(child)
-	if child:IsA("Sound") then
-		if child.Parent.Name == "RadioSounds" then return end
-
-		local owner = child.Parent
-		if child.Parent.Name == "PlayedSounds" then
-			owner = child:FindFirstAncestorOfClass("Model")
-		end
-
-		if owner:IsA("Model") then
-			local dist = pl:DistanceFromCharacter(owner.PrimaryPart.Position)
-			if dist < 70 then
-				retranslatedSounds:Add(child)
-			else targettedSounds:Add(child) end
-		else
-			local dist = pl:DistanceFromCharacter(owner.Position)
-			if dist < 70 then
-				retranslatedSounds:Add(child)
-			else targettedSounds:Add(child) end
-		end
-	end
-end)
 
 local activeNearestMessages = {}
 local activeRadioMessages = {}
@@ -447,62 +405,60 @@ rs.RemoteEvents.Radio.ChatMessageBrokenEvent.OnClientEvent:Connect(function(send
 	if activeRadioMessages[sender] then activeRadioMessages[sender]:stop() end
 end)
 
-local oldSounds = {}
+local oldSoundsCount = 0
+for _, v in pairs(workspace:GetDescendants()) do
+	if not v:IsA("Sound") then continue end
+	local dist = pl:DistanceFromCharacter(v.Parent.Position)
+
+	if dist < 70 then
+		table.insert(retranslatedSounds, v)
+	else table.insert(targettedSounds, v) end
+end
+
+local soundFolderNames = {"RadioSounds"}
+workspace.DescendantAdded:Connect(function(child)
+	if not child:IsA("Sound") then return end
+	if table.find(soundFolderNames, child.Parent.Name) then return end
+
+	local dist = pl:DistanceFromCharacter(child.Parent.Position)
+	if dist < 70 then
+		table.insert(retranslatedSounds, child)
+	else table.insert(targettedSounds, child) end
+end)
+
+workspace.DescendantRemoving:Connect(function(child)
+	if not child:IsA("Sound") then return end
+
+	local posR = table.find(retranslatedSounds, child)
+	if posR then table.remove(retranslatedSounds, posR) end
+
+	local posT = table.find(targettedSounds, child)
+	if posT then table.remove(targettedSounds, posT) end
+end)
+
 rns.Heartbeat:Connect(function(deltaTime)
-	for _, v in ipairs(retranslatedSounds) do
-		if not v:IsA("Sound") then retranslatedSounds:Remove(v) continue end
+	local walkieTalkie = pl.Character:FindFirstChild("WalkieTalkie")
+	if not walkieTalkie then return end
 
-		if v.Parent == nil then retranslatedSounds:Remove(v) continue end
-		if v.Parent:IsA("Model") then
-			local dist = pl:DistanceFromCharacter(v.Parent.PrimaryPart.Position)
-			if dist > 70 then
-				retranslatedSounds:Remove(v)
-				targettedSounds:Add(v)
-			end
-		elseif v.Parent:IsA("Folder") then
-			local dist = pl:DistanceFromCharacter(v:FindFirstAncestorOfClass("Model").PrimaryPart.Position)
-			if dist > 70 then
-				retranslatedSounds:Remove(v)
-				targettedSounds:Add(v)
-			end
-		else
-			local dist = pl:DistanceFromCharacter(v.Parent.Position)
-			if dist > 70 then
-				retranslatedSounds:Remove(v)
-				targettedSounds:Add(v)
-			end
+	for i, v in ipairs(retranslatedSounds) do
+		local dist = (walkieTalkie.Position - v:FindFirstAncestorWhichIsA("BasePart").Position).Magnitude
+		if dist > 50 then
+			table.remove(retranslatedSounds, i)
+			table.insert(targettedSounds, v)
 		end
 	end
 
-	for _, v in ipairs(targettedSounds) do
-		if not v:IsA("Sound") then targettedSounds:Remove(v) continue end
-
-		if v.Parent == nil then targettedSounds:Remove(v) continue end
-		if v.Parent:IsA("Model") then
-			local dist = pl:DistanceFromCharacter(v.Parent.PrimaryPart.Position)
-			if dist < 70 then
-				targettedSounds:Remove(v)
-				retranslatedSounds:Add(v)
-			end
-		elseif v.Parent:IsA("Folder") then
-			local dist = pl:DistanceFromCharacter(v:FindFirstAncestorOfClass("Model").PrimaryPart.Position)
-			if dist < 70 then
-				targettedSounds:Remove(v)
-				retranslatedSounds:Add(v)
-			end
-		else
-			local dist = pl:DistanceFromCharacter(v.Parent.Position)
-			if dist < 70 then
-				targettedSounds:Remove(v)
-				retranslatedSounds:Add(v)
-			end
+	for i, v in ipairs(targettedSounds) do
+		local dist = (walkieTalkie.Position - v:FindFirstAncestorWhichIsA("BasePart").Position).Magnitude
+		if dist < 50 then
+			table.remove(targettedSounds, i)
+			table.insert(retranslatedSounds, v)
 		end
 	end
 
-	if sending and (#oldSounds ~= #retranslatedSounds or oldSounds ~= retranslatedSounds) then 
+	if sending and (oldSoundsCount ~= #retranslatedSounds) then
 		rs.RemoteEvents.Radio.UpdateRetranslatedSounds:FireServer(retranslatedSounds)
-
-		oldSounds = retranslatedSounds
+		oldSoundsCount = #retranslatedSounds
 	end
 end)
 

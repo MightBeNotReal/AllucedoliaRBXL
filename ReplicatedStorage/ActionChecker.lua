@@ -16,13 +16,6 @@ export type BlockInstance = {
 local module = {}
 
 module.CurrentBlocks = {}
-pls.PlayerAdded:Connect(function(player)
-    module.CurrentBlocks[player] = {}
-end)
-
-pls.PlayerRemoving:Connect(function(player)
-    module.CurrentBlocks[player] = nil
-end)
 
 if rns:IsClient() then
     rs.RemoteEvents.ActionCheckerBlockAdded.OnClientEvent:Connect(function(block)
@@ -37,6 +30,14 @@ if rns:IsClient() then
                 table.remove(module.CurrentBlocks, i)
             end
         end
+    end)
+else
+    pls.PlayerAdded:Connect(function(player)
+        module.CurrentBlocks[player] = {}
+    end)
+
+    pls.PlayerRemoving:Connect(function(player)
+        module.CurrentBlocks[player] = nil
     end)
 end
 

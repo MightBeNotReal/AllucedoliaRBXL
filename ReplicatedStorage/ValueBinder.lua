@@ -42,7 +42,7 @@ function module.tellSomething(identifier: string, player: Player, args): ()
     replicationEvent:FireClient(player, identifier, args)
 end
 
-function module.tellSomethingPredicted(identifier: string, player: Player, time, args): ()
+function module.tellSomethingPredicted(identifier: string, player: Player, timeToWait, args): ()
     if rns:IsClient() then warn("no HECK you") return end
 
     -- this works rather easy
@@ -52,11 +52,11 @@ function module.tellSomethingPredicted(identifier: string, player: Player, time,
     -- if the client's delay, say, is 250, then we wait for 150ms, send the remote and the travel time of 250ms is compensated
     -- as simple as it is, but so effective
 
-    local waitTime = time - serverConfig.MaxPredictionBuffer / 1000
+    local waitTime = timeToWait - serverConfig.MaxPredictionBuffer / 1000
     task.delay(waitTime, function()
-        local remainingTime = time - waitTime
+        local remainingTime = timeToWait - waitTime
         local clientPing = module.ClientDelays[player]
-        task.wait(remainingTime - clientPing)
+        task.wait(math.clamp(remainingTime - clientPing, 0, serverConfig.MaxPredictionBuffer / 1000))
         print("Sending predicted message ".. identifier.. ", predicted client tick: ".. tick() + clientPing)
         replicationEvent:FireClient(player, identifier, args)
     end)

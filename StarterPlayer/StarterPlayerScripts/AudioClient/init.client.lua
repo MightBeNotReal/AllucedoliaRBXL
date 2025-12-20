@@ -18,6 +18,13 @@ anotherEffect.Name = "DistanceDistortion"
 anotherEffect.Priority = 1
 anotherEffect.Level = 0.24
 
+local distanceReverb = Instance.new("ReverbSoundEffect", script)
+distanceReverb.Name = "DistanceReverb"
+distanceReverb.DecayTime = 1.5
+distanceReverb.Density = 1
+distanceReverb.DryLevel = -6
+distanceReverb.Priority = 3
+
 -- TODO: replace this with map manager's local audio sources
 local allAudios = {}
 local soundsToChange = {}
@@ -39,13 +46,14 @@ rns.PostSimulation:Connect(function()
     for _, v in ipairs(allAudios) do
         if not v:IsA("Sound") then continue end
 
-        local dist = (char.Head.Position - v.Parent.Position).Magnitude
+        local dist = (char.Head.Position - v:FindFirstAncestorWhichIsA("BasePart").Position).Magnitude
         if dist > 34 and dist < 120 then
             if not soundsToChange[v] then
                 local oldVolume = v.Volume
 
                 effect:Clone().Parent = v
                 anotherEffect:Clone().Parent = v
+                distanceReverb:Clone().Parent = v
 
                 soundsToChange[v] = v:GetPropertyChangedSignal("Volume"):Connect(function()
                     if math.abs(v.Volume - oldVolume) > 0.1 then v:SetAttribute("BaseVolume", v.Volume) end
@@ -55,8 +63,9 @@ rns.PostSimulation:Connect(function()
             if soundsToChange[v] then
                 v.DistanceCompression:Destroy()
                 v.DistanceDistortion:Destroy()
+                v.DistanceReverb:Destroy()
 
-                soundsToChange[v]:Disconnect() 
+                soundsToChange[v]:Disconnect()
                 soundsToChange[v] = nil
             end
         end

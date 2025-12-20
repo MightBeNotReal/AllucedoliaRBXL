@@ -104,6 +104,9 @@ local origRHipC0 = rHip.C0
 local walkieTalkie = char.Torso:FindFirstChild("WalkieTalkie")
 local origWTC0 = walkieTalkie and walkieTalkie.C0 or CFrame.new()
 
+local flashlight = char["Right Leg"]:FindFirstChild("Flashlight")
+local origfsC0 = flashlight and flashlight.C0 or CFrame.new()
+
 local function Lerp(a, b, t)
 	return a + (b - a) * t
 end
@@ -143,6 +146,7 @@ local armFactorZ = 0.07
 local lastLeftShoulderC0 = lShoulder.C0
 local lastRightShoulderC0 = rShoulder.C0
 local lastWalkieTalkieC0 = walkieTalkie and walkieTalkie.C0 or CFrame.new()
+local lastFlashlightC0 = flashlight and flashlight.C0 or CFrame.new()
 local lastTargetAngle = 0
 
 local function UpdateCharacter()
@@ -175,13 +179,13 @@ local function UpdateCharacter()
 	if _checker.HasBlock(nil, "AimingAnimation") then
 		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
 		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 10)
-		targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(82.6), 0)
+		targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(82), 0)
 		* Angles(math.asin(camDirection.X) * armFactorX * 4, 0, math.asin(camDirection.Y) * armFactorZ * 10)
 	else
 		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 0.2)
+		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 0.4)
 		targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(90), 0)
-		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * armFactorZ)
+		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * armFactorZ * 0.4)
 	end
 
 	local lerpAlpha = math.clamp(step * 20, 0, 1)
@@ -205,6 +209,16 @@ local function UpdateCharacter()
 		walkieTalkie.C0 = wtC0
 		lastWalkieTalkieC0 = wtC0
 		valuesData["wtC0"] = wtC0
+	end
+
+	if flashlight then
+		local targetPos = origfsC0.Position:Lerp(targetRight.Position + Vector3.new(0, 0.1 * lerpFactor, 0), lerpFactor / 70)
+		local targetRotation = origfsC0.Rotation * Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * armFactorZ)
+		local targetfs = CFrame.new(targetPos) * targetRotation
+		local fsC0 = lastFlashlightC0:Lerp(targetfs, lerpAlpha)
+		flashlight.C0 = fsC0
+		lastFlashlightC0 = fsC0
+		valuesData["fsC0"] = fsC0
 	end
 
 	local moveDirection = humanoid.MoveDirection
@@ -254,7 +268,7 @@ local function UpdateCharacter()
 			ts:Create(lHip, TweenInfo.new(0.13), { C0 = origLHipC0 }):Play()
 			ts:Create(rHip, TweenInfo.new(0.13), { C0 = origRHipC0 }):Play()
 
-			if angle > 0.37 then
+			if angle > 0.37 or _checker.HasBlock(nil, "AimingAnimation") then
 				local angleFactor = math.clamp(angle / math.rad(45), 0.5, 3)
 				local adjustedMovementSpeed = movementRotationSpeed * angleFactor
 				lerpAlpha = math.clamp(step * adjustedMovementSpeed, 0, 1)

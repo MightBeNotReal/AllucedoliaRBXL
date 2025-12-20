@@ -49,8 +49,13 @@ function module.playOnce(directory: Folder, audio: string, playOn: BasePart, vol
     local toPlay = audios[math.random(1, #audios)]:Clone()
     if #audios ~= 1 then directory:SetAttribute("LastPlayed".. audio, toPlay.Name) end
 
+    local pitchAddition = math.random(-5, 5) / 100
+    toPlay.Pitch = toPlay.Pitch + pitchAddition
+
     toPlay.Parent = playOn
-    toPlay.Volume = volume
+    if toPlay.Volume ~= 0.5 then
+        toPlay.Volume = volume - toPlay.Volume
+    else toPlay.Volume = volume end
     toPlay:Play()
 
     local ended;

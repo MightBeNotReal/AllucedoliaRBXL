@@ -383,6 +383,16 @@ rs.RemoteEvents.Movement.CharacterAnimationRequest.OnServerEvent:Connect(functio
 		local rarm = player.Character:FindFirstChild("Right Shoulder", true)
 		ts:Create(rarm, TweenInfo.new(0.13), { C0 = values["rC0"]} ):Play()
 	end
+
+	if values["wtC0"] then
+		local wt = player.Character.Torso:FindFirstChild("WalkieTalkie")
+		ts:Create(wt, TweenInfo.new(0.13), { C0 = values["wtC0"]} ):Play()
+	end
+
+	if values["fsC0"] then
+		local fs = player.Character["Right Leg"]:FindFirstChild("Flashlight")
+		ts:Create(fs, TweenInfo.new(0.13), { C0 = values["fsC0"]} ):Play()
+	end
 end)
 
 local peopleWhoDontWantToAutorun = {} -- TODO: support for disabling autorun

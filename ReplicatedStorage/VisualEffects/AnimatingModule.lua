@@ -92,7 +92,7 @@ function AnimationInstance.new(animationId: string, animator: Animator, info: {}
     self.animInstance.AnimationId = self.animationId
     self.animTrack = self.animator:LoadAnimation(self.animInstance)
     self.animTrack.Looped = self.looped
-    self.animTrack.Priority = Enum.AnimationPriority.Action or info.priority
+    self.animTrack.Priority = self.priority
 
     AnimationInstance.CachedInstances[#AnimationInstance.CachedInstances+1] = self
 	return self

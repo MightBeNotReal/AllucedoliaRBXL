@@ -21,6 +21,7 @@ local currentAnimKeyframeHandler = nil
 
 local currentToolAnimInst: Animation = nil
 local currentToolAnimTrack: AnimationTrack = nil
+local currentTool = nil
 
 local currentStrafeAnimInst: Animation = nil
 local currentStrafeTrack: AnimationTrack = nil
@@ -138,7 +139,47 @@ local animNames = {
 				{ id = _animations.GetAnimation("RadioRun"), weight = 10, speed = 1.7 },
 
 				stopsAllAnimations = false,
-			}
+			},
+	radioidleoff = {
+				{ id = _animations.GetAnimation("RadioOffIdle"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+		    },
+	radioidleon = {
+				{ id = _animations.GetAnimation("RadioOnIdle"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	radiowalk = {
+				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.8 },
+
+				stopsAllAnimations = false,
+			},
+	radiobackw = {
+				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.7 },
+
+				stopsAllAnimations = false,
+			},
+	radiosideR = {
+				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.7 },
+
+				stopsAllAnimations = false,
+			},
+	radiosideL = {
+				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.7 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightidleoff = {
+				{ id = _animations.GetAnimation("FlashlightOffIdle"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+		    },
+	flashlightidleon = {
+				{ id = _animations.GetAnimation("FlashlightOnIdle"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
 }
 
 local nonuniqueAnimsSinceLastSpecial = 0
@@ -415,11 +456,26 @@ local specialAnimations = {
 	end
 }
 
-local runningAnimations = {"runr", "runrC"}
-
 local leanTween;
+local toggleableItems = {"flashlight", "radio"}
+local itemState = "off"
 
 local function playToolAnimation(animName, transitionTime)
+	if not currentTool then
+		if currentToolAnimTrack then
+			currentToolAnimTrack:Stop(transitionTime)
+			currentToolAnimTrack:Destroy()
+		end
+		return false
+	end
+
+	if table.find(toggleableItems, currentTool) and string.find(animName, "idle") then
+		animName = animName.. itemState
+	end
+	animName = currentTool.. animName
+
+	if not animNames[animName] then return false end
+
 	local roll = math.random(1, animNames[animName].totalWeight)
 	local idx = 1
 
@@ -437,7 +493,7 @@ local function playToolAnimation(animName, transitionTime)
 	end
 
 	local track = animator:LoadAnimation(anim)
-	track.Priority = Enum.AnimationPriority.Action2
+	track.Priority = Enum.AnimationPriority.Action
 	track.Looped = true
 
 	track:Play(transitionTime)
@@ -447,6 +503,8 @@ local function playToolAnimation(animName, transitionTime)
 
 	local speed = animNames[animName][idx].speed or 1
 	track:AdjustSpeed(speed)
+
+	return true
 end
 
 local function playAnimation(animName, transitionTime)
@@ -499,6 +557,8 @@ local function playAnimation(animName, transitionTime)
 
 	if leanTween and animName ~= "leanS" then leanTween:Cancel() end
 
+	playToolAnimation(animName, transitionTime)
+
 	if lastAnim ~= animName then nonuniqueAnimsSinceLastSpecial = 0 end
 	if not strafing then
 		lastAnim = animName
@@ -519,7 +579,7 @@ local function playAnimation(animName, transitionTime)
 
 	local track = animator:LoadAnimation(anim)
 	if isSpecial then track.Priority = Enum.AnimationPriority.Action
-	else track.Priority = Enum.AnimationPriority.Idle end
+	else track.Priority = Enum.AnimationPriority.Movement end
 
 	track.Looped = true
 
@@ -538,28 +598,15 @@ local function playAnimation(animName, transitionTime)
 
 	if strafing then
 		currentAnimTrack:AdjustSpeed(currentAnimTrack.Speed - 0.1)
-		currentStrafeTrack:AdjustSpeed(currentStrafeTrack.Speed - 0.1)
-	end
-
-	if table.find(runningAnimations, animName) then
-		if _actions.HasBlock(nil, "RadioPulledOut") then playToolAnimation("radio".. animName, transitionTime + 0.2) end
-	else
-		if currentToolAnimTrack then
-			currentToolAnimTrack:Stop(0.5)
-			currentToolAnimTrack:Destroy()
-		end
-
-		currentToolAnimInst = nil
+		currentStrafeTrack:AdjustSpeed(currentStrafeTrack.Speed)
 	end
 
 	if currentAnimKeyframeHandler then currentAnimKeyframeHandler:Disconnect() end
 	currentAnimKeyframeHandler = currentAnimTrack.DidLoop:Connect(function()
+		if math.random() > 0 then return end
+
 		if animName == "leanS" then nonuniqueAnimsSinceLastSpecial = 5 end
-		if animName == "idle" then
-			playAnimation("leanS", animNames["idle"].transitionTime)
-		else
-			playAnimation(animName, animNames[animName].transitionTime or 0.5)
-		end
+		playAnimation(animName, animNames[animName].transitionTime or 0.5)
 	end)
 
 	if isSpecial then
@@ -691,6 +738,68 @@ _binder.Subscribe("IsCrouched", function(value)
 	end
 
 	onRunning(1)
+end)
+
+_binder.Subscribe("RadioPulledOut", function()
+	currentTool = "radio"
+	itemState = "off"
+	playToolAnimation(lastAnim, 0.3)
+end)
+
+_binder.Subscribe("RadioPulledBack", function()
+	currentTool = nil
+	itemState = "off"
+
+	if currentToolAnimTrack then
+		currentToolAnimTrack:Stop(0)
+		currentToolAnimTrack:Destroy()
+	end
+end)
+
+_binder.Subscribe("RadioTurned", function(value)
+	if value then itemState = "on" else itemState = "off" end
+	playToolAnimation(lastAnim, 0.4)
+end)
+
+_binder.Subscribe("RadioThrownOut", function()
+	currentTool = nil
+	itemState = "off"
+
+	if currentToolAnimTrack then
+		currentToolAnimTrack:Stop(0)
+		currentToolAnimTrack:Destroy()
+	end
+end)
+
+_binder.Subscribe("FlashlightPulledOut", function()
+	currentTool = "flashlight"
+	itemState = "off"
+	playToolAnimation(lastAnim, 0.3)
+end)
+
+_binder.Subscribe("FlashlightPulledBack", function()
+	currentTool = nil
+	itemState = "off"
+
+	if currentToolAnimTrack then
+		currentToolAnimTrack:Stop(0)
+		currentToolAnimTrack:Destroy()
+	end
+end)
+
+_binder.Subscribe("FlashlightToggled", function(value)
+	if value then itemState = "on" else itemState = "off" end
+	playToolAnimation(lastAnim, 0.4)
+end)
+
+_binder.Subscribe("FlashlightThrownOut", function()
+	currentTool = nil
+	itemState = "off"
+
+	if currentToolAnimTrack then
+		currentToolAnimTrack:Stop(0)
+		currentToolAnimTrack:Destroy()
+	end
 end)
 
 local exhaustionOverlayAnim: Animation
