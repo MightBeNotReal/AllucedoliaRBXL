@@ -1,7 +1,7 @@
 local pls = game:GetService("Players")
 local rns = game:GetService("RunService")
-local rs = game:GetService("ReplicatedStorage")
 local sss = game:GetService("ServerScriptService")
+local rs = game:GetService("ReplicatedStorage")
 
 local serverConfig = nil
 if rns:IsServer() then serverConfig = require(sss.ServerConfig) end
@@ -10,7 +10,12 @@ local module = {}
 module.__index = module
 
 local replicationEvent = rs.RemoteEvents.ReplicationEvent
-local bindableEvent = rs.RemoteEvents.SReplicationEvent
+local bindableEvent = nil
+if rns:IsServer() then
+    bindableEvent = sss.ServerBindables.SReplicationEvent
+else
+    bindableEvent = rs.RemoteEvents.ClientReplicationEvent
+end
 
 export type ValueReplicator = {
     playerFilter: {Player},
@@ -38,11 +43,17 @@ function module.new(identifier: string, players: {Player}): ValueReplicator
     return replicator
 end
 
-function module.tellSomething(identifier: string, player: Player, args): ()
-    replicationEvent:FireClient(player, identifier, args)
+function module.tellSomething(identifier: string, player: Player, ...): ()
+    local args = table.pack(...)
+    replicationEvent:FireClient(player, identifier, table.unpack(args, 1, args.n))
 end
 
-function module.tellSomethingPredicted(identifier: string, player: Player, timeToWait, args): ()
+function module.tellSomethingBindable(identifier: string, ...): ()
+    local args = table.pack(...)
+    bindableEvent:Fire(identifier, table.unpack(args, 1, args.n))
+end
+
+function module.tellSomethingPredicted(identifier: string, player: Player, timeToWait, ...)
     if rns:IsClient() then warn("no HECK you") return end
 
     -- this works rather easy
@@ -52,27 +63,30 @@ function module.tellSomethingPredicted(identifier: string, player: Player, timeT
     -- if the client's delay, say, is 250, then we wait for 150ms, send the remote and the travel time of 250ms is compensated
     -- as simple as it is, but so effective
 
+    local args = table.pack(...)
+
     local waitTime = timeToWait - serverConfig.MaxPredictionBuffer / 1000
-    task.delay(waitTime, function()
+    return task.delay(waitTime, function()
         local remainingTime = timeToWait - waitTime
         local clientPing = module.ClientDelays[player]
         task.wait(math.clamp(remainingTime - clientPing, 0, serverConfig.MaxPredictionBuffer / 1000))
         print("Sending predicted message ".. identifier.. ", predicted client tick: ".. tick() + clientPing)
-        replicationEvent:FireClient(player, identifier, args)
+        replicationEvent:FireClient(player, identifier, table.unpack(args, 1, args.n))
     end)
 end
 
-function module.Subscribe(identifier: string, callback): RBXScriptConnection
-    if rns:IsClient() then
-        return replicationEvent.OnClientEvent:Connect(function(identifierv, value)
-            if identifier ~= identifierv then return end
-            print("Received server message ".. identifier.. ", client tick: ".. tick())
-            callback(value)
-        end)
-    else
+function module.Subscribe(identifier: string, callback, bindable): RBXScriptConnection
+    if bindable then
         return bindableEvent.Event:Connect(function(identifierv, value, self)
             if identifier ~= identifierv then return end
             callback(value, self)
+        end)
+    else
+        if not rns:IsClient() then return end
+        return replicationEvent.OnClientEvent:Connect(function(identifierv, ...)
+            if identifier ~= identifierv then return end
+            print("Received server message ".. identifier.. ", client tick: ".. tick())
+            callback(...)
         end)
     end
 end

@@ -43,6 +43,18 @@ pl.PlayerAdded:Connect(function(player)
 			if v.Name == "Flashlight" then
 				local flashData = sss.InventoryServer.FlashlightData:Clone()
 				flashData.Parent = v
+
+				local gripMotor = rig["Right Arm"]:FindFirstChild("Flashlight")
+
+				local newGripMotor = Instance.new("Motor6D")
+				newGripMotor.Enabled = false
+
+				newGripMotor.Name = v.Name
+				newGripMotor.Part0 = character["Right Arm"]
+				newGripMotor.Part1 = v
+				newGripMotor.Parent = character["Right Arm"]
+
+				newGripMotor.C0 = gripMotor.C0
 			end
 
 			v.Parent = character

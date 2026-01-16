@@ -44,8 +44,8 @@ char.Humanoid.AutoRotate = false
 
 uis.MouseIconEnabled = false
 
-_controls.CreateConnection("SPRINT", "SPRINT", false, 0, false)
-_controls.CreateConnection("CROUCH", "CROUCH", false, 0, false)
+_controls.CreateConnection("SPRINT", "SPRINT", _controls.InputTypes["Hold"])
+_controls.CreateConnection("CROUCH", "CROUCH", _controls.InputTypes["Toggle"])
 
 local shadowClonesliterally = {}
 local function UpdateVisibility(v)
@@ -178,9 +178,9 @@ local function UpdateCharacter()
 	local targetRight = CFrame.new()
 	if _checker.HasBlock(nil, "AimingAnimation") then
 		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 10)
+		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 4)
 		targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(82), 0)
-		* Angles(math.asin(camDirection.X) * armFactorX * 4, 0, math.asin(camDirection.Y) * armFactorZ * 10)
+		* Angles(math.asin(camDirection.X) * armFactorX * 4, 0, math.asin(camDirection.Y) * armFactorZ * 14)
 	else
 		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
 		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 0.4)
@@ -188,7 +188,7 @@ local function UpdateCharacter()
 		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * armFactorZ * 0.4)
 	end
 
-	local lerpAlpha = math.clamp(step * 20, 0, 1)
+	local lerpAlpha = math.clamp(step * 5, 0, 1)
 	local changeValueL = lastLeftShoulderC0:Lerp(targetLeft, lerpAlpha)
 	local changeValueR = lastRightShoulderC0:Lerp(targetRight, lerpAlpha)
 
@@ -201,7 +201,7 @@ local function UpdateCharacter()
 	valuesData["lC0"] = changeValueL
 	valuesData["rC0"] = changeValueR
 
-	if walkieTalkie then
+	if char:FindFirstChild("WalkieTalkie") and walkieTalkie then
 		local targetPos = origWTC0.Position:Lerp(targetRight.Position + Vector3.new(0, 0.1 * lerpFactor, 0), lerpFactor / 70)
 		local targetRotation = origWTC0.Rotation * Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * armFactorZ)
 		local targetWT = CFrame.new(targetPos) * targetRotation
@@ -211,7 +211,7 @@ local function UpdateCharacter()
 		valuesData["wtC0"] = wtC0
 	end
 
-	if flashlight then
+	if char:FindFirstChild("Flashlight") and flashlight then
 		local targetPos = origfsC0.Position:Lerp(targetRight.Position + Vector3.new(0, 0.1 * lerpFactor, 0), lerpFactor / 70)
 		local targetRotation = origfsC0.Rotation * Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * armFactorZ)
 		local targetfs = CFrame.new(targetPos) * targetRotation

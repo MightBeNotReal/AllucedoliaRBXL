@@ -46,8 +46,8 @@ local knobAnim;
 local lastCachedWavelength = "120.000"
 local radioWvLabelGui = pl.PlayerGui.ChatGUI.LiterallyWavelengthLabel
 
-_controls.CreateConnection("RADIO", "RADIO", false, 0)
-_controls.CreateConnection("USE_ITEM", "RADIO", false, 0)
+_controls.CreateConnection("RADIO", "RADIO", _controls.InputTypes["Began"])
+_controls.CreateConnection("USE_ITEM", "RADIO", _controls.InputTypes["Began"])
 
 _valueBinder.Subscribe("RadioTurned", function(turned)
 	sending = turned
@@ -71,13 +71,12 @@ _valueBinder.Subscribe("RadioPulledOut", function()
 		end
 	end)
 
-	_controls.CreateConnection("THROW", "RADIO", true, 0.8, function(self)
+	_controls.CreateConnection("DISCARD", "RADIO", _controls.InputTypes["Began"])
+	_controls.CreateConnection("THROW", "RADIO", _controls.InputTypes["HoldRelease"], 0.4, function()
 		if _checker.IsBlockedExceptBatch(nil, 2, {"RadioPulledOut", "Crouching"}, false) then return end
 		if not _checker.HasBlock(nil, "RadioPulledOut") then return end
 
 		_checker.AddBlock(nil, "AimingAnimation", 0, "CLIENT", false)
-
-        task.wait(0.7)
 
 		local startTime = tick()
 		local duration = 0.4
@@ -96,19 +95,21 @@ _valueBinder.Subscribe("RadioPulledOut", function()
 		end)
 
 		_camera.new(1.5, 0.3, TweenInfo.new(0.4)):Play()
+	end, function()
+		_checker.RemoveBlock(nil, "AimingAnimation")
 	end)
 
-	_controls.CreateConnection("ALT_INTERACT", "RADIO", false, 0)
-	_controls.CreateConnection("INTERACT", "RADIO", false, 0, nil, function(self)
+	_controls.CreateConnection("ALT_INTERACT", "RADIO", _controls.InputTypes["Began"])
+	_controls.CreateConnection("INTERACT", "RADIO", _controls.InputTypes["Hold"], 0, nil, function()
 		if knobAnim then knobAnim:Stop(0.24) end
 		knobAnim = nil
-
-		-- Do it again some time after, in case the player accidentally spams it and blocks themselves
-		task.delay(0.94, function() self:RelayToServer("Ended") end)
 	end)
 end)
 
 local radioWvGui = pl.PlayerGui.ChatGUI.RadioWavelength
+
+local mousefwConnect;
+local mousebwConnect;
 
 local changing = false
 _valueBinder.Subscribe("RadioPulledBack", function()
@@ -119,8 +120,8 @@ _valueBinder.Subscribe("RadioPulledBack", function()
 	end)
 
 	_controls.ClearUpConnectsByOwner("RADIO")
-	_controls.CreateConnection("RADIO", "RADIO", false, 0)
-	_controls.CreateConnection("USE_ITEM", "RADIO", false, 0)
+	_controls.CreateConnection("RADIO", "RADIO", _controls.InputTypes["Began"])
+	_controls.CreateConnection("USE_ITEM", "RADIO", _controls.InputTypes["Began"])
 end)
 
 _valueBinder.Subscribe("RadioThrownOut", function()
@@ -158,15 +159,56 @@ _valueBinder.Subscribe("RadioThrownOut", function()
 	_controls.ClearUpConnectsByOwner("RADIO")
 end)
 
+_valueBinder.Subscribe("RadioDiscarded", function()
+	_controls.ClearUpConnectsByOwner("RADIO")
+
+    local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
+		camera.CFrame = camera.CFrame * cfShake
+	end)
+
+	cs:Start()
+	cs:ShakeOnce(1.2, 4, 0.1, 0.5, Vector3.new(0.1, 0.1, 0.1), Vector3.new(0.3, 1, 0.3))
+
+	flickerLerp(radioWvLabelGui.Wavelength, "TextTransparency", 0, 1, 0.7)
+	task.delay(0.5, function()
+		radioWvLabelGui.Visible = false
+		radioWvLabelGui.Wavelength.TextTransparency = 0
+	end)
+
+	if mousefwConnect then mousefwConnect:Disconnect() end
+	if mousebwConnect then mousebwConnect:Disconnect() end
+
+	task.spawn(function()
+		ts:Create(radioWvLabelGui.Wavelength, TweenInfo.new(0.7), { Position = UDim2.fromScale(-0.261, 0.826) }):Play()
+
+		for _, v in pairs(radioWvGui:GetDescendants()) do
+			if v.Name == "UIListLayout" then continue end
+
+			if v:IsA("Frame") then
+				flickerLerp(v, "BackgroundTransparency", v.BackgroundTransparency, 1, 0.7)
+			elseif v:IsA("TextLabel") then
+				flickerLerp(v, "TextTransparency", v.TextTransparency, 1, 0.7)
+			elseif v:IsA("UIStroke") then
+				flickerLerp(v, "Transparency", v.Transparency, 1, 0.7)
+			end
+		end
+
+		task.wait(0.7)
+
+		radioWvGui.Visible = false
+	end)
+
+	task.delay(0.47, function() changing = false end)
+
+	return lastCachedWavelength
+end)
+
 local mouseSensitivityWv = 800
 local minWv = 30000
 local maxWv = 220000
 -- don't worry, these are also capped on the server
 -- THOUGH ARE NOT synchronised
 -- TODO: shared ccvars
-
-local mousefwConnect;
-local mousebwConnect;
 
 local function playKnobAnim(reverse)
 	local actualWavelength = lastCachedWavelength:gsub("%.", "")

@@ -1,16 +1,12 @@
-local pls = game:GetService("Players")
 local rns = game:GetService("RunService")
 
-local player = pls.LocalPlayer
-local char;
-
-player.CharacterAdded:Connect(function(character) char = character end)
+local camera = workspace.CurrentCamera
 
 local effect = Instance.new("CompressorSoundEffect", script)
 effect.Name = "DistanceCompression"
 effect.Attack = 0.12
 effect.Priority = 2
-effect.Release = 0.07
+effect.Release = 0.12
 effect.Threshold = -40
 
 local anotherEffect = Instance.new("DistortionSoundEffect", script)
@@ -22,7 +18,7 @@ local distanceReverb = Instance.new("ReverbSoundEffect", script)
 distanceReverb.Name = "DistanceReverb"
 distanceReverb.DecayTime = 1.5
 distanceReverb.Density = 1
-distanceReverb.DryLevel = -6
+distanceReverb.DryLevel = -100
 distanceReverb.Priority = 3
 
 -- TODO: replace this with map manager's local audio sources
@@ -42,11 +38,10 @@ workspace.DescendantRemoving:Connect(function(descendant)
 end)
 
 rns.PostSimulation:Connect(function()
-    if not char then return end
     for _, v in ipairs(allAudios) do
         if not v:IsA("Sound") then continue end
 
-        local dist = (char.Head.Position - v:FindFirstAncestorWhichIsA("BasePart").Position).Magnitude
+        local dist = (camera.CFrame.Position - v:FindFirstAncestorWhichIsA("BasePart").Position).Magnitude
         if dist > 34 and dist < 120 then
             if not soundsToChange[v] then
                 local oldVolume = v.Volume
@@ -61,12 +56,22 @@ rns.PostSimulation:Connect(function()
             end
         else
             if soundsToChange[v] then
-                v.DistanceCompression:Destroy()
-                v.DistanceDistortion:Destroy()
-                v.DistanceReverb:Destroy()
+                if dist < 10 then
+                    v.DistanceCompression:Destroy()
+                    v.DistanceDistortion:Destroy()
+                    v.DistanceReverb:Destroy()
 
-                soundsToChange[v]:Disconnect()
-                soundsToChange[v] = nil
+                    soundsToChange[v]:Disconnect()
+                    soundsToChange[v] = nil
+                else
+                    v.DistanceCompression.Attack = math.lerp(0, 0.12, dist / 35)
+                    v.DistanceCompression.Release = math.lerp(0, 0.12, dist / 35)
+
+                    v.DistanceDistortion.Level = math.lerp(0, 0.24, dist / 35)
+
+                    v.DistanceReverb.DryLevel = math.lerp(0, -100, dist / 35)
+                    v.DistanceReverb.WetLevel = math.lerp(0, -4, dist / 35)
+                end
             end
         end
     end

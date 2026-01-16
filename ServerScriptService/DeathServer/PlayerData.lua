@@ -19,8 +19,6 @@ Info.MaxStamina = 2500
 
 Info.WalkStateData = nil
 
-Info.RadioWavelength = "120.000"
-
 -- i hate libersl
 Info.Pronouns = "She"
 Info.AnotherPronouns = "Her"

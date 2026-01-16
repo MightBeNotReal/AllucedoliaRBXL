@@ -15,10 +15,6 @@ local _walk = require(sss.MovementServer.WalkStateManager)
 
 local serverConfig = require(sss.ServerConfig)
 
-local droppedSendingRadios = {}
-local justDroppedRadios = {}
-local sendingRadios = {}
-
 local playerRadioStrength = 2000
 
 local radioDwellerIdentity = {
@@ -28,18 +24,19 @@ local radioDwellerIdentity = {
 	ALWAYScommas = false,
 	usesThreeDots = true,
 	capitalizes = 0.5,
-	favoriteWord = "friend"
+	favouriteWord = "friend",
+    currentWavelength = "30.000"
 }
 
-local radioDwellerWavelength = 30000
 local fakeWavelengths = {
 	[220000] = 20000, -- VERY STRONG imperial radar site the outpost uses, haha
 	[134000] = 5000, -- periodic radio chatter, empire comms
 	[176000] = 500, -- very weak warship comms, but VERY hurtful radio returns
-	[radioDwellerWavelength] = 2000, -- radio dweller dwelling radios
+	[radioDwellerIdentity.currentWavelength] = 2000, -- radio dweller dwelling radios
 }
 
-local pingingDebounces = {}
+local devicesByWv = {}
+local droppedSendingRadios = {}
 
 local radioAnimations = {}
 local knobConnects = {}
@@ -48,13 +45,13 @@ local function checkForPullOutAnim(player)
 	local animator = player.Character.Humanoid.Animator
 	local pullOut = _animlist.GetAnimation("RadioPullOut")
 	for _, v in ipairs(animator:GetPlayingAnimationTracks()) do
-		if v.Animation.AnimationId == pullOut and v.TimePosition <= 0.54 then return true end
+		if v.Animation.AnimationId == pullOut and v.TimePosition <= 0.5 then return true end
 	end
 
 	return false
 end
 
-local function ApproximateWavelength(wvA, wvB) 
+local function approximateWavelength(wvA, wvB)
 	local actualA = wvA:gsub("%.", "")
 	local actualB = wvB:gsub("%.", "")
 
@@ -106,26 +103,87 @@ local function GetOrCreateSoundsFolder(getFrom): Folder
 	else return GetFromCharacter(getFrom) end
 end
 
+local lastActionTasks = {}
+local function cleanUpOldActionTasks(player)
+	for _, v in ipairs(lastActionTasks[player]) do task.cancel(v) end
+	table.clear(lastActionTasks[player])
+end
+
+local function toggleRadio(radio)
+	local data = require(radio.RadioData)
+    if data.Sending then
+        for _, v in ipairs(devicesByWv[data.ClosestConnectedWv]) do
+			if v == radio then continue end
+            _audio.playOnce(rs.Sounds.Radio, "TunedOut", v, 0.4)
+        end
+
+		local sound = radio:FindFirstChild("Static")
+		if sound then
+			ts:Create(sound, TweenInfo.new(0.6, Enum.EasingStyle.Bounce), { Volume = 0 }):Play()
+			task.delay(0.6, function() sound:Destroy() end)
+		end
+
+		if radio:FindFirstChild("RadioSounds") then radio.RadioSounds:Destroy() end
+    else
+        for _, v in ipairs(devicesByWv[data.ClosestConnectedWv]) do
+			if v == radio then continue end
+            _audio.playOnce(rs.Sounds.Radio, "TunedIn", v, 0.4)
+        end
+
+		local sound = rs.Sounds.Radio.Static:Clone()
+		sound.Parent = radio
+		sound.Volume = 0
+		sound.Looped = true
+
+		task.delay(2, function()
+			ts:Create(sound, TweenInfo.new(2, Enum.EasingStyle.Bounce), { Volume = 0.04 }):Play()
+			sound:Play()
+		end)
+    end
+
+    data.Sending = not data.Sending
+end
+
+local function radioPing(radio)
+	local data = require(radio.RadioData)
+	local pingTo = devicesByWv[data.ClosestConnectedWv]
+	if not pingTo then warn("Attempted to ping a wavelength, but no devices?") return end
+
+	if tick() < data.NextPing then return end
+
+	for _, v in ipairs(pingTo) do
+		if v == radio then continue end
+		task.spawn(function()
+			_audio.playOnce(rs.Sounds.Radio, "TurnedOn", v, 0.6)
+			task.wait(0.7)
+			_audio.playOnce(rs.Sounds.Radio, "Pinged", v, 0.7)
+			task.wait(4.5)
+			_audio.playOnce(rs.Sounds.Radio, "TurnedOn", v, 0.6)
+			task.wait(0.7)
+			_audio.playOnce(rs.Sounds.Radio, "Pinged", v, 0.7)
+			task.wait(4.5)
+			_audio.playOnce(rs.Sounds.Radio, "TurnedOff", v, 0.35)
+			task.wait(0.4)
+			_audio.playOnce(rs.Sounds.Radio, "PingEnded", v, 0.42)
+		end)
+	end
+
+	data.NextPing = tick() + 40
+end
+
 local actions = {
 	["INTERACT"] = function(player, state)
 		if _checker.IsBlockedExceptBatch(player, 2, {"RadioPulledOut", "ChangingWavelength"}, false) then return end
 		if not _checker.HasBlock(player, "RadioPulledOut") then return end
 
-		if state == "Began" then
-			task.delay(0.26, function()
+		cleanUpOldActionTasks(player)
+
+		if not _checker.HasBlock(player, "ChangingWavelength") then
+			table.insert(lastActionTasks[player], task.delay(0.26, function()
 				_audio.playOnce(rs.Sounds.Radio, "Click", player.Character.WalkieTalkie, 1.2)
 				task.wait(0.07)
 				_audio.playOnce(rs.Sounds.Radio, "TurnedOff", player.Character.WalkieTalkie, 0.37)
-
-				if player.Character.WalkieTalkie:FindFirstChild("Static") then player.Character.WalkieTalkie.Static:Destroy() end
-
-				local sound = rs.Sounds.Radio.Static:Clone()
-				sound.Parent = player.Character.WalkieTalkie
-				sound.Volume = 0
-				sound:Play()
-
-				ts:Create(sound, TweenInfo.new(0.6, Enum.EasingStyle.Bounce), { Volume = 0.3 }):Play()
-			end)
+			end))
 
 			local anim = _animation.new(_animlist.GetAnimation("ChoosingWavelengthPullOut"), player.Character.Humanoid.Animator, {
 				eventCallback = _animation.AnimationEvents.Stopped,
@@ -141,7 +199,7 @@ local actions = {
 					_checker.RemoveBlock(player, "ChangingWavelengthACTUALLY")
 
 					radioAnimations[player] = _animation.new(_animlist.GetAnimation("ChoosingWavelength"), player.Character.Humanoid.Animator,
-					{ looped = true, priority = Enum.AnimationPriority.Idle })
+					{ looped = true, priority = Enum.AnimationPriority.Action2 })
 					radioAnimations[player]:Play(0.24)
 				end,
 				priority = Enum.AnimationPriority.Action2
@@ -153,68 +211,83 @@ local actions = {
 			_checker.AddBlock(player, "ChangingWavelength", 2, "RADIO")
 			_checker.AddBlock(player, "ChangingWavelengthACTUALLY", 2, "RADIO")
 
-			local oldWv = require(player.PlayerData).RadioWavelength
+			local radio = player.Character.WalkieTalkie
+			local wv = require(radio.RadioData).Wavelength
+
+			local connectedDevices = devicesByWv[require(radio.RadioData).ClosestConnectedWv]
+			if table.remove(connectedDevices, table.find(connectedDevices, radio)) then
+				print("Player radio (".. player.Name.. ") disconnected from radio node ".. require(radio.RadioData).ClosestConnectedWv)
+			else
+				warn("Failed to disconnect radio meanwhile changing WV?")
+			end
 
 			local activeWavelengths = fakeWavelengths
-			for _, v in ipairs(pl:GetPlayers()) do
-				if v == player then continue end
-				local playerData = require(v.PlayerData)
-				local targetWavelength = playerData.RadioWavelength:gsub("%.", "")
+			for i, v in pairs(devicesByWv) do
+				local targetWavelength = i:gsub("%.", "")
 				targetWavelength = tonumber(targetWavelength)
 
 				local present = false
 				for ii, vv in pairs(activeWavelengths) do
 					if ii - vv >= targetWavelength and ii + vv <= targetWavelength then present = true break end
 				end
-				if present then break end
+				if present then continue end
 
-				activeWavelengths[targetWavelength] = playerRadioStrength
+				activeWavelengths[i] = v.strength
 			end
 
-			_binder.tellSomethingPredicted("YouCanDoTheWavelengthAnimNow", player, 0.8, { wavelength = oldWv, trackedWavelengths = activeWavelengths })
+			table.insert(lastActionTasks[player],
+				_binder.tellSomethingPredicted("YouCanDoTheWavelengthAnimNow", player, 0.8, { wavelength = wv, trackedWavelengths = activeWavelengths }))
 
-			require(player.PlayerData).RadioWavelength = "-00.000"
-			sendingRadios[player] = "-00.000"
+			require(radio.RadioData).Wavelength = "-00.000"
 
 		else
-			if not _checker.HasBlock(player, "ChangingWavelength") then return end
-
-			task.delay(0.28, function()
+			table.insert(lastActionTasks[player], task.delay(0.28, function()
 				_audio.playOnce(rs.Sounds.Radio, "Click", player.Character.WalkieTalkie, 1.2)
 				task.wait(0.07)
 				_audio.playOnce(rs.Sounds.Radio, "TurnedOn", player.Character.WalkieTalkie, 0.37)
-
-				local sound = player.Character.WalkieTalkie:FindFirstChild("Static")
-				if sound then
-					ts:Create(sound, TweenInfo.new(0.6, Enum.EasingStyle.Bounce), { Volume = 0 }):Play()
-					task.delay(0.6, function() sound:Destroy() end)
-				end
-			end)
+			end))
 
 			_checker.RemoveBlock(player, "ChangingWavelength")
 			_checker.AddBlock(player, "PullingBackRadio", 2, "RADIO")
 
 			knobConnects[player]:Disconnect()
 
-			task.spawn(function()
-				_binder.tellSomethingPredicted("RadioTurned", player, 0.35, true)
+			table.insert(lastActionTasks[player], task.spawn(function()
 				task.wait(0.35)
 				local wavelength = rs.RemoteEvents.Radio.ChangeWavelengthEvent:InvokeClient(player)
 				wavelength = wavelength:gsub("%.", "")
 				wavelength = math.clamp(wavelength, serverConfig.MinimalWavelength, serverConfig.MaximumWavelength)
+
+				local wavelengthNumber = wavelength
+
 				wavelength = tostring(wavelength)
 				wavelength = wavelength:sub(1, #wavelength - 3).. ".".. wavelength:sub(#wavelength - 2)
 
-				require(player.PlayerData).RadioWavelength = wavelength
-				sendingRadios[player] = wavelength
+				local radio = player.Character.WalkieTalkie
+				local radioData = radio.RadioData
+				require(radioData).Wavelength = wavelength
 
-				for _, v in ipairs(pl:GetPlayers()) do
-					if not require(player.InventoryData).HasRadio or v == player then continue end
-					if require(v.PlayerData).RadioWavelength == wavelength then
-						_audio.playOnce(rs.Sounds.Radio, "TunedIn", v.Character.WalkieTalkie, 0.4)
-					end
+				local devices = nil
+				local connected = nil
+
+				for i, v in pairs(devicesByWv) do
+					local targetWv = i:gsub("%.", "")
+					targetWv = tonumber(targetWv)
+					if wavelengthNumber >= targetWv - v.strength and wavelengthNumber <= targetWv + v.strength then devices = v connected = i break end
 				end
-			end)
+
+				if devices then
+					require(radioData).ClosestConnectedWv = connected
+					table.insert(devices, radio)
+
+					print("Player radio (".. player.Name.. ") connected to wavelength ".. connected)
+				else
+					require(radioData).ClosestConnectedWv = require(radioData).Wavelength
+					devicesByWv[require(radioData).ClosestConnectedWv] = {radio, strength = playerRadioStrength}
+
+					print("New radio node ".. require(radioData).Wavelength.. " has been created for player radio (".. player.Name.. ")")
+				end
+			end))
 
 			radioAnimations[player]:Stop(0.34)
 			local anim = _animation.new(_animlist.GetAnimation("ChoosingWavelengthFinished"), player.Character.Humanoid.Animator, {
@@ -232,7 +305,7 @@ local actions = {
 		if _checker.IsBlockedExceptBatch(player, 2, {"RadioPulledOut", "Running", "Crouching"}, false) then return end
 		if not _checker.HasBlock(player, "RadioPulledOut") then return end
 
-		if state ~= "Began" then return end
+		cleanUpOldActionTasks(player)
 
 		_checker.AddBlock(player, "AttemptingPing", 2, "RADIO", true)
 
@@ -245,55 +318,24 @@ local actions = {
 		playRandomSound(player.Character.WalkieTalkie, anim.animTrack.Length - 0.46)
 		anim:Play(0.3)
 
-		task.delay(0.46, function() _audio.playOnce(rs.Sounds.Radio, "Click", player.Character.WalkieTalkie, 1.2) end)
+		table.insert(lastActionTasks[player], task.delay(0.46, function() _audio.playOnce(rs.Sounds.Radio, "Click", player.Character.WalkieTalkie, 1.2) end))
 
-		if tick() >= pingingDebounces[player] then
-			pingingDebounces[player] = tick() + 40
-			task.delay(0.5, function() _audio.playOnce(rs.Sounds.Radio, "AttemptingPing", player.Character.WalkieTalkie, 0.6) end)
-
-			local radioWvA = require(player.PlayerData).RadioWavelength
-			for _, v in ipairs(pl:GetPlayers()) do
-				if v == player then continue end
-
-				local playerData = require(v.PlayerData)
-				local wavelength = playerData.RadioWavelength
-
-				local success, distance = ApproximateWavelength(radioWvA, wavelength)
-				if success and distance <= 2 then
-					task.spawn(function()
-						_audio.playOnce(rs.Sounds.Radio, "TurnedOn", v.Character.WalkieTalkie, 0.6)
-						task.wait(0.7)
-						_audio.playOnce(rs.Sounds.Radio, "Pinged", v.Character.WalkieTalkie, 0.7)
-						task.wait(4.5)
-						_audio.playOnce(rs.Sounds.Radio, "TurnedOn", v.Character.WalkieTalkie, 0.6)
-						task.wait(0.7)
-						_audio.playOnce(rs.Sounds.Radio, "Pinged", v.Character.WalkieTalkie, 0.7)
-						task.wait(4.5)
-						_audio.playOnce(rs.Sounds.Radio, "TurnedOff", v.Character.WalkieTalkie, 0.35)
-						task.wait(0.4)
-						_audio.playOnce(rs.Sounds.Radio, "PingEnded", v.Character.WalkieTalkie, 0.42)
-					end)
-				end
-			end
-		end
+		table.insert(lastActionTasks[player], task.delay(0.5, function()
+			_audio.playOnce(rs.Sounds.Radio, "AttemptingPing", player.Character.WalkieTalkie, 0.6)
+			radioPing(player.Character.WalkieTalkie)
+		end))
 	end,
 	["RADIO"] = function(player, state)
 		if _checker.IsBlockedExceptBatch(player, 2, {"RadioPulledOut", "Running", "Crouching"}, false) then return end
-		if state ~= "Began" then return end
+
+		cleanUpOldActionTasks(player)
 
 		if _checker.HasBlock(player, "RadioPulledOut") then
-			if sendingRadios[player] then
-				local plrWv = require(player.PlayerData).RadioWavelength
-
-				task.delay(0.4, function()
-					sendingRadios[player] = nil
-					for _, v in ipairs(pl:GetPlayers()) do
-						if not require(v.InventoryData).HasRadio or v == player then continue end
-						if require(v.PlayerData).RadioWavelength == plrWv then
-							_audio.playOnce(rs.Sounds.Radio, "TunedOut", v.Character.WalkieTalkie, 0.4)
-						end
-					end
-				end)
+			local radio = player.Character.WalkieTalkie
+			if require(radio.RadioData).Sending then
+				table.insert(lastActionTasks[player], task.delay(0.4, function()
+					toggleRadio(radio)
+				end))
 
 				local anim = _animation.new(_animlist.GetAnimation("RadioTurnOffAndPullBack"), player.Character.Humanoid.Animator, {
 					eventCallback = _animation.AnimationEvents.Stopped,
@@ -302,13 +344,13 @@ local actions = {
 				})
 
 				local predictTime = anim.animTrack.Length - 0.34
-				_binder.tellSomethingPredicted("RadioPulledBack", player, predictTime)
-				_binder.tellSomethingPredicted("RadioTurned", player, predictTime, false)
+				table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioPulledBack", player, predictTime))
+				table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioTurned", player, predictTime, false))
 
-				playRandomSound(player.Character.WalkieTalkie, anim.animTrack.Length - 0.5)
+				playRandomSound(radio, anim.animTrack.Length - 0.5)
 				anim:Play(0.34)
 
-				_checker.AddBlock(player, "PullingBackRadio", 2, "RADIO", false)
+				_checker.AddBlock(player, "PullingBackRadio", 2, "RADIO", true)
 				_checker.RemoveBlock(player, "RadioPulledOut")
 			else
 				local anim = _animation.new(_animlist.GetAnimation("RadioPullBack"), player.Character.Humanoid.Animator, {
@@ -318,12 +360,12 @@ local actions = {
 				})
 
 				local predictTime = anim.animTrack.Length - 0.34
-				_binder.tellSomethingPredicted("RadioPulledBack", player, predictTime)
+				table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioPulledBack", player, predictTime))
 
-				playRandomSound(player.Character.WalkieTalkie, anim.animTrack.Length - 0.5)
+				playRandomSound(radio, anim.animTrack.Length - 0.5)
 				anim:Play(0.34)
 
-				_checker.AddBlock(player, "PullingBackRadio", 2, "RADIO", false)
+				_checker.AddBlock(player, "PullingBackRadio", 2, "RADIO", true)
 				_checker.RemoveBlock(player, "RadioPulledOut")
 			end
 		else
@@ -337,7 +379,7 @@ local actions = {
 			})
 
 			local predictTime = anim.animTrack.Length - 0.34
-			_binder.tellSomethingPredicted("RadioPulledOut", player, predictTime)
+			table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioPulledOut", player, predictTime))
 
 			playRandomSound(player.Character.WalkieTalkie, anim.animTrack.Length - 0.5)
 			anim:Play(0.34)
@@ -346,10 +388,12 @@ local actions = {
 		end
 	end,
 	["USE_ITEM"] = function(player, state)
-		if state ~= "Began" then return end
+		if _checker.HasBlock(player, "TurningRadio") then return end
 		if _checker.HasBlock(player, "RadioBeingPulledOut") and checkForPullOutAnim(player) then
-			local oldPullOut = _animation.GetAnimationById(_animlist.GetAnimation("RadioPullOut"))
+			local oldPullOut = _animation.GetAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("RadioPullOut"))
 			if not oldPullOut then return end
+
+			cleanUpOldActionTasks(player)
 
 			_checker.AddBlock(player, "TurningRadio", 2, "RADIO", false)
 
@@ -367,42 +411,30 @@ local actions = {
 				priority = Enum.AnimationPriority.Action2
 			})
 
-			local predictTime = anim.animTrack.Length - 0.55
-			task.delay(predictTime, function()
-				local plrWv = require(player.PlayerData).RadioWavelength
-				sendingRadios[player] = plrWv
+			local predictTime = anim.animTrack.Length - 0.55 - timePos
+			table.insert(lastActionTasks[player], task.delay(predictTime, function()
+				toggleRadio(player.Character.WalkieTalkie)
+			end))
 
-				for _, v in ipairs(pl:GetPlayers()) do
-					if not require(player.InventoryData).HasRadio or v == player then continue end
-					if require(v.PlayerData).RadioWavelength == plrWv then
-						_audio.playOnce(rs.Sounds.Radio, "TunedIn", v.Character.WalkieTalkie, 0.4)
-					end
-				end
-			end)
-
-			_binder.tellSomethingPredicted("RadioPulledOut", player, predictTime + 0.2)
-			_binder.tellSomethingPredicted("RadioTurned", player, predictTime, true)
+			table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioPulledOut", player, predictTime + 0.2))
+			table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioTurned", player, predictTime, true))
 
 			playRandomSound(player.Character.WalkieTalkie, anim.animTrack.Length - (timePos + 0.3))
 			anim:Play(0.5 - timePos, timePos)
 		else
 			if _checker.IsBlockedExceptBatch(player, 2, {"RadioPulledOut", "Running", "Crouching"}, false) then return end
-			if _checker.HasBlock(player, "TurningRadio") or not _checker.HasBlock(player, "RadioPulledOut") then return end
+			if not _checker.HasBlock(player, "RadioPulledOut") then return end
+
+			cleanUpOldActionTasks(player)
 
 			_checker.AddBlock(player, "TurningRadio", 2, "RADIO", false)
-			if sendingRadios[player] then
-				local plrWv = require(player.PlayerData).RadioWavelength
 
-				task.delay(0.5, function()
-					sendingRadios[player] = nil
-					for _, v in ipairs(pl:GetPlayers()) do
-						if not require(player.InventoryData).HasRadio or v == player then continue end
-						if require(v.PlayerData).RadioWavelength == plrWv then
-							_audio.playOnce(rs.Sounds.Radio, "TunedOut", v.Character.WalkieTalkie, 0.4)
-						end
-					end
-				end)
-				_binder.tellSomethingPredicted("RadioTurned", player, 0.5, false)
+			local radio = player.Character.WalkieTalkie
+			if require(radio.RadioData).Sending then
+				table.insert(lastActionTasks[player], task.delay(0.5, function()
+					toggleRadio(radio)
+				end))
+				table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioTurned", player, 0.5, false))
 
 				local anim = _animation.new(_animlist.GetAnimation("RadioTurnOff"), player.Character.Humanoid.Animator, {
 					eventCallback = _animation.AnimationEvents.Stopped,
@@ -410,7 +442,7 @@ local actions = {
 					priority = Enum.AnimationPriority.Action2
 				})
 
-				playRandomSound(player.Character.WalkieTalkie, anim.animTrack.Length - 0.43)
+				playRandomSound(radio, anim.animTrack.Length - 0.43)
 				anim:Play(0.27)
 			else
 				local anim = _animation.new(_animlist.GetAnimation("RadioTurnOn"), player.Character.Humanoid.Animator, {
@@ -419,19 +451,12 @@ local actions = {
 					priority = Enum.AnimationPriority.Action2
 				})
 
-				task.delay(anim.animTrack.Length - 0.4, function()
-					local plrWv = require(player.PlayerData).RadioWavelength
-					sendingRadios[player] = plrWv
-					for _, v in ipairs(pl:GetPlayers()) do
-						if not require(player.InventoryData).HasRadio or v == player then continue end
-						if require(v.PlayerData).RadioWavelength == plrWv then
-							_audio.playOnce(rs.Sounds.Radio, "TunedOut", v.Character.WalkieTalkie, 0.4)
-						end
-					end
-				end)
-				_binder.tellSomethingPredicted("RadioTurned", player, anim.animTrack.Length - 0.4, true)
+				table.insert(lastActionTasks[player], task.delay(anim.animTrack.Length - 0.4, function()
+					toggleRadio(radio)
+				end))
+				table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioTurned", player, anim.animTrack.Length - 0.4, true))
 
-				playRandomSound(player.Character.WalkieTalkie, anim.animTrack.Length - 0.43)
+				playRandomSound(radio, anim.animTrack.Length - 0.43)
 				anim:Play(0.27)
 			end
 		end
@@ -440,9 +465,10 @@ local actions = {
 		if _checker.IsBlockedExceptBatch(player, 2, {"RadioPulledOut", "Crouching"}, false) then return end
 		if not _checker.HasBlock(player, "RadioPulledOut") then return end
 
-		if state ~= "Began" then return end
+		cleanUpOldActionTasks(player)
 
 		_checker.AddBlock(player, "Throwing", 3, "RADIO", true)
+		_checker.RemoveBlock(player, "RadioPulledOut")
 		_walk.ChangeAdditionalSpeed(player, "Throwing", -5)
 
 		local anim = _animation.new(_animlist.GetAnimation("RadioThrow"), player.Character.Humanoid.Animator, {
@@ -456,15 +482,15 @@ local actions = {
 			priority = Enum.AnimationPriority.Action2
 		})
 
-		_binder.tellSomethingPredicted("RadioThrownOut", player, 1.24)
+		table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioThrownOut", player, 1.24))
 
 		local additionalThrowStrength = 0
-		task.delay(0.95, function()
+		table.insert(lastActionTasks[player], task.delay(0.95, function()
 			local armDir = player.Character["Right Arm"].CFrame:ToObjectSpace(player.Character.HumanoidRootPart.CFrame).LookVector
 			additionalThrowStrength = math.abs(math.asin(armDir.Z))
-		end)
+		end))
 
-		task.delay(1.24, function()
+		table.insert(lastActionTasks[player], task.delay(1.24, function()
 			local walkieTalkie = player.Character.WalkieTalkie
 			local weldPart = walkieTalkie.Weld.Value
 			local motor6D = weldPart:FindFirstChild(walkieTalkie.Name)
@@ -476,21 +502,8 @@ local actions = {
 			walkieTalkie.CanQuery = true
 			walkieTalkie.AudioCanCollide = true
 
-			if sendingRadios[player] then
-				droppedSendingRadios[walkieTalkie] = sendingRadios[player]
-				sendingRadios[player] = nil
-
-				local sound = rs.Sounds.Radio.Static:Clone()
-				sound.Parent = walkieTalkie
-				sound.Volume = 0
-				sound.Looped = true
-
-				task.delay(2, function()
-					ts:Create(sound, TweenInfo.new(2, Enum.EasingStyle.Bounce), { Volume = 0.04 }):Play()
-					sound:Play()
-				end)
-			else
-				justDroppedRadios[walkieTalkie] = sendingRadios[player]
+			if require(walkieTalkie.RadioData).Sending then
+				droppedSendingRadios[walkieTalkie] = require(walkieTalkie.RadioData).Wavelength
 			end
 
 			local firstHit = true
@@ -524,6 +537,16 @@ local actions = {
 						_audio.playOnce(rs.Sounds.Inventory, "PlasticHandling", soundPos, 0.5)
 					end
 					firstHit = false
+
+					local chance = math.random(1, 100)
+					if chance <= 10 then
+						local anotherChance = math.random(1, 10)
+						if anotherChance == 1 then
+							radioPing(walkieTalkie)
+						else
+							toggleRadio(walkieTalkie)
+						end
+					end
 				else
 					local params = RaycastParams.new()
 					params.RespectCanCollide = true
@@ -546,6 +569,16 @@ local actions = {
 						task.delay(10, function() soundBrick:Destroy() end)
 					end
 
+					local chance = math.random(1, 100)
+					if chance <= 3 then
+						local anotherChance = math.random(1, 10)
+						if anotherChance == 1 then
+							radioPing(walkieTalkie)
+						else
+							toggleRadio(walkieTalkie)
+						end
+					end
+
 					_audio.playOnce(rs.Sounds.Inventory, "PlasticClang", soundPos, 0.2)
 					if math.random() > 0 then _audio.playOnce(rs.Sounds.Inventory, "PlasticHandling", soundPos, 0.35) end
 				end
@@ -560,19 +593,166 @@ local actions = {
 
 			walkieTalkie.CFrame = CFrame.new(walkieTalkie.Position + player.Character["Right Arm"].CFrame.UpVector * -0.4)
 			* CFrame.Angles(math.rad(math.random(-90, 90)), math.rad(math.random(-90, 90)), math.rad(math.random(-90, 90)))
-			walkieTalkie.Velocity = (player.Character["Right Arm"].CFrame.UpVector * -90 * throwStrength) + Vector3.new(0, 25, 0)
+			walkieTalkie.Velocity = (player.Character["Right Arm"].CFrame.UpVector * -90 * throwStrength) + Vector3.new(0, 18, 0)
 
 			walkieTalkie:SetNetworkOwner(player)
-		end)
+		end))
 
 		playRandomSound(player.Character.WalkieTalkie, anim.animTrack.Length - 0.53)
 		anim:Play(0.37)
+	end,
+	["DISCARD"] = function(player)
+		if not _checker.HasBlock(player, "RadioPulledOut") then return end
+		if _checker.IsBlocked(player, 3, false) or _checker.HasBlock(player, "Discarding") then return end
+
+		require(player.InventoryData).HasRadio = false
+		_checker.AddBlock(player, "Discarding", 2, "INVENTORY", false)
+
+		for _, v in ipairs(_checker.CurrentBlocks[player]) do
+			if v.blockGroup == "RADIO" then _checker.RemoveBlock(player, v.identifier) end
+		end
+
+		for _, v in ipairs(_animation.CachedInstances[player.Character.Humanoid.Animator]) do
+			if v.priority ~= Enum.AnimationPriority.Action2 then continue end
+			v:Stop(0.25, false)
+ 		end
+
+		local anim = _animation.new(_animlist.GetAnimation("DiscardRadio"), player.Character.Humanoid.Animator, {
+			eventCallback = _animation.AnimationEvents.Stopped,
+			priority = Enum.AnimationPriority.Action2
+		})
+
+		table.insert(lastActionTasks[player], task.delay(1.13, function()
+			local char = player.Character
+			local walkieTalkie = char.WalkieTalkie
+
+			char["Torso"].WalkieTalkie.Enabled = false
+
+			walkieTalkie.CanCollide = true
+			walkieTalkie.CanTouch = true
+			walkieTalkie.CanQuery = true
+			walkieTalkie.AudioCanCollide = true
+
+			walkieTalkie.Parent = workspace
+
+			local touchConnect = walkieTalkie.Touched:Connect(function(hit)
+				local params = RaycastParams.new()
+				params.RespectCanCollide = true
+
+				local soundPos = hit
+				local raycast = workspace:Raycast(walkieTalkie.Position, walkieTalkie.Position - hit.Position)
+				if raycast then
+					local soundBrick = Instance.new("Part")
+					soundBrick.Name = "ThrowSoundPos"
+					soundBrick.Transparency = 1
+					soundBrick.CanCollide = false
+					soundBrick.CanTouch = false
+					soundBrick.AudioCanCollide = false
+					soundBrick.CanQuery = false
+					soundBrick.CastShadow = false
+					soundBrick.Position = raycast.Position
+					soundBrick.Parent = hit
+
+					soundPos = soundBrick
+					task.delay(10, function() soundBrick:Destroy() end)
+				end
+
+				local chance = math.random(1, 100)
+				if chance <= 3 then
+					local anotherChance = math.random(1, 10)
+					if anotherChance == 1 then
+						radioPing(walkieTalkie)
+					else
+						toggleRadio(walkieTalkie)
+					end
+				end
+
+				_audio.playOnce(rs.Sounds.Inventory, "PlasticClang", soundPos, 0.2)
+				if math.random() > 0 then _audio.playOnce(rs.Sounds.Inventory, "PlasticHandling", soundPos, 0.35) end
+			end)
+			walkieTalkie.Destroying:Once(function() touchConnect:Disconnect() end)
+
+			walkieTalkie.Velocity = char.HumanoidRootPart.CFrame.LookVector * -20 + Vector3.new(0, 10, 0)
+			walkieTalkie:SetNetworkOwner(player)
+		end))
+		table.insert(lastActionTasks[player], task.delay(anim.animTrack.Length - 0.25, function()
+			_binder.tellSomething("RadioDiscarded", player)
+			_checker.RemoveBlock(player, "Discarding")
+		end))
+
+		anim:Play(0.25)
 	end
 }
 
+_binder.Subscribe("PullBackFlashlightPullOutRadio", function(player)
+	_checker.AddBlock(player, "RadioBeingPulledOut", 2, "RADIO", true)
+
+	local anim = _animation.GetAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("PutBackFlashPullOutRadio"))
+	if not anim then
+		_checker.RemoveBlock(player, "RadioBeingPulledOut")
+		return
+	end
+
+	local predictTime = anim.animTrack.Length - 0.37
+	table.insert(lastActionTasks[player], task.delay(predictTime, function()
+		_checker.RemoveBlock(player, "RadioBeingPulledOut")
+		_checker.AddBlock(player, "RadioPulledOut", 2, "RADIO", false)
+	end))
+
+	table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioPulledOut", player, predictTime))
+
+	playRandomSound(player.Character.WalkieTalkie, anim.animTrack.Length - 0.5)
+end, true)
+
+local function pullBackRadioPullOutFlash(player)
+	if _checker.IsBlockedExceptBatch(player, 2, {"PullingBackRadio", "Crouching"}, false) then return end
+
+	local oldAnim
+	local timeLim
+
+	oldAnim = _animation.GetAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("RadioPullBack"))
+	timeLim = 0.7
+	if not oldAnim then
+		oldAnim = _animation.GetAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("RadioTurnOffPullBack"))
+		timeLim = 0.86
+
+		if not oldAnim or oldAnim.animTrack.TimePosition < 0.5 then return end
+	end
+
+	local timePos = oldAnim.animTrack.TimePosition
+	if timePos > timeLim then return end
+
+	if _animation.GetAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("PutBackRadioPullOutFlash")) then return end
+
+	cleanUpOldActionTasks(player)
+
+	oldAnim:Stop(timeLim - timePos, false)
+
+	local anim =
+		_animation.new(_animlist.GetAnimation("PutBackRadioPullOutFlash"), player.Character.Humanoid.Animator, {
+			eventCallback = _animation.AnimationEvents.Stopped,
+			priority = Enum.AnimationPriority.Action2
+		})
+	anim:Play(timeLim - timePos, timeLim - timePos)
+
+	table.insert(lastActionTasks[player], task.delay(0.87 - timePos, function()
+		_checker.RemoveBlock(player, "RadioPulledOut")
+		_checker.RemoveBlock(player, "PullingBackRadio")
+	end))
+	table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioPulledBack", player, 0.9 - timePos))
+
+	_binder.tellSomethingBindable("PullBackRadioPullOutFlashlight", player)
+end
+
 rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, state, control)
-	if _checker.HasBlockOfGroup(player, "FLASHLIGHT") or not require(player.InventoryData).HasRadio then return end
+	if not require(player.InventoryData).HasRadio then return end
+	if control.action == "FLASHLIGHT" and _checker.HasBlock(player, "PullingBackRadio") then
+		pullBackRadioPullOutFlash(player)
+		return
+	end
+
 	if control.owner ~= "RADIO" then return end
+	if _checker.HasBlockOfGroup(player, "FLASHLIGHT") then return end
 
 	actions[control.action](player, state)
 end)
@@ -649,8 +829,39 @@ local function sendNearest(player, message, yelling)
 end
 
 pl.PlayerAdded:Connect(function(player)
-	pingingDebounces[player] = 0
-	player.CharacterAdded:Connect(function(character)
+	lastActionTasks[player] = {}
+
+	player.CharacterAppearanceLoaded:Connect(function(character)
+		task.spawn(function()
+			local radio = character:WaitForChild("WalkieTalkie")
+			local radioData = script.RadioData:Clone()
+
+			radioData.Parent = radio
+
+			local devices = nil
+			local connected = nil
+			local currWv = require(radioData).Wavelength:gsub("%.", "")
+			currWv = tonumber(currWv)
+
+			for i, v in pairs(devicesByWv) do
+				local targetWv = i:gsub("%.", "")
+				targetWv = tonumber(targetWv)
+				if currWv >= targetWv - v.strength and currWv <= targetWv + v.strength then devices = v connected = i break end
+			end
+
+			if devices then
+				require(radioData).ClosestConnectedWv = connected
+				table.insert(devices, radio)
+
+				print("Player radio (".. player.Name.. ") setup and connected to wavelength ".. connected)
+			else
+				require(radioData).ClosestConnectedWv = require(radioData).Wavelength
+				devicesByWv[require(radioData).ClosestConnectedWv] = {radio, strength = playerRadioStrength}
+
+				print("New radio node ".. require(radioData).Wavelength.. " has been created for player radio (".. player.Name.. ")")
+			end
+		end)
+
 		local death;
 		local destroyed;
 		-- TODO: the same for pain
@@ -698,13 +909,14 @@ pl.PlayerAdded:Connect(function(player)
 			message = formattedMessage
 		end
 
-		if sendingRadios[player] then
+		local radio = player.Character:FindFirstChild("WalkieTalkie")
+		if radio and require(radio.RadioData).Sending then
 			_audio.playOnce(rs.Sounds.Radio, "Sending", player.Character.WalkieTalkie, 0.27)
 			for _, v in ipairs(pl:GetPlayers()) do
 				if not require(v.InventoryData).HasRadio then continue end
 
-				local wavelength = require(v.PlayerData).RadioWavelength
-				local success, distortion = ApproximateWavelength(sendingRadios[player], wavelength)
+				local wavelength = require(radio.RadioData).Wavelength
+				local success, distortion = approximateWavelength(require(radio.RadioData).Wavelength, wavelength)
 
 				if wavelength and success then
 					local distortionAmount = math.ceil(#message * distortion / 10)
@@ -712,7 +924,6 @@ pl.PlayerAdded:Connect(function(player)
 
 					local formattedMessage = ""
 					for i = 1, #message do
-						-- first letter never gets distorted
 						if i == 1 then formattedMessage = formattedMessage.. message:sub(i, i) continue end
 						if usedDistortion < distortionAmount and math.random() > distortionAmount / #message then
 							usedDistortion += 1
@@ -772,7 +983,7 @@ local function ReplicateSound(originalSound: Sound): Sound
 	return clone
 end
 
-local function HandleSoundReplication(sounds, soundsFolder, plrtoReplicatefrom)
+local function HandleSoundReplication(sounds, soundsFolder, radioToReplicateFrom)
 	local soundsReplicated = sounds
 	for _, v in ipairs(soundsFolder:GetChildren()) do
 		local originalSound = v.OriginalSound.Value
@@ -788,9 +999,9 @@ local function HandleSoundReplication(sounds, soundsFolder, plrtoReplicatefrom)
 
 		local sender = Instance.new("ObjectValue", clone)
 		sender.Name = "Sender"
-		sender.Value = plrtoReplicatefrom
+		sender.Value = radioToReplicateFrom
 
-		local origin = plrtoReplicatefrom.Character.WalkieTalkie or plrtoReplicatefrom
+		local origin = radioToReplicateFrom
 
 		local silenced = false
 		local connects = {}
@@ -831,24 +1042,13 @@ local function HandleSoundReplication(sounds, soundsFolder, plrtoReplicatefrom)
 	end
 end
 
-local function HandleRadioRetranslation(player, sounds, wavelength)
-	for _: Player, v in ipairs(pl:GetPlayers()) do
-		if v == player or not require(v.InventoryData).HasRadio then continue end
+local function HandleRadioRetranslation(retranslatingRadio, sounds, wavelength)
+	local retranslateTo = devicesByWv[wavelength]
+	if not retranslateTo then warn("Attempted to retranslate sounds, but wavelength was empty?") return end
 
-		local targetWavelength = require(v.PlayerData).RadioWavelength
-		if targetWavelength ~= wavelength then continue end
-
-		HandleSoundReplication(sounds, GetOrCreateSoundsFolder(v), player)
-	end
-
-	for i, v in pairs(droppedSendingRadios) do
-		if v ~= wavelength then continue end
-		HandleSoundReplication(sounds, GetOrCreateSoundsFolder(i), player)
-	end
-
-	for i, v in pairs(justDroppedRadios) do
-		if v ~= wavelength then continue end
-		HandleSoundReplication(sounds, GetOrCreateSoundsFolder(i), player)
+	for _, v in ipairs(retranslateTo) do
+		if v == retranslatingRadio then continue end
+		HandleSoundReplication(sounds, GetOrCreateSoundsFolder(v), retranslatingRadio)
 	end
 end
 
@@ -858,8 +1058,8 @@ workspace.DescendantAdded:Connect(function(descendant)
 	if descendant:IsA("Sound") then table.insert(potentialSoundsToRelay, descendant) end
 end)
 
-workspace.DescendantRemoving:Connect(function(descendat)
-	table.remove(potentialSoundsToRelay, table.find(potentialSoundsToRelay, descendat))
+workspace.DescendantRemoving:Connect(function(descendant)
+	table.remove(potentialSoundsToRelay, table.find(potentialSoundsToRelay, descendant))
 end)
 
 local updateRadiosTime = 0.1
@@ -878,28 +1078,16 @@ rns.Heartbeat:Connect(function(deltaTime)
 			table.insert(soundsToRelay, vv)
 		end
 
-		for _: Player, vv in ipairs(pl:GetPlayers()) do
-			if not require(vv.InventoryData).HasRadio then continue end
-
-			local targetWavelength = require(vv.PlayerData).RadioWavelength
-			if targetWavelength ~= v then continue end
-
-			HandleSoundReplication(soundsToRelay, GetOrCreateSoundsFolder(vv), i)
-		end
-
-		for ii, vv in pairs(droppedSendingRadios) do
-			if i == ii then continue end
-			if v ~= vv then continue end
-			HandleSoundReplication(soundsToRelay, GetOrCreateSoundsFolder(ii), i)
-		end
-
-		for ii, vv in pairs(justDroppedRadios) do
-			if v ~= vv then continue end
-			HandleSoundReplication(soundsToRelay, GetOrCreateSoundsFolder(ii), i)
-		end
+		HandleRadioRetranslation(i, soundsToRelay, v)
 	end
 end)
 
 rs.RemoteEvents.Radio.UpdateRetranslatedSounds.OnServerEvent:Connect(function(player, sounds)
-	HandleRadioRetranslation(player, sounds, require(player.PlayerData).RadioWavelength)
+	if not require(player.InventoryData).HasRadio then return end
+	local radio = player.Character.WalkieTalkie
+
+	if require(radio.RadioData).Wavelength == "-00.000" then return end
+
+	if not require(radio.RadioData).Sending then return end
+	HandleRadioRetranslation(radio, sounds, require(radio.RadioData).Wavelength)
 end)

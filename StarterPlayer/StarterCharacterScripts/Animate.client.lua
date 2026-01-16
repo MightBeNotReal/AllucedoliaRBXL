@@ -10,9 +10,9 @@ local Humanoid = Figure:WaitForChild("Humanoid") :: Humanoid
 local hrp = Figure.HumanoidRootPart
 
 local _camera = require(script.Parent:WaitForChild("MovementClient").CameraManager)
-local _actions = require(rs.ActionChecker)
 
 local lastAnim = ""
+local lastIdx = 0
 local lastAnimTick = 0
 
 local currentAnimInstance: Animation = nil
@@ -39,6 +39,8 @@ local animNames = {
 				{ id = "rbxassetid://73256303743378", weight = 5 },
 				{ id = "rbxassetid://101736146642258", weight = 5, special = true, breakout = "rbxassetid://92576716611428" },
 
+				baseSpeed = 0,
+
 				transitionTime = 0.7,
 				stopsAllAnimations = true,
 			},
@@ -46,6 +48,8 @@ local animNames = {
 				{ id = "rbxassetid://93535080087572", weight = 10 },
 				{ id = "rbxassetid://97326003128324", weight = 10 },
 				{ id = "rbxassetid://125464866116625", weight = 4, special = true, breakout = "rbxassetid://80805674101449" },
+
+				baseSpeed = 0,
 
 				transitionTime = 0.4,
 				stopsAllAnimations = true,
@@ -56,6 +60,8 @@ local animNames = {
 				strafing = true,
 				canStrafeTo = { "sideR", "sideL" },
 
+				baseSpeed = 14,
+
 				stopsAllAnimations = false,
 	        },
 	walkC = {
@@ -63,6 +69,8 @@ local animNames = {
 
 				strafing = true,
 				canStrafeTo = { "sideRC", "sideLC" },
+
+				baseSpeed = 10,
 
 				stopsAllAnimations = false,
 			},
@@ -72,6 +80,8 @@ local animNames = {
           		strafing = true,
           		canStrafeTo = { "walk", "backw" },
 
+				baseSpeed = 10,
+
 				stopsAllAnimations = false,
 	        },
 	sideL = {
@@ -79,6 +89,8 @@ local animNames = {
 
 				strafing = true,
 				canStrafeTo = { "walk", "backw" },
+
+				baseSpeed = 10,
 
 				stopsAllAnimations = false,
 	        },
@@ -88,6 +100,8 @@ local animNames = {
           		strafing = true,
           		canStrafeTo = { "walkC", "backwC" },
 
+				baseSpeed = 10,
+
 				stopsAllAnimations = false,
 	        },
 	sideLC ={
@@ -95,6 +109,8 @@ local animNames = {
 
 				strafing = true,
 				canStrafeTo = { "walkC", "backwC" },
+
+				baseSpeed = 10,
 
 				stopsAllAnimations = false,
 	        },
@@ -104,6 +120,8 @@ local animNames = {
 				strafing = true,
 				canStrafeTo = { "sideR", "sideL" },
 
+				baseSpeed = 10,
+
 				stopsAllAnimations = false,
 	        },
 	backwC ={
@@ -112,15 +130,21 @@ local animNames = {
 				strafing = true,
 				canStrafeTo = { "sideRC", "sideLC" },
 
+				baseSpeed = 10,
+
 				stopsAllAnimations = false,
 	        },
 	runr =  {
 		        { id = "rbxassetid://127046410605854", weight = 10, speed = 2.2 },
 
+				baseSpeed = 28,
+
 				stopsAllAnimations = true,
 	        },
 	runrC = {
 		        { id = "rbxassetid://130720639601155", weight = 10, speed = 1.7 },
+
+				baseSpeed = 18,
 
 				stopsAllAnimations = true,
 	        },
@@ -128,8 +152,14 @@ local animNames = {
 				{ id = "rbxassetid://98422399315778", weight = 10, special = true, speed = 0.87 },
 				{ id = "rbxassetid://108111892886638", weight = 4, special = true, speed = 0.87 },
 
+				baseSpeed = 0,
+
 				stopsAllAnimations = true,
 			},
+}
+
+local toolAnimNames = {
+	-- radio
 	radiorunr = {
 				{ id = _animations.GetAnimation("RadioRun"), weight = 10, speed = 2.2 },
 
@@ -145,7 +175,17 @@ local animNames = {
 
 				stopsAllAnimations = false,
 		    },
+	radioidleCoff = {
+				{ id = _animations.GetAnimation("RadioOffIdle"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+		    },
 	radioidleon = {
+				{ id = _animations.GetAnimation("RadioOnIdle"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	radioidleCon = {
 				{ id = _animations.GetAnimation("RadioOnIdle"), weight = 10, speed = 1 },
 
 				stopsAllAnimations = false,
@@ -155,8 +195,18 @@ local animNames = {
 
 				stopsAllAnimations = false,
 			},
+	radiowalkC = {
+				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.6 },
+
+				stopsAllAnimations = false,
+			},
 	radiobackw = {
 				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.7 },
+
+				stopsAllAnimations = false,
+			},
+	radiobackwC = {
+				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.4 },
 
 				stopsAllAnimations = false,
 			},
@@ -165,8 +215,39 @@ local animNames = {
 
 				stopsAllAnimations = false,
 			},
+	radiosideRC = {
+				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.4 },
+
+				stopsAllAnimations = false,
+			},
 	radiosideL = {
 				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.7 },
+
+				stopsAllAnimations = false,
+			},
+	radiosideLC = {
+				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.4 },
+
+				stopsAllAnimations = false,
+			},
+	-- flashlight
+	flashlightrunroff = {
+				{ id = _animations.GetAnimation("FlashlightOffRun"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightrunron = {
+				{ id = _animations.GetAnimation("FlashlightOnRun"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightrunrCoff = {
+				{ id = _animations.GetAnimation("FlashlightOffRun"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightrunrCon = {
+				{ id = _animations.GetAnimation("FlashlightOnRun"), weight = 10, speed = 1 },
 
 				stopsAllAnimations = false,
 			},
@@ -177,6 +258,96 @@ local animNames = {
 		    },
 	flashlightidleon = {
 				{ id = _animations.GetAnimation("FlashlightOnIdle"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightidleCoff = {
+				{ id = _animations.GetAnimation("FlashlightOffIdle"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+		    },
+	flashlightidleCon = {
+				{ id = _animations.GetAnimation("FlashlightOnIdle"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightwalkoff = {
+				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightwalkon = {
+				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightwalkCoff = {
+				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightwalkCon = {
+				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightbackwoff = {
+				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightbackwon = {
+				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightbackwCoff = {
+				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightbackwCon = {
+				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightsideRoff = {
+				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightsideRon = {
+				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightsideRCoff = {
+				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightsideRCon = {
+				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightsideLoff = {
+				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightsideLon = {
+				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightsideLCoff = {
+				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
+
+				stopsAllAnimations = false,
+			},
+	flashlightsideLCon = {
+				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
 
 				stopsAllAnimations = false,
 			},
@@ -204,9 +375,7 @@ for i, v in pairs(animNames) do
 		local anim = Instance.new("Animation")
 		anim.AnimationId = vv.id
 
-		task.spawn(function()
-			preloader:PreloadAsync({anim})
-		end)
+		task.spawn(function() preloader:PreloadAsync({anim}) end)
 
 		if vv.breakout then
 			local breakoutAnim = Instance.new("Animation")
@@ -222,6 +391,25 @@ for i, v in pairs(animNames) do
 	end
 
 	if totalWeight == 0 then error("No animations in.. ".. i) end
+	v.totalWeight = totalWeight
+end
+
+for i, v in pairs(toolAnimNames) do
+	local totalWeight = 0
+	for _, vv in v do
+		if typeof(vv) ~= "table" or not vv.weight then continue end
+
+		totalWeight += vv.weight
+
+		local anim = Instance.new("Animation")
+		anim.AnimationId = vv.id
+
+		task.spawn(function() preloader:PreloadAsync({anim}) end)
+
+		vv.anim = anim
+	end
+
+	if totalWeight == 0 then error("No tool animations in.. ".. i) end
 	v.totalWeight = totalWeight
 end
 
@@ -457,7 +645,6 @@ local specialAnimations = {
 }
 
 local leanTween;
-local toggleableItems = {"flashlight", "radio"}
 local itemState = "off"
 
 local function playToolAnimation(animName, transitionTime)
@@ -469,22 +656,21 @@ local function playToolAnimation(animName, transitionTime)
 		return false
 	end
 
-	if table.find(toggleableItems, currentTool) and string.find(animName, "idle") then
-		animName = animName.. itemState
-	end
-	animName = currentTool.. animName
+	if toolAnimNames[currentTool.. animName.. "on"] then
+		animName = currentTool.. animName.. itemState
+	else animName = currentTool.. animName end
 
-	if not animNames[animName] then return false end
+	if not toolAnimNames[animName] then return false end
 
-	local roll = math.random(1, animNames[animName].totalWeight)
+	local roll = math.random(1, toolAnimNames[animName].totalWeight)
 	local idx = 1
 
-	while roll > animNames[animName][idx].weight do
-		roll = roll - animNames[animName][idx].weight
+	while roll > toolAnimNames[animName][idx].weight do
+		roll = roll - toolAnimNames[animName][idx].weight
 		idx += 1
 	end
 
-	local anim = animNames[animName][idx].anim
+	local anim = toolAnimNames[animName][idx].anim
 	if anim == currentToolAnimInst then return end
 
 	if currentToolAnimTrack then
@@ -501,7 +687,7 @@ local function playToolAnimation(animName, transitionTime)
 	currentToolAnimTrack = track
 	currentToolAnimInst = anim
 
-	local speed = animNames[animName][idx].speed or 1
+	local speed = toolAnimNames[animName][idx].speed or 1
 	track:AdjustSpeed(speed)
 
 	return true
@@ -543,6 +729,8 @@ local function playAnimation(animName, transitionTime)
 		end
 	end
 
+	lastIdx = idx
+
 	local anim = animNames[animName][idx].anim
 	if anim == currentAnimInstance then return end
 
@@ -579,7 +767,7 @@ local function playAnimation(animName, transitionTime)
 
 	local track = animator:LoadAnimation(anim)
 	if isSpecial then track.Priority = Enum.AnimationPriority.Action
-	else track.Priority = Enum.AnimationPriority.Movement end
+	else track.Priority = Enum.AnimationPriority.Idle end
 
 	track.Looped = true
 
@@ -621,6 +809,13 @@ table.unpack(animNames["sideLC"]), table.unpack(animNames["sideRC"])}
 local function move()
 	local direction = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.LookVector)
 	local sideDirection = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.RightVector)
+
+	if currentAnimTrack and animNames[lastAnim].baseSpeed ~= 0 then
+		local speed = animNames[lastAnim][lastIdx].speed or 1
+		local actualSpeed = math.lerp(0, speed, Humanoid.WalkSpeed / animNames[lastAnim].baseSpeed)
+
+		currentAnimTrack:AdjustSpeed(actualSpeed)
+	end
 
 	local animation = "walk"
 	local transition = 0.4
@@ -742,7 +937,6 @@ end)
 
 _binder.Subscribe("RadioPulledOut", function()
 	currentTool = "radio"
-	itemState = "off"
 	playToolAnimation(lastAnim, 0.3)
 end)
 
@@ -754,6 +948,7 @@ _binder.Subscribe("RadioPulledBack", function()
 		currentToolAnimTrack:Stop(0)
 		currentToolAnimTrack:Destroy()
 	end
+	currentToolAnimInst = nil
 end)
 
 _binder.Subscribe("RadioTurned", function(value)
@@ -769,11 +964,11 @@ _binder.Subscribe("RadioThrownOut", function()
 		currentToolAnimTrack:Stop(0)
 		currentToolAnimTrack:Destroy()
 	end
+	currentToolAnimInst = nil
 end)
 
 _binder.Subscribe("FlashlightPulledOut", function()
 	currentTool = "flashlight"
-	itemState = "off"
 	playToolAnimation(lastAnim, 0.3)
 end)
 
@@ -785,6 +980,7 @@ _binder.Subscribe("FlashlightPulledBack", function()
 		currentToolAnimTrack:Stop(0)
 		currentToolAnimTrack:Destroy()
 	end
+	currentToolAnimInst = nil
 end)
 
 _binder.Subscribe("FlashlightToggled", function(value)
@@ -800,6 +996,18 @@ _binder.Subscribe("FlashlightThrownOut", function()
 		currentToolAnimTrack:Stop(0)
 		currentToolAnimTrack:Destroy()
 	end
+	currentToolAnimInst = nil
+end)
+
+_binder.Subscribe("FlashlightDiscarded", function()
+	currentTool = nil
+	itemState = "off"
+
+	if currentToolAnimTrack then
+		currentToolAnimTrack:Stop(0)
+		currentToolAnimTrack:Destroy()
+	end
+	currentToolAnimInst = nil
 end)
 
 local exhaustionOverlayAnim: Animation

@@ -257,13 +257,13 @@ Manager.UpdateRunningState = function(player: Player): ()
     if not hum then return end
 
     local data = Manager.GetWalkStateData(player)
-    
+
     if data.WalkSpeedTween ~= nil then data.WalkSpeedTween:Cancel() end
     if data.TweenData then
         if data.TweenData[1] then data.TweenData[1]:Destroy() end
         if data.TweenData[2] then data.TweenData[2]:Disconnect() end
     end
-    
+
     if data.CurrentState == Manager.SpeedState.Walking then
         if data.RunningDebounce > 0 or _mobState.Stamina(player) < 300 then return end
 
@@ -281,13 +281,13 @@ Manager.UpdateRunningState = function(player: Player): ()
         tweenInstance.Value = data.RawWalkSpeed
 
         local tween = ts:Create(tweenInstance, TweenInfo.new(transitionSpeed, Enum.EasingStyle.Linear), { Value = speed })
-        
+
         local connect;
         connect = tweenInstance:GetPropertyChangedSignal("Value"):Connect(function()
             data.RawWalkSpeed = tweenInstance.Value
             Manager.ChangeWalkSpeed(player, data.RawWalkSpeed, false)
         end)
-        
+
         data.TweenData = { tweenInstance, connect }
         data.WalkSpeedTween = tween
 

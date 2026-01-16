@@ -9,8 +9,9 @@ export type ControlConnection = {
 	action: string,
 	control: InputObject,
 
-	holdable: boolean,
-	holdInterval: number,
+	holdDuration: number,
+
+	sameKeyPresent: boolean,
 
 	owner: string,
 
@@ -22,6 +23,17 @@ export type ControlConnection = {
 	callback: any,
 	releasedCallback: any,
 }
+
+ManagerItself.InputTypes = {
+	["Began"] = 1,
+	["Ended"] = 2,
+	["HoldRelease"] = 3,
+	["Hold"] = 4,
+	["Toggle"] = 5
+}
+
+ManagerItself.BeganInputs = { 1, 4, 5 }
+ManagerItself.EndedInputs = { 2, 4 }
 
 ManagerItself.CurrentConnects = {}
 
@@ -55,6 +67,7 @@ ManagerItself.DefaultKeys = {
 	["CROUCH"] = "LeftControl",
     ["RADIO"] = "Y",
     ["FLASHLIGHT"] = "T",
+	["DISCARD"] = "R",
 	["THROW"] = "R",
 }
 ManagerItself.LocalKeys = {}
@@ -77,13 +90,14 @@ uis.InputBegan:Connect(function(input, gameProcessedEvent)
 	if connect == nil or #connect == 0 then return end
 
 	for _, v in ipairs(connect) do
-		print("began: ".. keyName)
-		print("input owner: ".. v.owner)
-		v.heldDown = true
 		local thing = v.callback
 		if thing then thing(v) end
 
-		v:RelayToServer("Began")
+		v.heldDown = true
+
+		if v.sameKeyPresent and v.inputType == ManagerItself.InputTypes.Began then continue end
+		if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
+		v:RelayToServer("Triggered")
 	end
 end)
 
@@ -99,13 +113,20 @@ uis.InputEnded:Connect(function(input, gameProcessedEvent)
 	if connect == nil or #connect == 0 then return end
 
 	for _, v in ipairs(connect) do
-		print("ended: ".. keyName)
-		print("input owner: ".. v.owner)
-		v.heldDown = false
 		local thing = v.releasedCallback
 		if thing then thing(v) end
 
-		v:RelayToServer("Ended")
+		v.heldDown = false
+
+		if v.sameKeyPresent then
+			if v.inputType == ManagerItself.InputTypes.Began then
+				v:RelayToServer("Triggered")
+			end
+		else
+			if table.find(ManagerItself.EndedInputs, v.inputType) then
+				v:RelayToServer("Triggered")
+			end
+		end
 	end
 end)
 
@@ -115,12 +136,14 @@ mouse.Button1Down:Connect(function()
 	if not connect or #connect == 0 then return end
 
 	for _, v in pairs(connect) do
-		if v.holdable then v.heldDown = true else
-			local thing = v.callback
-			if thing then thing(v) end
-		end
+		local thing = v.callback
+		if thing then thing(v) end
 
-		v:RelayToServer("Began")
+		v.heldDown = true
+
+		if v.sameKeyPresent and v.inputType == ManagerItself.InputTypes.Began then continue end
+		if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
+		v:RelayToServer("Triggered")
 	end
 end)
 
@@ -129,12 +152,20 @@ mouse.Button1Up:Connect(function()
 	if not connect or #connect == 0 then return end
 
 	for _, v in pairs(connect) do
+		local thing = v.releasedCallback
+		if thing then thing(v) end
+
 		v.heldDown = false
-		v.heldAccumulated = 0
 
-		if v.releasedCallback then v.releasedCallback(v) end
-
-		v:RelayToServer("Ended")
+		if v.sameKeyPresent then
+			if v.inputType == ManagerItself.InputTypes.Began then
+				v:RelayToServer("Triggered")
+			end
+		else
+			if table.find(ManagerItself.EndedInputs, v.inputType) then
+				v:RelayToServer("Triggered")
+			end
+		end
 	end
 end)
 
@@ -143,13 +174,14 @@ mouse.Button2Down:Connect(function()
 	if not connect or #connect == 0 then return end
 
 	for _, v in pairs(connect) do
-		v.killed = false
-		if v.holdable then v.heldDown = true else
-			local thing = v.callback
-			if thing then thing(v) end
-		end
+		local thing = v.callback
+		if thing then thing(v) end
 
-		v:RelayToServer("Began")
+		v.heldDown = true
+
+		if v.sameKeyPresent and v.inputType == ManagerItself.InputTypes.Began then continue end
+		if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
+		v:RelayToServer("Triggered")
 	end
 end)
 
@@ -158,12 +190,20 @@ mouse.Button2Up:Connect(function()
 	if not connect or #connect == 0 then return end
 
 	for _, v in pairs(connect) do
+		local thing = v.releasedCallback
+		if thing then thing(v) end
+
 		v.heldDown = false
-		v.heldAccumulated = 0
 
-		if v.releasedCallback then v.releasedCallback(v) end
-
-		v:RelayToServer("Ended")
+		if v.sameKeyPresent then
+			if v.inputType == ManagerItself.InputTypes.Began then
+				v:RelayToServer("Triggered")
+			end
+		else
+			if table.find(ManagerItself.EndedInputs, v.inputType) then
+				v:RelayToServer("Triggered")
+			end
+		end
 	end
 end)
 
@@ -172,7 +212,9 @@ uis.WindowFocusReleased:Connect(function()
 		for _, vv in pairs(v) do
 			if not vv.heldDown then continue end
 			if vv.releasedCallback then vv.releasedCallback(vv) end
-			vv:RelayToServer("Ended")
+
+			if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
+			vv:RelayToServer("Triggered")
 		end
 	end
 end)
@@ -180,25 +222,23 @@ end)
 rns.Heartbeat:Connect(function(deltaTime)
 	for _, v in pairs(ManagerItself.CurrentConnects) do
 		for _, vv in pairs(v) do
-			if not vv.holdable then continue end
+			if vv.inputType ~= ManagerItself.InputTypes["HoldRelease"] then continue end
 
-			if vv.heldDown then vv.heldAccumulated += deltaTime end
+			if vv.heldDown then vv.heldAccumulated += deltaTime else vv.heldAccumulated = 0 end
 			if vv.heldAccumulated > vv.holdDuration then
 				vv.heldAccumulated -= vv.holdDuration
 
 				local thingToCall = v.callback
 				if thingToCall then thingToCall() end
 
-				print("Hold-trigger after ".. vv.heldAccumulated + vv.holdDuration.. " seconds, owner & control: ".. vv.owner.. " & ".. vv.control)
-
 				vv.killed = vv.killAfterTrigger
-				vv:RelayToServer("Held")
+				vv:RelayToServer("Triggered")
 			end
 		end
 	end
 end)
 
-function ManagerItself.CreateConnection(action, owner, holdable, holdDuration, callback, releasedCallback): ControlConnection
+function ManagerItself.CreateConnection(action, owner, inputType, holdDuration, callback, releasedCallback): ControlConnection
 	repeat task.wait() until not ManagerItself.ConnectsScrapped
 	local control = ManagerItself.GetLocalControl(action)
 
@@ -207,17 +247,25 @@ function ManagerItself.CreateConnection(action, owner, holdable, holdDuration, c
 		action = action,
 		control = control,
 
-		holdable = holdable,
 		holdDuration = holdDuration or 0,
 
 		heldAccumulated = 0,
 		heldDown = false,
+
+		inputType = inputType or 1,
+
+		sameKeyPresent = false,
 
 		owner = owner,
 
 		callback = callback,
 		releasedCallback = releasedCallback
 	}, ManagerItself)
+
+	if ManagerItself.CurrentConnects[control] and #ManagerItself.CurrentConnects[control] > 0 then
+		self.sameKeyPresent = true
+		for _, v in ipairs(ManagerItself.CurrentConnects[control]) do v.sameKeyPresent = true end
+	end
 
 	print("Registering control ".. tostring(control).. " under owner ".. owner)
 	if ManagerItself.CurrentConnects[control] then
@@ -262,6 +310,9 @@ end
 function ManagerItself.ClearUpConnectsByOwner(Owner)
 	for i, v in pairs(ManagerItself.CurrentConnects) do
 		for ii, vv in ipairs(v) do if vv.owner == Owner then ManagerItself.CurrentConnects[i][ii] = nil end end
+		if #ManagerItself.CurrentConnects[i] == 1 then
+			for _, vv in ipairs(v) do vv.sameKeyPresent = false end
+		end
 	end
 end
 

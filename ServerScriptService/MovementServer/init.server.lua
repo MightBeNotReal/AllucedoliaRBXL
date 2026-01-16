@@ -22,10 +22,13 @@ local latestCframes = {}
 local latestWalkspeeds = {}
 local lastTimeReplicated = {}
 
+local peopleHoldingTheirSprintButton = {}
+
 local movementReplicator = rs.RemoteEvents.Movement.MovementReplicator
 
 local maxAccessSizes = serverConfig.AccessoriesMaxSize
 pl.PlayerAdded:Connect(function(player)
+	peopleHoldingTheirSprintButton[player] = false
 	playerForgivenessBuffer[player] = 20
 
 	lastTimeReplicated[player] = tick()
@@ -396,7 +399,6 @@ rs.RemoteEvents.Movement.CharacterAnimationRequest.OnServerEvent:Connect(functio
 end)
 
 local peopleWhoDontWantToAutorun = {} -- TODO: support for disabling autorun
-local peopleHoldingTheirSprintButton = {}
 
 _binder.Subscribe("IsRunning", function(value, self)
 	if not value then
@@ -427,25 +429,22 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 	if humanoid:GetState() == Enum.HumanoidStateType.RunningNoPhysics then return end
 
 	if control.owner == "SPRINT" then
-		if message == "Began" then
+		peopleHoldingTheirSprintButton[player] = not peopleHoldingTheirSprintButton[player]
+		if peopleHoldingTheirSprintButton[player] then
             if _checker.IsBlockedExcept(player, 2, "Crouching") then return end
 
 			if humanoid.MoveDirection.Magnitude <= 0 or
 				humanoid.MoveDirection:Dot(player.Character.HumanoidRootPart.CFrame.LookVector) < 0.6 then return end
-			if _mobState.Stamina(player) <= 0 then return end
 
 			_walkState.UpdateRunningState(player)
-			peopleHoldingTheirSprintButton[player] = true
 
 		else
-			peopleHoldingTheirSprintButton[player] = false
 			if _walkState.GetWalkState(player) == _walkState.SpeedState.Walking then return end
 
 			_walkState.UpdateRunningState(player)
 
 		end
 	elseif control.owner == "CROUCH" then
-		if message ~= "Began" then return end
         if _checker.IsBlockedExcept(player, 2, "Crouching") then return end
 
 		_walkState.UpdateCrouchingState(player)

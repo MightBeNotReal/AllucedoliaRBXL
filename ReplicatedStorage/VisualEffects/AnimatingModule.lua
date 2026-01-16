@@ -42,6 +42,8 @@ local animationEvents = {
                 self.animInstance:Destroy()
                 self.animTrack:Destroy()
             end
+
+            table.remove(AnimationInstance.CachedInstances[self.animator], table.find(AnimationInstance.CachedInstances[self.animator], self))
 		end)
 	end,
 	[1] = function(self)
@@ -52,6 +54,8 @@ local animationEvents = {
                 self.animInstance:Destroy()
                 self.animTrack:Destroy()
             end
+
+            table.remove(AnimationInstance.CachedInstances[self.animator], table.find(AnimationInstance.CachedInstances[self.animator], self))
         end)
 	end,
 	[2] = function(self)
@@ -62,6 +66,8 @@ local animationEvents = {
                 self.animInstance:Destroy()
                 self.animTrack:Destroy()
             end
+
+            table.remove(AnimationInstance.CachedInstances[self.animator], table.find(AnimationInstance.CachedInstances[self.animator], self))
         end)
 	end
 }
@@ -94,12 +100,11 @@ function AnimationInstance.new(animationId: string, animator: Animator, info: {}
     self.animTrack.Looped = self.looped
     self.animTrack.Priority = self.priority
 
-    AnimationInstance.CachedInstances[#AnimationInstance.CachedInstances+1] = self
 	return self
 end
 
-function AnimationInstance.GetAnimationById(animId: string): AnimationProto
-    for _, v in ipairs(AnimationInstance.CachedInstances) do
+function AnimationInstance.GetAnimInstById(animator: Animator, animId: string): AnimationProto
+    for _, v in ipairs(AnimationInstance.CachedInstances[animator]) do
         if v.animInstance.AnimationId == animId then return v end
     end
     return nil
@@ -149,6 +154,9 @@ function AnimationInstance:Play(transitionTime, timePosition, startFromTheEnd): 
 
     if timePosition then self.animTrack.TimePosition = timePosition end
     animationEvents[self.runEvent](self)
+
+    if not AnimationInstance.CachedInstances[self.animator] then AnimationInstance.CachedInstances[self.animator] = {} end
+    table.insert(AnimationInstance.CachedInstances[self.animator], self)
 end
 
 function AnimationInstance:Stop(transitionTime, callback): ()
@@ -161,7 +169,7 @@ function AnimationInstance:Stop(transitionTime, callback): ()
     self.animTrack:Destroy()
     self.animInstance:Destroy()
 
-    table.remove(AnimationInstance.CachedInstances, table.find(AnimationInstance.CachedInstances, self))
+    table.remove(AnimationInstance.CachedInstances[self.animator], table.find(AnimationInstance.CachedInstances[self.animator], self))
 end
 
 function AnimationInstance:UpdateResponse(event: number, responseCallback, pauseOnTrigger: boolean): ()
