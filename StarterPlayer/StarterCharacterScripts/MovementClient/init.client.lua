@@ -176,16 +176,20 @@ local function UpdateCharacter()
 
 	local targetLeft = CFrame.new()
 	local targetRight = CFrame.new()
-	if _checker.HasBlock(nil, "AimingAnimation") then
-		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 4)
+	if _checker.HasBlock(nil, "AimingAnimationRight") then
 		targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(82), 0)
 		* Angles(math.asin(camDirection.X) * armFactorX * 4, 0, math.asin(camDirection.Y) * armFactorZ * 14)
 	else
-		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 0.4)
 		targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(90), 0)
 		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * armFactorZ * 0.4)
+	end
+
+	if _checker.HasBlock(nil, "AimingAnimationLeft") then
+		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
+		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 14)
+	else
+		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
+		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 0.4)
 	end
 
 	local lerpAlpha = math.clamp(step * 5, 0, 1)
@@ -268,7 +272,7 @@ local function UpdateCharacter()
 			ts:Create(lHip, TweenInfo.new(0.13), { C0 = origLHipC0 }):Play()
 			ts:Create(rHip, TweenInfo.new(0.13), { C0 = origRHipC0 }):Play()
 
-			if angle > 0.37 or _checker.HasBlock(nil, "AimingAnimation") then
+			if angle > 0.37 or _checker.HasBlock(nil, "AimingAnimationRight") or _checker.HasBlock(nil, "AimingAnimationLeft") then
 				local angleFactor = math.clamp(angle / math.rad(45), 0.5, 3)
 				local adjustedMovementSpeed = movementRotationSpeed * angleFactor
 				lerpAlpha = math.clamp(step * adjustedMovementSpeed, 0, 1)
@@ -500,10 +504,6 @@ local function UpdateCamera()
 	lastCFrame = camera.CFrame
 
 	local mouseDelta = uis:GetMouseDelta()
-
-	local rayParams = RaycastParams.new()
-	rayParams.FilterDescendantsInstances = {char}
-	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 
 	local difference = camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0))
 	char.Humanoid.CameraOffset = Vector3.new(0, 0.4 + 0.5 * difference + func5, -0.7 + 0.3 * difference + func6)

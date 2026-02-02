@@ -49,7 +49,7 @@ rns.PreRender:Connect(function(deltaTime)
 
     local velocityMagnitude = getHorizontalVelocityMagnitude()
     wobbleIntensity = baseWobbleIntensity * (1 + velocityMagnitude)
-    
+
     if crouching then
         wobbleDamping = baseWobbleDamping * 1.4
         wobbleSpeed = baseWobbleSpeed * 0.6
@@ -67,7 +67,7 @@ rns.PreRender:Connect(function(deltaTime)
     )
 
     local targetWobble = Vector2.new(-rotationDelta.Y, -rotationDelta.X) * wobbleIntensity
-    
+
     local currentDamping = wobbleDamping
     if recoilActive then
         currentDamping = wobbleDamping * recoilDamping
@@ -76,7 +76,7 @@ rns.PreRender:Connect(function(deltaTime)
             recoilActive = false
         end
     end
-    
+
     local acceleration = (targetWobble - wobblePosition) * wobbleSpeed - wobbleVelocity * currentDamping
     wobbleVelocity = wobbleVelocity + acceleration * deltaTime
 
@@ -86,7 +86,7 @@ rns.PreRender:Connect(function(deltaTime)
     )
 
     wobblePosition = wobblePosition + wobbleVelocity * deltaTime
-    
+
     if math.abs(wobblePosition.X) >= wobbleLimit then
         if not recoilActive then
             wobbleVelocity = Vector2.new(
@@ -97,7 +97,7 @@ rns.PreRender:Connect(function(deltaTime)
             recoilTimer = 0.07
         end
     end
-    
+
     if math.abs(wobblePosition.Y) >= wobbleLimit then
         if not recoilActive then
             wobbleVelocity = Vector2.new(
@@ -108,7 +108,7 @@ rns.PreRender:Connect(function(deltaTime)
             recoilTimer = 0.07
         end
     end
-    
+
     if math.abs(wobblePosition.X) > wobbleLimit * softLimitFactor then
         local overLimit = math.abs(wobblePosition.X) - (wobbleLimit * softLimitFactor)
         local resistance = overLimit * 5.0
@@ -117,7 +117,7 @@ rns.PreRender:Connect(function(deltaTime)
             wobbleVelocity.Y
         )
     end
-    
+
     if math.abs(wobblePosition.Y) > wobbleLimit * softLimitFactor then
         local overLimit = math.abs(wobblePosition.Y) - (wobbleLimit * softLimitFactor)
         local resistance = overLimit * 5.0
@@ -126,7 +126,7 @@ rns.PreRender:Connect(function(deltaTime)
             wobbleVelocity.Y - math.sign(wobblePosition.Y) * resistance * deltaTime
         )
     end
-    
+
     wobblePosition = Vector2.new(
         math.clamp(wobblePosition.X, -wobbleLimit, wobbleLimit),
         math.clamp(wobblePosition.Y, -wobbleLimit, wobbleLimit)

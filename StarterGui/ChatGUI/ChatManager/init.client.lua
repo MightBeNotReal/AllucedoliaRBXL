@@ -76,7 +76,7 @@ _valueBinder.Subscribe("RadioPulledOut", function()
 		if _checker.IsBlockedExceptBatch(nil, 2, {"RadioPulledOut", "Crouching"}, false) then return end
 		if not _checker.HasBlock(nil, "RadioPulledOut") then return end
 
-		_checker.AddBlock(nil, "AimingAnimation", 0, "CLIENT", false)
+		_checker.AddBlock(nil, "AimingAnimationRight", 0, "CLIENT", false)
 
 		local startTime = tick()
 		local duration = 0.4
@@ -96,7 +96,7 @@ _valueBinder.Subscribe("RadioPulledOut", function()
 
 		_camera.new(1.5, 0.3, TweenInfo.new(0.4)):Play()
 	end, function()
-		_checker.RemoveBlock(nil, "AimingAnimation")
+		_checker.RemoveBlock(nil, "AimingAnimationRight")
 	end)
 
 	_controls.CreateConnection("ALT_INTERACT", "RADIO", _controls.InputTypes["Began"])
@@ -148,7 +148,7 @@ _valueBinder.Subscribe("RadioThrownOut", function()
 		end
 	end)
 
-	_checker.RemoveBlock(nil, "AimingAnimation")
+	_checker.RemoveBlock(nil, "AimingAnimationRight")
 
 	flickerLerp(radioWvLabelGui.Wavelength, "TextTransparency", 0, 1, 0.7)
 	task.delay(0.5, function()

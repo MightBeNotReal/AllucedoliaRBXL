@@ -1,8 +1,9 @@
 --!nonstrict
 local module = {}
+local pls = game:GetService("Players")
 
+local rns = game:GetService("RunService")
 local rs = game:GetService("ReplicatedStorage")
-local HashSet = require(rs.Utilities.HashSet)
 
 local Lighting = game.Lighting
 
@@ -41,6 +42,7 @@ end
 
 local function CheckObfuscated(t)
 	for i,part : BasePart in t do
+		if rns:IsClient() and part.Parent == pls.LocalPlayer.Character then table.remove(t,i) end
 		if part.CastShadow == false then
 			table.remove(t,i)
 		end
@@ -99,17 +101,17 @@ local function CheckInSunlight(Point : Vector3)
 	return false
 end
 
-local AllLights = HashSet.New()
+local AllLights = {}
 
 workspace.DescendantAdded:Connect(function(child : Light)
 	if child:IsA("Light") then
-		AllLights:Add(child)
+		table.insert(AllLights, child)
 	end
 end)
 
 for _, v : Light in workspace:GetDescendants() do
 	if v:IsA("Light") then
-		AllLights:Add(v)
+		table.insert(AllLights, v)
 	end
 end
 
@@ -128,6 +130,7 @@ function module.DetectLightAtPoint(Point: Vector3)
 		LightLevel = 0,
 	} :: LightObject
 	
+	-- allu does not have sunlight so we can ignore it
 	--local SunLight = CheckInSunlight(Point)
 	
 	--if SunLight then
@@ -187,7 +190,7 @@ function module.DetectLightAtPoint(Point: Vector3)
 				local ParentSize = LightParent.Size/2
 				dir *= CFrame.new(0,0,-ParentSize.Z)
 				
-				local deg = Light.Angle
+				local deg = Light.Angle * 2
 				local ang = math.rad(deg)
 				
 				local p1 = (dir * CFrame.new(-ParentSize.X,-ParentSize.Y,0)).Position

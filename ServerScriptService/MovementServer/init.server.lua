@@ -333,7 +333,7 @@ rns.Heartbeat:Connect(function(deltaTime)
 			end
 
 			if playerForgivenessBuffer[rplayer] < 0 then
-				warn(rplayer.Name.. " has exceeded the forgiveness buffer. No replication punishment authorised.")
+				--warn(rplayer.Name.. " has exceeded the forgiveness buffer. No replication punishment authorised.")
 			end
 		end
 

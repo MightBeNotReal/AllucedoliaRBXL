@@ -31,4 +31,14 @@ config.AverageMessageSize = 24
 config.MinimalWavelength = 30000
 config.MaximumWavelength = 220000
 
+-- Flashlight
+config.DefaultInnerRange = 40
+config.DefaultOuterRange = 40
+
+config.DefaultInnerAngle = 80
+config.DefaultOuterAngle = 90
+
+config.RangeChangeMax = 15
+config.AngleChangeMax = 30
+
 return config

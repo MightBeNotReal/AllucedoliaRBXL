@@ -11,6 +11,9 @@ local _controls = require(pl.PlayerScripts.DeathClient.ControlsManager)
 local _shake = require(rs.VisualEffects.CameraShake)
 local _camera = require(pl.Character.MovementClient.CameraManager)
 
+local _animation = require(rs.VisualEffects.AnimatingModule)
+local _animList = require(rs.Animations)
+
 local _binder = require(rs.ValueBinder)
 local _actions = require(rs.ActionChecker)
 
@@ -87,13 +90,30 @@ _binder.Subscribe("AnimateFlashlight", function(flashlightMotorA, flashlightMoto
 	end)
 end)
 
+local mousefwConnect
+local mousebwConnect
+
+local wasAiming = false
+
 _binder.Subscribe("FlashlightPulledOut", function()
+	_controls.CreateConnection("INTERACT", "FLASHLIGHT", _controls.InputTypes["Hold"], 0, nil, function()
+		if _actions.IsBlockedExceptBatch(nil, 2, {"FlashlightPulledOut", "TighteningFlashlight", "Crouching"}, false) then return end
+		if not _actions.HasBlock(nil, "FlashlightPulledOut") or not _actions.HasBlock(nil, "TighteningFlashlight") then return end
+
+		if wasAiming then
+			_actions.AddBlock(nil, "AimingAnimationRight", 0, "CLIENT", false)
+			wasAiming = false
+		end
+
+		if mousefwConnect then mousefwConnect:Disconnect() end
+		if mousebwConnect then mousebwConnect:Disconnect() end
+	end)
 	_controls.CreateConnection("DISCARD", "FLASHLIGHT", _controls.InputTypes["Began"])
     _controls.CreateConnection("THROW", "FLASHLIGHT", _controls.InputTypes["HoldRelease"], 0.4, function()
         if _actions.IsBlockedExceptBatch(nil, 2, {"FlashlightPulledOut", "Crouching"}, false) then return end
 		if not _actions.HasBlock(nil, "FlashlightPulledOut") then return end
 
-		_actions.AddBlock(nil, "AimingAnimation", 0, "CLIENT", false)
+		_actions.AddBlock(nil, "AimingAnimationRight", 0, "CLIENT", false)
 
 		local startTime = tick()
 		local duration = 0.4
@@ -113,6 +133,49 @@ _binder.Subscribe("FlashlightPulledOut", function()
 
 		_camera.new(1.5, 0.3, TweenInfo.new(0.4)):Play()
     end)
+end)
+
+local mouse = pl:GetMouse()
+local knobAnim
+
+local function playKnobAnim(reverse)
+	if not knobAnim then
+		knobAnim = _animation.new(_animList.GetAnimation("FlashlightTightenActive"), pl.Character.Humanoid.Animator, {
+			eventCallback = _animation.AnimationEvents.Stopped,
+			responseCallback = function() knobAnim = nil end,
+			priority = Enum.AnimationPriority.Action3
+		})
+		knobAnim:Play(0.24, nil, reverse)
+	end
+end
+
+local currChange = 0
+
+_binder.Subscribe("TightenFlashlight", function(change)
+	if _actions.HasBlock(nil, "AimingAnimationRight") then
+		_actions.RemoveBlock(nil, "AimingAnimationRight")
+		wasAiming = true
+	end
+
+	currChange = change
+
+	mousefwConnect = mouse.WheelForward:Connect(function()
+		if currChange == 15 then return end
+		currChange += 1
+
+		rs.RemoteEvents.Inventory.FlashlightTightenInput:FireServer(currChange)
+
+		playKnobAnim()
+	end)
+
+	mousebwConnect = mouse.WheelBackward:Connect(function()
+		if currChange == -15 then return end
+		currChange -= 1
+
+		rs.RemoteEvents.Inventory.FlashlightTightenInput:FireServer(currChange)
+
+		playKnobAnim(true)
+	end)
 end)
 
 _binder.Subscribe("FlashlightPulledBack", function()
@@ -148,7 +211,7 @@ _binder.Subscribe("FlashlightThrownOut", function()
 		end
 	end)
 
-    _actions.RemoveBlock(nil, "AimingAnimation")
+    _actions.RemoveBlock(nil, "AimingAnimationRight")
 
     ts:Create(flashlightEffect, TweenInfo.new(20, Enum.EasingStyle.Quad),
     { Brightness = 0, Contrast = 0, TintColor = Color3.fromRGB(255, 255, 255) }):Play()
@@ -161,6 +224,9 @@ _binder.Subscribe("FlashlightDiscarded", function()
 		camera.CFrame = camera.CFrame * cfShake
 	end)
 
+	if mousefwConnect then mousefwConnect:Disconnect() end
+	if mousebwConnect then mousebwConnect:Disconnect() end
+
 	cs:Start()
 	cs:ShakeOnce(1.2, 4, 0.1, 0.5, Vector3.new(0.1, 0.1, 0.1), Vector3.new(0.3, 1, 0.3))
 
@@ -170,12 +236,15 @@ end)
 
 _binder.Subscribe("FlashlightToggled", function(value)
     if value then
-        _actions.AddBlock(nil, "AimingAnimation", 0, "CLIENT", false)
+        _actions.AddBlock(nil, "AimingAnimationRight", 0, "CLIENT", false)
+
+		_actions.AddBlock(nil, "AimingAnimationLeft", 0, "CLIENT", false)
+		task.delay(0.4, function() _actions.RemoveBlock(nil, "AimingAnimationLeft") end)
 
         ts:Create(flashlightEffect, TweenInfo.new(20, Enum.EasingStyle.Quad),
-        { Brightness = -0.01, Contrast = -2, TintColor = Color3.fromRGB(221, 221, 231) }):Play()
+        { Brightness = -0.04, Contrast = -4, TintColor = Color3.fromRGB(201, 211, 231) }):Play()
     else
-        _actions.RemoveBlock(nil, "AimingAnimation")
+        _actions.RemoveBlock(nil, "AimingAnimationRight")
 
         ts:Create(flashlightEffect, TweenInfo.new(20, Enum.EasingStyle.Quad),
         { Brightness = 0, Contrast = 0, TintColor = Color3.fromRGB(255, 255, 255) }):Play()

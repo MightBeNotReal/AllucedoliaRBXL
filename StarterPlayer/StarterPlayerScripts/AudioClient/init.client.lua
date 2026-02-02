@@ -41,6 +41,7 @@ rns.PostSimulation:Connect(function()
     for _, v in ipairs(allAudios) do
         if not v:IsA("Sound") then continue end
 
+        if not v:FindFirstAncestorWhichIsA("BasePart") then print(v.Name) print(v.Parent.Name) continue end
         local dist = (camera.CFrame.Position - v:FindFirstAncestorWhichIsA("BasePart").Position).Magnitude
         if dist > 34 and dist < 120 then
             if not soundsToChange[v] then

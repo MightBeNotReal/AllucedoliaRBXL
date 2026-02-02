@@ -12,8 +12,6 @@ export type ChatMessage = {
 	currentAnimation: RBXScriptConnection,
 
 	finishCallback: RBXScriptConnection,
-	finishCallback: RBXScriptConnection,
-
 	disposeConnect: RBXScriptConnection,
 }
 
@@ -102,7 +100,7 @@ local styles = {
 					formattedText = formattedText:sub(1, iiStart - 9).. string.upper(firstLetter).. formattedText:sub(iiStart - 7)
 				end
 			end
-			
+
 			if i > lastMentionIndexes[1] and i <= lastMentionIndexes[2] then
 				if i == lastMentionIndexes[1] + 1 then
 					lastMention = symbol
@@ -145,7 +143,7 @@ local styles = {
 			else
 				task.wait(timePerChar + math.random(-timePerChar * 0.2, timePerChar * 0.2))
 			end
-			
+
 			if i == #actualLengthMessage then self.finishedCallback() end
 		end
 	end,
@@ -155,7 +153,7 @@ local styles = {
 
 		local formattedText = ""
 		local totalSymbols = #prefix + #actualMessageText
-		
+
 		for _, v in getStringSplits(actualMessageText) do
 			if table.find(module.PlayerMentions, string.lower(v)) then
 				formattedText = formattedText.. "<mention>".. v.. "<mention/>"
@@ -209,7 +207,7 @@ local styles = {
 				and not table.find(module.Symbols, formattedText:sub(i + 1, i + 1)) then
 					label.Message.Text = string.gsub(module.PrefixNearestWrapper, "x", prefix).. ": ".. currentText.. symbol.. "--"
 				else label.Message.Text = string.gsub(module.PrefixNearestWrapper, "x", prefix).. ": ".. currentText.. symbol end
-				
+
 				task.wait((timePerChar + math.random(-timePerChar * 0.2, timePerChar * 0.2)) / 2)	
 
 			else
@@ -280,7 +278,7 @@ local styles = {
 					formattedText = formattedText:sub(1, iiStart - 9).. string.upper(firstLetter).. formattedText:sub(iiStart - 7)
 				end
 			end
-			
+
 			if i > lastMentionIndexes[1] and i <= lastMentionIndexes[2] then
 				if i == lastMentionIndexes[1] + 1 then
 					lastMention = symbol
@@ -324,7 +322,7 @@ local styles = {
 			else
 				task.wait(timePerChar + math.random(-timePerChar * 0.2, timePerChar * 0.2))
 			end
-			
+
 			if i == #actualLengthMessage then self.finishedCallback() end
 		end
 	end,
@@ -334,7 +332,7 @@ local styles = {
 
 		local formattedText = ""
 		local totalSymbols = #prefix + #actualMessageText
-		
+
 		for _, v in getStringSplits(actualMessageText) do
 			if table.find(module.PlayerMentions, string.lower(v)) then
 				formattedText = formattedText.. "<mention>".. v.. "<mention/>"
@@ -372,7 +370,7 @@ local styles = {
 				if not brokenThrough then
 					actualMessageText = actualMessageText.. "-  "
 					brokenThrough = true
-				end 
+				end
 			end
 
 			if i < #actualMessageText and not table.find(module.Symbols, symbol)
@@ -389,8 +387,8 @@ local styles = {
 				and not table.find(module.Symbols, formattedText:sub(i + 1, i + 1)) then
 					label.Message.Text = string.gsub(module.PrefixNearestWrapper, "x", prefix).. ": ".. currentText.. symbol.. "--"
 				else label.Message.Text = string.gsub(module.PrefixNearestWrapper, "x", prefix).. ": ".. currentText.. symbol end
-				
-				task.wait((timePerChar + math.random(-timePerChar * 0.2, timePerChar * 0.2)) / 2)	
+
+				task.wait((timePerChar + math.random(-timePerChar * 0.2, timePerChar * 0.2)) / 2)
 
 			else
 				if table.find(module.Symbols, symbol) then
@@ -405,10 +403,7 @@ local styles = {
 				self.finishedCallback()
 			end
 		end
-	end,
-	["Thoughts"] = function(self)
-		
-	end,
+	end
 }
 
 module.CurrentRenderEffects = {}
@@ -470,10 +465,10 @@ function module:play(style: string, callback, disposeCallback, disposeAfter: num
 		self.basePosition = self.labelInstance.Message.Position
 	end
 
-	local textSize = tes:GetTextSize(self.message, self.labelInstance.Message.TextSize, 
+	local textSize = tes:GetTextSize(self.message, self.labelInstance.Message.TextSize,
 	self.labelInstance.Message.Font, self.labelInstance.Message.AbsoluteSize)
 
-	if textSize.X > self.labelInstance.Message.AbsoluteSize.X 
+	if textSize.X > self.labelInstance.Message.AbsoluteSize.X
 	or textSize.Y > self.labelInstance.Message.AbsoluteSize.Y then
 		module.AdditionalSlots += 1
 		self.stretchy = true

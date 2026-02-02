@@ -13,6 +13,8 @@ local _animation = require(rs.VisualEffects.AnimatingModule)
 local _audio = require(sss.AudioEngine)
 local _walk = require(sss.MovementServer.WalkStateManager)
 
+local _config = require(sss.ServerConfig)
+
 local function playRandomSound(playOn, animLength: number)
 	local doIwantASound = math.random()
 	if doIwantASound > 0 then
@@ -50,11 +52,13 @@ end
 local function toggleFlashlight(flashlight)
 	local flashState = require(flashlight.FlashlightData).Enabled
 	if flashState then
-		flickerLerp(flashlight.LightAttach.InnerRing, "Brightness", 8, 0, 0.2)
-		flickerLerp(flashlight.LightAttach.InnerRing, "Range", 40, 0, 0.2)
-		flickerLerp(flashlight.LightAttach.OuterRing, "Brightness", 2, 0, 0.2)
-		flickerLerp(flashlight.LightAttach.OuterRing, "Range", 30, 0, 0.2)
-		flickerLerp(flashlight.LightAttach.VolumetricLight, "Transparency", 0.97, 1, 0.2)
+		flickerLerp(flashlight.LightAttach.InnerRing, "Brightness", require(flashlight.FlashlightData).InnerBrightness, 0, 0.2)
+		flickerLerp(flashlight.LightAttach.InnerRing, "Range", require(flashlight.FlashlightData).InnerRange, 0, 0.2)
+		flickerLerp(flashlight.LightAttach.OuterRing, "Brightness", require(flashlight.FlashlightData).OuterBrightness, 0, 0.2)
+		flickerLerp(flashlight.LightAttach.OuterRing, "Range", require(flashlight.FlashlightData).OuterRange, 0, 0.2)
+
+		flashlight.LightsBlock.LightSurface.MaxDistance = 0.001
+
 		task.delay(0.2, function()
 			flashlight.LightAttach.InnerRing.Enabled = false
 			flashlight.LightAttach.OuterRing.Enabled = false
@@ -63,17 +67,18 @@ local function toggleFlashlight(flashlight)
 			flashlight.VolumetricLight.Part1 = nil
 		end)
 	else
-		local volumetricLight = rs.Effects.MinorVolumetricLight:Clone()
+		local volumetricLight = rs.Effects.VolumetricPart:Clone()
 		volumetricLight.Name = "VolumetricLight"
 		volumetricLight.Parent = flashlight.LightAttach
 
 		flashlight.VolumetricLight.Part1 = volumetricLight
 
-		flickerLerp(flashlight.LightAttach.InnerRing, "Brightness", 0, 8, 1.4)
-		flickerLerp(flashlight.LightAttach.InnerRing, "Range", 0, 40, 1.4)
-		flickerLerp(flashlight.LightAttach.OuterRing, "Brightness", 0, 2, 0.8)
-		flickerLerp(flashlight.LightAttach.OuterRing, "Range", 0, 30, 0.8)
-		flickerLerp(flashlight.LightAttach.VolumetricLight, "Transparency", 1, 0.97, 1)
+		flickerLerp(flashlight.LightAttach.InnerRing, "Brightness", 0, require(flashlight.FlashlightData).InnerBrightness, 0.8)
+		flickerLerp(flashlight.LightAttach.InnerRing, "Range", 0, require(flashlight.FlashlightData).InnerRange, 0.8)
+		flickerLerp(flashlight.LightAttach.OuterRing, "Brightness", 0, require(flashlight.FlashlightData).OuterBrightness, 0.8)
+		flickerLerp(flashlight.LightAttach.OuterRing, "Range", 0, require(flashlight.FlashlightData).OuterRange, 0.8)
+
+		flashlight.LightsBlock.LightSurface.MaxDistance = 1/0
 
 		flashlight.LightAttach.InnerRing.Enabled = true
 		flashlight.LightAttach.OuterRing.Enabled = true
@@ -83,6 +88,10 @@ local function toggleFlashlight(flashlight)
 	_audio.playOnce(rs.Sounds.Inventory, "FlashlightToggle", flashlight, 0.4)
 	require(flashlight.FlashlightData).Enabled = not flashState
 end
+
+local flashlightAnimations = {}
+local knobConnects = {}
+local tightenConnects = {}
 
 local lastActionTasks = {}
 local function cleanUpOldActionTasks(player)
@@ -116,6 +125,9 @@ local actions = {
 					priority = Enum.AnimationPriority.Action2,
 					speed = 0.9
 				})
+
+				_checker.AddBlock(player, "AimingAnimationLeft", 0, "CLIENT", false)
+				task.delay(0.226, function() _checker.RemoveBlock(player, "AimingAnimationLeft") end)
 
 				table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("FlashlightToggled", player, 0.226, false))
 				table.insert(lastActionTasks[player], task.delay(0.506, function()
@@ -305,6 +317,9 @@ local actions = {
 					priority = Enum.AnimationPriority.Action2
 				})
 
+				_checker.AddBlock(player, "AimingAnimationLeft", 0, "CLIENT", false)
+				task.delay(0.34, function() _checker.RemoveBlock(player, "AimingAnimationLeft") end)
+
 				table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("FlashlightToggled", player, 0.34, false))
 				table.insert(lastActionTasks[player], task.delay(0.63, function() toggleFlashlight(player.Character.Flashlight) end))
 
@@ -329,6 +344,84 @@ local actions = {
             end
         end
     end,
+	["INTERACT"] = function(player, state)
+		if _checker.IsBlockedExceptBatch(player, 2, {"FlashlightPulledOut", "TighteningFlashlight", "Crouching"}, false) then return end
+		if not _checker.HasBlock(player, "FlashlightPulledOut") then return end
+
+		cleanUpOldActionTasks(player)
+
+		if _checker.HasBlock(player, "TighteningFlashlight") then
+			flashlightAnimations[player]:Stop(0.34)
+			tightenConnects[player]:Disconnect()
+			knobConnects[player]:Disconnect()
+
+			_checker.AddBlock(player, "FlashlightBeingPulledBack", 2, "FLASHLIGHT", true)
+
+			table.insert(lastActionTasks[player], task.delay(0.24, function()
+				_checker.RemoveBlock(player, "TighteningFlashlight")
+				_checker.RemoveBlock(player, "FlashlightBeingPulledBack")
+			end))
+		else
+			local anim = _animation.new(_animlist.GetAnimation("FlashlightTightenPullOut"), player.Character.Humanoid.Animator, {
+				eventCallback = _animation.AnimationEvents.Stopped,
+				responseCallback = function()
+					_checker.RemoveBlock(player, "FlashlightBeingPulledOut")
+					_checker.AddBlock(player, "TighteningFlashlight", 2, "FLASHLIGHT", true)
+
+					flashlightAnimations[player] =
+						_animation.new(_animlist.GetAnimation("FlashlightTightenIdle"), player.Character.Humanoid.Animator, { priority = Enum.AnimationPriority.Action2, looped = true })
+					flashlightAnimations[player]:Play(0)
+
+					knobConnects[player] = player.Character.Humanoid.Animator.AnimationPlayed:Connect(function(track)
+						local id = track.Animation.AnimationId
+						if id == _animlist.GetAnimation("FlashlightTightenActive") then
+							_audio.playOnce(rs.Sounds.Inventory, "PlasticHandling", player.Character.Flashlight, 0.15)
+							_audio.playOnce(rs.Sounds.Inventory, "Tightened", player.Character.Flashlight, 0.1)
+						end
+					end)
+
+					tightenConnects[player] = rs.RemoteEvents.Inventory.FlashlightTightenInput.OnServerEvent:Connect(function(sender, change)
+						if sender ~= player then return end
+						local flashlightData = require(player.Character.Flashlight.FlashlightData)
+
+						local rangeInnerMin, rangeInnerMax =
+							_config.DefaultInnerRange - _config.RangeChangeMax, _config.DefaultInnerRange + _config.RangeChangeMax
+						local angleInnerMin, angleInnerMax =
+							_config.DefaultInnerAngle - _config.AngleChangeMax, _config.DefaultInnerAngle + _config.AngleChangeMax
+
+						flashlightData.InnerRange = math.clamp(_config.DefaultInnerRange - change, rangeInnerMin, rangeInnerMax)
+						flashlightData.InnerAngle = math.clamp(_config.DefaultInnerAngle + change * 2, angleInnerMin, angleInnerMax)
+
+						local rangeMin, rangeMax =
+							_config.DefaultOuterRange - _config.RangeChangeMax, _config.DefaultOuterRange + _config.RangeChangeMax
+						local angleMin, angleMax =
+							_config.DefaultOuterAngle - _config.AngleChangeMax, _config.DefaultOuterAngle + _config.AngleChangeMax
+
+						flashlightData.OuterRange = math.clamp(_config.DefaultOuterRange - change, rangeMin, rangeMax)
+						flashlightData.OuterAngle = math.clamp(_config.DefaultOuterAngle + change * 2, angleMin, angleMax)
+
+						ts:Create(player.Character.Flashlight.LightAttach.InnerRing, TweenInfo.new(0.2), {
+							Angle = flashlightData.InnerAngle,
+							Range = flashlightData.InnerRange
+						}):Play()
+						ts:Create(player.Character.Flashlight.LightAttach.OuterRing, TweenInfo.new(0.2), {
+							Angle = flashlightData.OuterAngle,
+							Range = flashlightData.OuterRange
+						}):Play()
+					end)
+
+				end,
+				priority = Enum.AnimationPriority.Action2
+			})
+
+			anim:Play(0.12)
+			_checker.AddBlock(player, "FlashlightBeingPulledOut", 2, "FLASHLIGHT", true)
+
+			table.insert(lastActionTasks[player],
+				_binder.tellSomethingPredicted("TightenFlashlight", player, anim.animTrack.Length - 0.12,
+				require(player.Character.Flashlight.FlashlightData).InnerRange - _config.DefaultInnerRange))
+		end
+	end,
     ["THROW"] = function(player, state)
 		if _checker.IsBlockedExceptBatch(player, 2, {"FlashlightPulledOut", "Crouching"}, false) then return end
 		if not _checker.HasBlock(player, "FlashlightPulledOut") then return end
@@ -364,6 +457,7 @@ local actions = {
 			local motor6D = player.Character["Right Arm"].Flashlight
 
 			require(player.InventoryData).HasFlashlight = false
+			flashlight.LightsBlock.LightSurface.PlayerToHideFrom = nil
 
 			flashlight.CanCollide = true
 			flashlight.CanTouch = true
@@ -459,12 +553,15 @@ local actions = {
 		if not _checker.HasBlock(player, "FlashlightPulledOut") then return end
 		if _checker.IsBlocked(player, 3, false) or _checker.HasBlock(player, "Discarding") then return end
 
-		require(player.InventoryData).HasFlashlight = false
-		_checker.AddBlock(player, "Discarding", 2, "INVENTORY", false)
+		_checker.AddBlock(player, "Discarding", 2, "INVENTORY", true)
 
 		for _, v in ipairs(_checker.CurrentBlocks[player]) do
 			if v.blockGroup == "FLASHLIGHT" then _checker.RemoveBlock(player, v.identifier) end
 		end
+
+		if flashlightAnimations[player] then flashlightAnimations[player]:Stop(0.25) end
+		if tightenConnects[player] then tightenConnects[player]:Disconnect() end
+		if knobConnects[player] then knobConnects[player]:Disconnect() end
 
 		for _, v in ipairs(_animation.CachedInstances[player.Character.Humanoid.Animator]) do
 			if v.priority ~= Enum.AnimationPriority.Action2 then continue end
@@ -480,7 +577,10 @@ local actions = {
 			local char = player.Character
 			local flash = char.Flashlight
 
+			require(player.InventoryData).HasFlashlight = false
 			char["Right Arm"].Flashlight.Enabled = false
+
+			flash.LightsBlock.LightSurface.PlayerToHideFrom = nil
 
 			flash.CanCollide = true
 			flash.CanTouch = true

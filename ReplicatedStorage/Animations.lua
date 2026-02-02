@@ -6,6 +6,8 @@ module["RightTurn"] = "rbxassetid://134112151946157"
 module["ExhaustedOverlay"] = "rbxassetid://78107150074246"
 module["FellDownOverlay"] = "rbxassetid://76996079289019"
 
+module["Blinded"] = "rbxassetid://139568736564561"
+
 module["RadioPullOut"] = "rbxassetid://130637718683000"
 module["RadioPullOutAndOn"] = "rbxassetid://101066127021857"
 module["RadioTurnOn"] = "rbxassetid://83012671016838"
@@ -27,6 +29,10 @@ module["FlashlightTurnOffPullBack"] = "rbxassetid://99993267112558"
 module["FlashlightTurnOn"] = "rbxassetid://139582923728401"
 module["FlashlightTurnOff"] = "rbxassetid://104101907979721"
 module["FlashlightThrow"] = "rbxassetid://118603257405104"
+
+module["FlashlightTightenPullOut"] = "rbxassetid://107520524569213"
+module["FlashlightTightenIdle"] = "rbxassetid://103342267587256"
+module["FlashlightTightenActive"] = "rbxassetid://87500163935733"
 
 module["RadioOnIdle"] = "rbxassetid://94545693494760"
 module["RadioOffIdle"] = "rbxassetid://87428147910743"

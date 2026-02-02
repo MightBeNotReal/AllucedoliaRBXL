@@ -44,6 +44,8 @@ pl.PlayerAdded:Connect(function(player)
 				local flashData = sss.InventoryServer.FlashlightData:Clone()
 				flashData.Parent = v
 
+				v.LightsBlock.LightSurface.PlayerToHideFrom = player
+
 				local gripMotor = rig["Right Arm"]:FindFirstChild("Flashlight")
 
 				local newGripMotor = Instance.new("Motor6D")
