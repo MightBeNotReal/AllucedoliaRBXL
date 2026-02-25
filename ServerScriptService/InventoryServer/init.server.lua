@@ -630,6 +630,21 @@ local actions = {
 		end))
 
 		anim:Play(0.25)
+	end,
+	["INVENTORY"] = function(player, state)
+		if _checker.HasBlock(player, "InventoryState") then
+			_checker.RemoveBlock(player, "InventoryState")
+			_checker.AddBlock(player, "InventoryDebounce", 0, "INVENTORY", false)
+			task.delay(0.81, _checker.RemoveBlock, player, "InventoryDebounce")
+
+			_walk.RemoveAdditionalSpeed(player, "InventoryState")
+		else
+			if _checker.HasBlock(player, "InventoryDebounce") then return end
+			if _checker.IsBlockedExcept(player, 2, "Crouching", false) then return end
+
+			_checker.AddBlock(player, "InventoryState", 3, "INVENTORY", true)
+			_walk.ChangeAdditionalSpeed(player, "InventoryState", -50)
+		end
 	end
 }
 
@@ -733,6 +748,8 @@ _binder.Subscribe("PullBackRadioPullOutFlashlight", function(player)
 end, true)
 
 rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, state, control)
+	if control.action == "INVENTORY" then actions["INVENTORY"](player, state) return end
+
 	if not require(player.InventoryData).HasFlashlight then return end
 	if control.action == "RADIO" and _checker.HasBlock(player, "FlashlightBeingPulledBack") then
 		pullBackFlashPullOutRadio(player)
@@ -743,4 +760,68 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, st
 	if _checker.HasBlockOfGroup(player, "RADIO") then return end
 
 	actions[control.action](player, state)
+end)
+
+_binder.Subscribe("PickingUpFlashlight", function(player)
+	local char = player.Character
+
+	local rightLegFlash = char["Right Leg"].Flashlight
+	local rightArmFlash = char["Right Arm"].Flashlight
+
+	for _, v in ipairs(pls:GetPlayers()) do
+		_binder.tellSomethingPredicted(
+			"AnimateFlashlight", v, 0.65,
+			rightArmFlash, rightLegFlash, 0.2)
+	end
+end, true)
+
+local playerPickUpAnims = {}
+rs.RemoteEvents.Inventory.ItemPickUp.OnServerEvent:Connect(function(player, item, state)
+	if state then
+		local heightDiff = player.Character.HumanoidRootPart.Position.Y - item.Position.Y
+		if heightDiff < 0.4 then
+			return
+		elseif heightDiff > 0.75 then
+			if not _checker.HasBlock(player, "Crouching") then return end
+
+			_binder.tellSomethingBindable("PickingUp".. item.Name, player)
+			local anim = _animation.new(_animlist.GetAnimation(item.Name.. "CrouchedPickUp"), player.Character.Humanoid.Animator, {
+				eventCallback = _animation.AnimationEvents.Stopped,
+				responseCallback = function()
+					_checker.RemoveBlock(player, "PickingUpItem")
+
+					local value = Instance.new("NumberValue")
+					value.Value = -16
+
+					ts:Create(value, TweenInfo.new(1.2), { Value = 0 }):Play()
+					local connect
+					connect = value:GetPropertyChangedSignal("Value"):Connect(function()
+						_walk.ChangeAdditionalSpeed(player, "PickingUpItem", value.Value)
+						if value.Value <= 0 then
+							value:Destroy()
+							connect:Disconnect()
+
+							_walk.RemoveAdditionalSpeed(player, "PickingUpItem")
+						end
+					end)
+
+					_binder.tellSomethingBindable("ItemPickedUp", player, item)
+					playerPickUpAnims[player] = nil
+				end,
+				priority = Enum.AnimationPriority.Action2
+			})
+
+			playerPickUpAnims[player] = anim
+			anim:Play(0.4)
+
+			_checker.AddBlock(player, "PickingUpItem", 2, "INVENTORY", false)
+			_walk.ChangeAdditionalSpeed(player, "PickingUpItem", -50)
+		else
+			
+		end
+	else
+		if not playerPickUpAnims[player] then return end
+
+
+	end
 end)

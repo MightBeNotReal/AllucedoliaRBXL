@@ -22,12 +22,16 @@ Manager.CurrentTasks = {}
 Manager.STANDART_FOV = 70
 
 Manager.AllowBaseCameraMovement = true
+Manager.MaxRotationSpeed = math.rad(500)
 
 Manager.AllowHeadRotation = true
 Manager.AllowCharacterMovement = true
 
+Manager.TurningAngle = 0.37
+Manager.AnimationTurningAngle = 1.4
+
 Manager.CURRENT_OWNER = "NONE"
-Manager.LAST_OWNER_RESET = 0
+Manager.LAST_OWNER_RESET = os.clock()
 
 function Manager.new(FOVChange, Duration, TweenInfo): CameraTask
     if not RunService:IsClient() then return end
@@ -53,7 +57,7 @@ end
 
 function Manager.GiveUpOwnership()
     Manager.CURRENT_OWNER = "NONE"
-    Manager.LAST_OWNER_RESET = tick()
+    Manager.LAST_OWNER_RESET = os.clock()
 
     local char = Players.LocalPlayer.Character
     if char then

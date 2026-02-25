@@ -201,9 +201,9 @@ pl.PlayerAdded:Connect(function(player)
 				local diff = (curPosition - lastPosition).Magnitude
 
 				if diff > 2.4 then
-					_audio.playOnce(rs.Sounds.Movement.JustSounds, "FallDown", hrp, 1.2)
+					_audio.playOnce(rs.Sounds.Movement, "FallDown", hrp, 1.2)
 					task.delay(0.4, function()
-						_audio.playOnce(rs.Sounds.Movement.JustSounds, "Movement", hrp, 0.7)
+						_audio.playOnce(rs.Sounds.Movement, "Movement", hrp, 0.7)
 					end)
 
 					if _walkState.IsRunning(player) then 

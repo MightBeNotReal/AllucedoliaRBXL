@@ -11,7 +11,8 @@ local colours = {
     ["BasicBackground"] = Color3.fromRGB(68, 68, 68),
     ["FillerBackground"] = Color3.fromRGB(44, 76, 124),
     ["FillerColour"] = Color3.fromRGB(70, 95, 222),
-    ["PlainWhite"] = Color3.fromRGB(255, 255, 255)
+    ["PlainWhite"] = Color3.fromRGB(255, 255, 255),
+    ["GrayText"] = Color3.fromRGB(170, 170, 170),
 }
 
 local darkerUiTheme = Color3.fromRGB(50, 50, 50)
@@ -41,6 +42,8 @@ rns.RenderStepped:Connect(function(dt)
 
         if v:IsA("Frame") then
             ts:Create(v, TweenInfo.new(0.8), { BackgroundColor3 = precomputedColours[ogColour] }):Play()
+        elseif v:IsA("TextLabel") then
+            ts:Create(v, TweenInfo.new(0.8), { TextColor3 = precomputedColours[ogColour] }):Play()
         end
     end
 

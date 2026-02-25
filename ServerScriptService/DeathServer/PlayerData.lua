@@ -10,8 +10,7 @@ local Info = {}
 Info.__index = Info
 
 Info.PlayerIndex = 0
-
-Info.CurrentPrefferedGrip = "Gun"
+Info.Sighting = "Stormfront"
 
 -- hell yeah!12!!!1
 Info.Stamina = 2500

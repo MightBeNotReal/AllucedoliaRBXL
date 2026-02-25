@@ -22,6 +22,7 @@ end
 
 local _controls = require(pl.PlayerScripts.DeathClient.ControlsManager)
 local _chat = require(script.ChatModule)
+local _thoughts = require(script.ThoughtsModule)
 
 local _valueBinder = require(rs.ValueBinder)
 local _animation = require(rs.VisualEffects.AnimatingModule)
@@ -201,6 +202,10 @@ _valueBinder.Subscribe("RadioDiscarded", function()
 	task.delay(0.47, function() changing = false end)
 
 	return lastCachedWavelength
+end)
+
+_valueBinder.Subscribe("MakeAThought", function(message, totalT, style)
+	_thoughts.new(message, totalT):play(style)
 end)
 
 local mouseSensitivityWv = 800

@@ -136,7 +136,7 @@ local lastC0 = neck.C0
 local latestTurnAnimInst;
 local latestTurnAnimTrack;
 
-local lastCharacterUpdate = tick()
+local lastCharacterUpdate = os.clock()
 
 local lastMovementReplication = os.clock() - 1000
 local replicationRate = 1/120
@@ -150,8 +150,8 @@ local lastFlashlightC0 = flashlight and flashlight.C0 or CFrame.new()
 local lastTargetAngle = 0
 
 local function UpdateCharacter()
-	local step = tick() - lastCharacterUpdate
-	lastCharacterUpdate = tick()
+	local step = os.clock() - lastCharacterUpdate
+	lastCharacterUpdate = os.clock()
 
 	local hrpLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
 	local camLook = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z).Unit
@@ -248,7 +248,7 @@ local function UpdateCharacter()
 
 	if _camera.AllowCharacterMovement then
 		if moveDirection.Magnitude > 0 then
-			local angleFactor = math.clamp(angle / math.rad(45), 0.5, 3)
+			local angleFactor = math.clamp(angle / math.rad(70), 0.5, 3)
 			local adjustedMovementSpeed = movementRotationSpeed * angleFactor
 			lerpAlpha = math.clamp(step * adjustedMovementSpeed, 0, 1)
 			hrp.CFrame = hrp.CFrame:Lerp(targetCf, lerpAlpha)
@@ -272,14 +272,14 @@ local function UpdateCharacter()
 			ts:Create(lHip, TweenInfo.new(0.13), { C0 = origLHipC0 }):Play()
 			ts:Create(rHip, TweenInfo.new(0.13), { C0 = origRHipC0 }):Play()
 
-			if angle > 0.37 or _checker.HasBlock(nil, "AimingAnimationRight") or _checker.HasBlock(nil, "AimingAnimationLeft") then
-				local angleFactor = math.clamp(angle / math.rad(45), 0.5, 3)
+			if angle > _camera.TurningAngle or _checker.HasBlock(nil, "AimingAnimationRight") or _checker.HasBlock(nil, "AimingAnimationLeft") then
+				local angleFactor = math.clamp(math.min(angle, 0.4) / math.rad(45), 0.5, 3)
 				local adjustedMovementSpeed = movementRotationSpeed * angleFactor
 				lerpAlpha = math.clamp(step * adjustedMovementSpeed, 0, 1)
 				hrp.CFrame = hrp.CFrame:Lerp(targetCf, lerpAlpha)
 			end
 
-			if angle > 1 then
+			if angle > _camera.TurningAngle + 0.63 then
 				local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
 					camera.CFrame = camera.CFrame * cfShake
 				end)
@@ -289,7 +289,7 @@ local function UpdateCharacter()
 			end
 		end
 
-		if angle > 1.4 then
+		if angle > _camera.AnimationTurningAngle then
 			local cross = hrpLook:Cross(camLook)
 			local right = cross.Y < 0
 
@@ -361,8 +361,6 @@ end)
 rns.RenderStepped:Connect(function()
 	for rplayer: Player, latestCframe: CFrame in pairs(latestCframes) do
 		if rplayer == player then continue end
-
-		if not player.Character or not player.Character:FindFirstChild("Humanoid") then continue end
 
 		player.Character.Humanoid:ChangeState(Enum.HumanoidStateType.Physics)
 		player.Character:PivotTo(latestCframe)
@@ -471,17 +469,16 @@ local roughness = 10
 local vect3 = Vector3.new()
 
 local lastCFrame = camera.CFrame
-local MAX_ROTATION_SPEED = math.rad(500)
 
-local lastCameraUpdate = tick()
+local lastCameraUpdate = os.clock()
 local function UpdateCamera()
-	local step = tick() - lastCameraUpdate
-	lastCameraUpdate = tick()
+	local step = os.clock() - lastCameraUpdate
+	lastCameraUpdate = os.clock()
 
 	if not _camera.AllowBaseCameraMovement then return end
 
 	local newCFrame = camera.CFrame
-	local timeSinceReset = tick() - _camera.LAST_OWNER_RESET
+	local timeSinceReset = os.clock() - _camera.LAST_OWNER_RESET
 	if timeSinceReset < 0.4 then
 		local progress = timeSinceReset / 0.4
 		camera.CFrame = lastCFrame:Lerp(newCFrame, progress * 1.4)
@@ -492,7 +489,7 @@ local function UpdateCamera()
 		local dot = currentRot.LookVector:Dot(targetRot.LookVector)
 		local angleBetween = math.acos(math.clamp(dot, -1, 1))
 
-		local maxAngle = MAX_ROTATION_SPEED * step
+		local maxAngle = _camera.MaxRotationSpeed * step
 		if angleBetween > maxAngle then
 			local limitedRot = currentRot:Lerp(targetRot, maxAngle / angleBetween)
 			camera.CFrame = CFrame.new(newCFrame.Position) * limitedRot
@@ -521,8 +518,8 @@ local function UpdateCamera()
 		func1 = 0
 		func2 = 0
 	else
-		func1 = Lerp(func1, math.cos(tick() * 0.5 * math.random(10, 15)) * (math.random(5, 20) / 200) * step, 0.05 * step)
-		func2 = Lerp(func2, math.cos(tick() * 0.5 * math.random(5, 10)) * (math.random(2, 10) / 200) * step, 0.05 * step)
+		func1 = Lerp(func1, math.cos(os.clock() * 0.5 * math.random(10, 15)) * (math.random(5, 20) / 200) * step, 0.05 * step)
+		func2 = Lerp(func2, math.cos(os.clock() * 0.5 * math.random(5, 10)) * (math.random(2, 10) / 200) * step, 0.05 * step)
 	end
 
 	camera.CFrame = camera.CFrame *
@@ -535,10 +532,10 @@ local function UpdateCamera()
 		/ math.max(humanoid.WalkSpeed, 0.01)).X * 0.08, 0.1 * step), -0.35, 0.2)
 
 	func3 = Lerp(func3, math.clamp(uis:GetMouseDelta().X, -5, 5), 0.25 * step)
-	func4 = Lerp(func4, math.sin(tick() * magnitude) / 5 * math.min(1, roughness / 10), 0.25 * step)
+	func4 = Lerp(func4, math.sin(os.clock() * magnitude) / 5 * math.min(1, roughness / 10), 0.25 * step)
 
 	if rootMagnitude > 1 then
-		val = Lerp(val, math.cos(tick() * 0.5 * math.floor(magnitude)) * (magnitude / 200), 0.25 * step)
+		val = Lerp(val, math.cos(os.clock() * 0.5 * math.floor(magnitude)) * (magnitude / 200), 0.25 * step)
 	else val = Lerp(val, 0, 0.05 * step) end
 
 	if rootMagnitude > 12 then
@@ -572,8 +569,8 @@ local function UpdateCamera()
 	vect3 = Lerp(vect3, camera.CFrame.LookVector, 0.125 * step)
 end
 
-rns:BindToRenderStep("BaseCameraUpdate", Enum.RenderPriority.Camera.Value + 1, UpdateCamera)
-rns:BindToRenderStep("BaseCharacterUpdate", Enum.RenderPriority.Character.Value + 1, UpdateCharacter)
+rns:BindToRenderStep("BaseCameraUpdate", Enum.RenderPriority.Camera.Value, UpdateCamera)
+rns:BindToRenderStep("BaseCharacterUpdate", Enum.RenderPriority.Character.Value, UpdateCharacter)
 
 local nextCameraUpdate = 0
 local cameraUpdateDebounce = .4

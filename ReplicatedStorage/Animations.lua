@@ -51,6 +51,16 @@ module["PutBackFlashPullOutRadio"] = "rbxassetid://130384176633395"
 module["DiscardRadio"] = "rbxassetid://101331560360719"
 module["DiscardFlashlight"] = "rbxassetid://98785138965311"
 
+module["FlashlightCrouchedPickUp"] = "rbxassetid://"
+module["WalkieTalkieCrouchedPickUp"] = "rbxassetid://"
+
+module["InventoryIdle"] = "rbxassetid://116683261380190"
+module["InventoryWalkieTalkieInteract"] = "rbxassetid://118086085200278"
+module["InventoryWalkieTalkieIdle"] = "rbxassetid://130695119718409"
+
+module["InventoryFlashlightInteract"] = "rbxassetid://112931153343276"
+module["InventoryFlashlightIdle"] = "rbxassetid://134921355131085"
+
 module.GetAnimation = function(name: string): string
     return module[name]
 end

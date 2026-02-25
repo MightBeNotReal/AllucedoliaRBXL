@@ -345,7 +345,7 @@ Manager.UpdateCrouchingState = function(player: Player): ()
     local IsCrouched = not data.IsCrouched.value
     data.IsCrouched:ChangeValue(IsCrouched)
 
-    _audio.playOnce(rs.Sounds.Movement.JustSounds, "Movement", char.HumanoidRootPart)
+    _audio.playOnce(rs.Sounds.Movement, "Movement", char.HumanoidRootPart)
 
     if IsCrouched then
         _checker.AddBlock(player, "Crouching", 2)

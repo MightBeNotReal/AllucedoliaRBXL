@@ -18,7 +18,7 @@ export type ControlConnection = {
 	heldAccumulated: number,
 	heldDown: boolean,
 
-	killed: boolean,
+	silenced: boolean,
 
 	callback: any,
 	releasedCallback: any,
@@ -97,7 +97,7 @@ uis.InputBegan:Connect(function(input, gameProcessedEvent)
 
 		if v.sameKeyPresent and v.inputType == ManagerItself.InputTypes.Began then continue end
 		if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
-		v:RelayToServer("Triggered")
+		v:TriggerConnect("Triggered")
 	end
 end)
 
@@ -113,18 +113,19 @@ uis.InputEnded:Connect(function(input, gameProcessedEvent)
 	if connect == nil or #connect == 0 then return end
 
 	for _, v in ipairs(connect) do
+		if v.inputType == ManagerItself.InputTypes.Hold and not v.heldDown then continue end
+		v.heldDown = false
+
 		local thing = v.releasedCallback
 		if thing then thing(v) end
 
-		v.heldDown = false
-
 		if v.sameKeyPresent then
 			if v.inputType == ManagerItself.InputTypes.Began then
-				v:RelayToServer("Triggered")
+				v:TriggerConnect("Triggered")
 			end
 		else
 			if table.find(ManagerItself.EndedInputs, v.inputType) then
-				v:RelayToServer("Triggered")
+				v:TriggerConnect("Triggered")
 			end
 		end
 	end
@@ -143,7 +144,7 @@ mouse.Button1Down:Connect(function()
 
 		if v.sameKeyPresent and v.inputType == ManagerItself.InputTypes.Began then continue end
 		if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
-		v:RelayToServer("Triggered")
+		v:TriggerConnect("Triggered")
 	end
 end)
 
@@ -159,11 +160,11 @@ mouse.Button1Up:Connect(function()
 
 		if v.sameKeyPresent then
 			if v.inputType == ManagerItself.InputTypes.Began then
-				v:RelayToServer("Triggered")
+				v:TriggerConnect("Triggered")
 			end
 		else
 			if table.find(ManagerItself.EndedInputs, v.inputType) then
-				v:RelayToServer("Triggered")
+				v:TriggerConnect("Triggered")
 			end
 		end
 	end
@@ -181,7 +182,7 @@ mouse.Button2Down:Connect(function()
 
 		if v.sameKeyPresent and v.inputType == ManagerItself.InputTypes.Began then continue end
 		if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
-		v:RelayToServer("Triggered")
+		v:TriggerConnect("Triggered")
 	end
 end)
 
@@ -197,11 +198,11 @@ mouse.Button2Up:Connect(function()
 
 		if v.sameKeyPresent then
 			if v.inputType == ManagerItself.InputTypes.Began then
-				v:RelayToServer("Triggered")
+				v:TriggerConnect("Triggered")
 			end
 		else
 			if table.find(ManagerItself.EndedInputs, v.inputType) then
-				v:RelayToServer("Triggered")
+				v:TriggerConnect("Triggered")
 			end
 		end
 	end
@@ -214,7 +215,7 @@ uis.WindowFocusReleased:Connect(function()
 			if vv.releasedCallback then vv.releasedCallback(vv) end
 
 			if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
-			vv:RelayToServer("Triggered")
+			vv:TriggerConnect("Triggered")
 		end
 	end
 end)
@@ -231,8 +232,8 @@ rns.Heartbeat:Connect(function(deltaTime)
 				local thingToCall = v.callback
 				if thingToCall then thingToCall() end
 
-				vv.killed = vv.killAfterTrigger
-				vv:RelayToServer("Triggered")
+				vv.silenced = vv.killAfterTrigger
+				vv:TriggerConnect("Triggered")
 			end
 		end
 	end
@@ -275,9 +276,30 @@ function ManagerItself.CreateConnection(action, owner, inputType, holdDuration, 
 	return self
 end
 
-function ManagerItself:RelayToServer(msg: string)
+function ManagerItself:TriggerConnect(msg: string)
+	if self.silenced then return end
+
 	if rns:IsServer() then error("Can only relay on client!") return end
 	rs.RemoteEvents.Controls.ControlsRelay:FireServer(msg, self)
+end
+
+function ManagerItself:murder()
+	local tableS = ManagerItself.CurrentConnects[self.control]
+	for i, v in ipairs(tableS) do
+		if v.action == self.action and v.owner == self.owner then table.remove(tableS, i) return end
+	end
+end
+
+function ManagerItself:silence(time: number)
+	self.silenced = true
+	task.delay(time, function() self.silenced = false end)
+end
+
+function ManagerItself.FindConnect(owner: string, action: string)
+	local control = ManagerItself.GetLocalControl(action)
+	for _, v in ipairs(ManagerItself.CurrentConnects[control]) do
+		if v.owner == owner then return v end
+	end
 end
 
 function ManagerItself.FindSameByInputKey(compare, owner)
