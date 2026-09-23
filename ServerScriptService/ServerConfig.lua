@@ -6,7 +6,7 @@ config.PredictionRateUpdateTime = 0.1
 
 -- Movement
 config.PlayerForgivenessAmount = 0.0551
-config.WalkSpeedDiffForgiveness = 1
+config.WalkSpeedDiffForgiveness = 1.2
 
 config.FreeFallTimeLimit = 2
 
@@ -26,6 +26,10 @@ config.StillAudibleNearest = 50
 config.DistortionPerNStuds = 5
 
 config.AverageMessageSize = 24
+
+-- Injuries
+config.DefaultMaxConsciousness = 150
+config.ConsciousnessCritThreshold = 50
 
 -- Radio
 config.MinimalWavelength = 30000

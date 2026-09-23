@@ -10,18 +10,17 @@ local _checker = require(rs.ActionChecker)
 local _audio = require(sss.AudioEngine)
 
 local valueBinder = require(rs.ValueBinder)
+local serverConfig = require(sss.ServerConfig)
 
 export type WalkStateData = {
     Player: Player,
 
     RawWalkSpeed: number,
 
-    IsCrouched: boolean,
+    BodyState: string,
     IsRunning: boolean,
 
     ExhaustionStage: number,
-
-    CurrentState: number,
 
     AdrenalineRush: number,
     HardDamage: number,
@@ -80,26 +79,6 @@ Manager.LATE_EXHAUSTION_THRESHOLD = 600
 Manager.BASE_STAMINA_COST = 2
 Manager.BASE_STAMINA_REGEN = 1.2
 
-Manager.GetWalkState = function(player: Player): number
-    if player == nil then return end
-
-    if player.Character == nil then return Manager.SpeedState.Downed end
-    local char = player.Character
-
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum == nil then return Manager.SpeedState.Downed end
-
-    local isCrouched = Manager.GetWalkStateData(player).IsCrouched.value
-
-    for i, v in pairs(Manager.SpeedValues) do
-        local comparer = v
-        if isCrouched then comparer -= 6 end
-
-        if comparer >= hum.WalkSpeed then return i end
-    end
-    return Manager.SpeedState.Downed
-end
-
 Manager.GetWalkStateData = function(player: Player): WalkStateData
     local playerData = require(player.PlayerData)
 
@@ -114,9 +93,19 @@ Manager.IsRunning = function(player: Player): boolean
     return data.IsRunning.value
 end
 
+Manager.IsStanding = function(player: Player): boolean
+    local data = Manager.GetWalkStateData(player)
+    return data.BodyState == "Standing"
+end
+
 Manager.IsCrouching = function(player: Player): boolean
     local data = Manager.GetWalkStateData(player)
-    return data.IsCrouched.value
+    return data.BodyState == "Crouched"
+end
+
+Manager.IsProne = function(player: Player): boolean
+    local data = Manager.GetWalkStateData(player)
+    return data.BodyState == "Prone"
 end
 
 Manager.GetExhaustionStage = function(player: Player): boolean
@@ -166,7 +155,7 @@ end
 
 Manager.RemoveAdditionalSpeed = function(player: Player, identifier: string)
     if not Manager.SpeedDebuffs[player] then return end
-    Manager.SpeedDebuffs[player][identifier] = nil 
+    Manager.SpeedDebuffs[player][identifier] = nil
 
     local data = Manager.GetWalkStateData(player)
 
@@ -185,14 +174,13 @@ Manager.GetSpeedLoss = function(player: Player): number
     return -change
 end
 
-Manager.newStateData = function(player: Player): WalkStateData
+Manager.newStateData = function(player: Player, rawWalkSpeed: number): WalkStateData
     local self: WalkStateData = setmetatable({
         Player = player,
 
-        CurrentState = Manager.GetWalkState(player),
-        RawWalkSpeed = 16,
+        RawWalkSpeed = rawWalkSpeed or 16,
 
-        IsCrouched = valueBinder.new("IsCrouched", {player}),
+        BodyState = "Standing",
         IsRunning = valueBinder.new("IsRunning", {player}),
 
         ExhaustionStage = valueBinder.new("ExhaustionStage", {player}),
@@ -210,7 +198,7 @@ Manager.newStateData = function(player: Player): WalkStateData
         TweenData = {},
     }, Manager)
 
-    self.IsCrouched:ChangeValue(false)
+    self.IsRunning:ChangeValue(false)
 
     require(player.PlayerData).WalkStateData = self
     Manager.CurrentStoredStates[#Manager.CurrentStoredStates+1] = self
@@ -229,7 +217,6 @@ Manager.ChangeWalkSpeed = function(player: Player, walkSpeed: number, independen
     data.RawWalkSpeed = walkSpeed
 
     hum.WalkSpeed = math.clamp(walkSpeed, 0, 32) - Manager.GetSpeedLoss(player)
-    if not independent then data.CurrentState = Manager.GetWalkState(player) end
 end
 
 Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
@@ -249,6 +236,307 @@ Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
     end)
 end
 
+Manager.BuiltRagdolls = {}
+Manager.RagdollSoundConnects = {}
+
+local activeGetupBlends = {}
+
+local GETUP_BLEND_DURATION = 0.25
+
+Manager.PrepareRagdoll = function(player: Player): ()
+    local char = player.Character
+    if not char then return end
+    if Manager.BuiltRagdolls[char] then return end
+
+    local motors = {}
+    for _, descendant in ipairs(char:GetDescendants()) do
+        if descendant:IsA("Motor6D") then
+            local motor = descendant
+            local part0, part1 = motor.Part0, motor.Part1
+            if not part0 or not part1 then continue end
+
+            local a0 = Instance.new("Attachment")
+            a0.CFrame = motor.C0
+            a0.Name = "RagdollA0"
+            a0.Parent = part0
+
+            local a1 = Instance.new("Attachment")
+            a1.CFrame = motor.C1
+            a1.Name = "RagdollA1"
+            a1.Parent = part1
+
+            local socket = Instance.new("BallSocketConstraint")
+            socket.Name = "RagdollConstraint"
+            socket.Attachment0 = a0
+            socket.Attachment1 = a1
+            socket.LimitsEnabled = true
+            socket.TwistLimitsEnabled = true
+            socket.UpperAngle = 45
+            socket.TwistUpperAngle = 45
+            socket.TwistLowerAngle = -45
+            socket.Enabled = false
+            socket.Parent = motor
+
+            if motor.Name == "Neck" then
+                socket.TwistUpperAngle = 30
+                socket.TwistLowerAngle = -30
+            elseif motor.Name == "Left Shoulder" or motor.Name == "Right Shoulder" then
+                socket.UpperAngle = 120
+                socket.TwistUpperAngle = 120
+                socket.TwistLowerAngle = -120
+            elseif motor.Name == "Left Hip" or motor.Name == "Right Hip" then
+                socket.UpperAngle = 60
+                socket.TwistUpperAngle = 60
+                socket.TwistLowerAngle = -60
+            end
+
+            table.insert(motors, motor)
+        end
+    end
+
+    Manager.RagdollSoundConnects[char] = {}
+	Manager.BuiltRagdolls[char] = motors
+end
+
+Manager.Ragdoll = function(player: Player, char: Model, timeToWait, pushForce): ()
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    if _checker.HasBlock(player, "RAGDOLLED") then return end
+
+    local motors = Manager.BuiltRagdolls[char]
+    if not motors then return end
+
+    task.delay(timeToWait or 0, function()
+        for _, bodyPart in ipairs(char:GetChildren()) do
+            if not bodyPart:IsA("Part") then continue end
+            if bodyPart.Name == "HumanoidRootPart" then continue end
+
+            local ragdollPart = Instance.new("Part", bodyPart)
+            ragdollPart.Size = bodyPart.Size / 1.65
+            ragdollPart.CanCollide = true
+            ragdollPart.CanQuery = false
+            ragdollPart.CanTouch = true
+            ragdollPart.AudioCanCollide = false
+            ragdollPart.Massless = true
+            ragdollPart.CFrame = bodyPart.CFrame
+            ragdollPart.Transparency = 1
+            ragdollPart.Name = "RagdollPart"
+
+            if bodyPart.Name == "Torso" then
+                Manager.RagdollSoundConnects[char][#Manager.RagdollSoundConnects+1] = ragdollPart.Touched:Connect(function(hit)
+                    local params = RaycastParams.new()
+                    params.RespectCanCollide = true
+                    params.FilterDescendantsInstances = {char}
+                    params.FilterType = Enum.RaycastFilterType.Exclude
+
+                    local soundPos = ragdollPart
+                    local raycast = workspace:Raycast(soundPos.Position, soundPos.Position - hit.Position)
+                    if raycast then
+                        local soundBrick = Instance.new("Part")
+                        soundBrick.Name = "BodyHitSoundPos"
+                        soundBrick.Transparency = 1
+                        soundBrick.CanCollide = false
+                        soundBrick.CanTouch = false
+                        soundBrick.AudioCanCollide = false
+                        soundBrick.CanQuery = false
+                        soundBrick.CastShadow = false
+                        soundBrick.Position = raycast.Position:Lerp(soundPos.Position, 0.7)
+                        soundBrick.Parent = hit
+
+                        soundPos = soundBrick
+                        task.delay(10, function() soundBrick:Destroy() end)
+                    end
+
+                    _audio.playOnce(rs.Sounds.Movement, "BodyFall", soundPos, 0.67)
+                    _audio.playOnce(rs.Sounds.Movement, "FallDown", soundPos, 0.34)
+                end)
+            else
+                local lastSound = 0
+                Manager.RagdollSoundConnects[char][#Manager.RagdollSoundConnects+1] = ragdollPart.Touched:Connect(function(hit)
+                    if lastSound + 0.2 > os.clock() then return end
+                    lastSound = os.clock()
+
+                    local params = RaycastParams.new()
+                    params.RespectCanCollide = true
+                    params.FilterDescendantsInstances = {char}
+                    params.FilterType = Enum.RaycastFilterType.Exclude
+
+                    local soundPos = ragdollPart
+                    local raycast = workspace:Raycast(soundPos.Position, soundPos.Position - hit.Position)
+                    if raycast then
+                        local soundBrick = Instance.new("Part")
+                        soundBrick.Name = "BodyHitSoundPos"
+                        soundBrick.Transparency = 1
+                        soundBrick.CanCollide = false
+                        soundBrick.CanTouch = false
+                        soundBrick.AudioCanCollide = false
+                        soundBrick.CanQuery = false
+                        soundBrick.CastShadow = false
+                        soundBrick.Position = raycast.Position:Lerp(soundPos.Position, 0.7)
+                        soundBrick.Parent = hit
+
+                        soundPos = soundBrick
+                        task.delay(10, function() soundBrick:Destroy() end)
+                    end
+
+                    _audio.playOnce(rs.Sounds.Movement, "LimbImpact", soundPos, 0.14)
+                end)
+            end
+
+            local weld = Instance.new("WeldConstraint", ragdollPart)
+            weld.Part0 = bodyPart
+            weld.Part1 = ragdollPart
+
+            bodyPart.CanCollide = false
+        end
+
+        for _, v in ipairs(char:GetDescendants()) do
+            if not v:IsA("BasePart") then continue end
+            if v.Name == "RagdollPart" or v.Parent == char then continue end
+            v.Massless = true
+            v.CanCollide = false
+        end
+
+        for _, motor in ipairs(motors) do
+            local part0, part1 = motor.Part0, motor.Part1
+            if part0 and part1 then
+                local a1 = part1:FindFirstChild("RagdollA1")
+                if a1 then
+                    a1.CFrame = part1.CFrame:ToObjectSpace(part0.CFrame * motor.C0)
+                end
+            end
+
+            motor.Enabled = false
+            local socket = motor:FindFirstChild("RagdollConstraint")
+            if socket then socket.Enabled = true end
+        end
+
+        char.HumanoidRootPart.Massless = true
+        char.HumanoidRootPart.CanCollide = false
+        hum.PlatformStand = true
+
+        Manager.ChangeAdditionalSpeed(player, "RAGDOLLED", -500)
+        _checker.AddBlock(player, "RAGDOLLED", 4, "RAGDOLL", true)
+    end)
+
+    if timeToWait then
+        for _, v in ipairs(pls:GetPlayers()) do
+            local waitTime = timeToWait - serverConfig.MaxPredictionBuffer / 1000
+            task.delay(waitTime, function()
+                local remainingTime = timeToWait - waitTime
+                local clientPing = valueBinder.ClientDelays[v] / 1000
+
+                task.wait(math.clamp(remainingTime - clientPing, 0, serverConfig.MaxPredictionBuffer / 1000))
+                print("Sending ragdoll message for char ".. char.Name.. " to player ".. v.Name.. ", predicted client tick: ".. tick() + clientPing)
+                rs.RemoteEvents.Movement.RagdollRequest:FireClient(v, true, char, motors, pushForce)
+            end)
+        end
+    else rs.RemoteEvents.Movement.RagdollRequest:FireAllClients(true, char, motors, pushForce) end
+end
+
+Manager.Unragdoll = function(player: Player, timeToWait): ()
+    local char = player.Character
+    if not char then return end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    local motors = Manager.BuiltRagdolls[char]
+    if not motors then return end
+
+    task.delay(timeToWait or 0, function()
+        for _, bodyPart in ipairs(char:GetChildren()) do
+            if not bodyPart:IsA("Part") then continue end
+            if bodyPart.Name == "HumanoidRootPart" then continue end
+            bodyPart.RagdollPart:Destroy()
+            bodyPart.CanCollide = true
+        end
+
+        local startTransforms = {}
+        for _, motor in ipairs(motors) do
+            local part0, part1 = motor.Part0, motor.Part1
+            if part0 and part1 then
+                startTransforms[motor] = motor.C0:Inverse() * part0.CFrame:Inverse() * part1.CFrame * motor.C1
+            end
+        end
+
+        for _, motor in ipairs(motors) do
+            motor.Enabled = true
+            local socket = motor:FindFirstChild("RagdollConstraint")
+            if socket then socket.Enabled = false end
+
+            local startTransform = startTransforms[motor]
+            if startTransform then
+                motor.Transform = startTransform
+            end
+        end
+
+        if activeGetupBlends[char] then
+            activeGetupBlends[char]:Disconnect()
+            activeGetupBlends[char] = nil
+        end
+
+        local elapsed = 0
+        activeGetupBlends[char] = rns.Heartbeat:Connect(function(dt)
+            elapsed += dt
+            local alpha = math.clamp(elapsed / GETUP_BLEND_DURATION, 0, 1)
+
+            for _, motor in ipairs(motors) do
+                local startTransform = startTransforms[motor]
+                if not startTransform then continue end
+                local liveTarget = motor.Transform
+                motor.Transform = startTransform:Lerp(liveTarget, alpha)
+            end
+
+            if alpha >= 1 and activeGetupBlends[char] then
+                activeGetupBlends[char]:Disconnect()
+                activeGetupBlends[char] = nil
+            end
+        end)
+
+        for _, v in ipairs(Manager.RagdollSoundConnects[char]) do v:Disconnect() end
+
+        hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+        hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+        hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
+
+        char.HumanoidRootPart.Massless = false
+        char.HumanoidRootPart.CanCollide = true
+        hum.PlatformStand = false
+
+        local torso = char.Torso
+        local rootPart = char.HumanoidRootPart
+        local flatLook = Vector3.new(torso.CFrame.LookVector.X, 0, torso.CFrame.LookVector.Z)
+        if flatLook.Magnitude < 0.05 then
+            flatLook = Vector3.new(torso.CFrame.UpVector.X, 0, torso.CFrame.UpVector.Z)
+        end
+        if flatLook.Magnitude > 0.05 then
+            flatLook = flatLook.Unit
+            rootPart.CFrame = CFrame.lookAt(torso.Position, torso.Position + flatLook)
+            rootPart.AssemblyLinearVelocity = Vector3.zero
+            rootPart.AssemblyAngularVelocity = Vector3.zero
+        end
+
+        Manager.RemoveAdditionalSpeed(player, "RAGDOLLED")
+        _checker.RemoveBlock(player, "RAGDOLLED")
+    end)
+
+    if timeToWait then
+        for _, v in ipairs(pls:GetPlayers()) do
+            local waitTime = timeToWait - serverConfig.MaxPredictionBuffer / 1000
+            task.delay(waitTime, function()
+                local remainingTime = timeToWait - waitTime
+                local clientPing = valueBinder.ClientDelays[v] / 1000
+
+                task.wait(math.clamp(remainingTime - clientPing, 0, serverConfig.MaxPredictionBuffer / 1000))
+                print("Sending ragdoll message for char ".. char.Name.. " to player ".. v.Name.. ", predicted client tick: ".. tick() + clientPing)
+                rs.RemoteEvents.Movement.RagdollRequest:FireClient(v, false, char, motors)
+            end)
+        end
+    else rs.RemoteEvents.Movement.RagdollRequest:FireAllClients(false, char, motors) end
+end
+
 Manager.UpdateRunningState = function(player: Player): ()
     local char = player.Character
     if not char then return end
@@ -264,7 +552,7 @@ Manager.UpdateRunningState = function(player: Player): ()
         if data.TweenData[2] then data.TweenData[2]:Disconnect() end
     end
 
-    if data.CurrentState == Manager.SpeedState.Walking then
+    if not Manager.IsRunning(player) then
         if data.RunningDebounce > 0 or _mobState.Stamina(player) < 300 then return end
 
         local speed = Manager.SpeedValues[Manager.SpeedState.Running]
@@ -275,7 +563,7 @@ Manager.UpdateRunningState = function(player: Player): ()
             transitionSpeed = 2.2
         end
 
-        if data.IsCrouched.value then transitionSpeed *= 2 end
+        if Manager.IsCrouching(player) then transitionSpeed *= 2 end
 
         local tweenInstance = Instance.new("NumberValue")
         tweenInstance.Value = data.RawWalkSpeed
@@ -293,7 +581,7 @@ Manager.UpdateRunningState = function(player: Player): ()
 
         tween:Play()
 
-        _checker.AddBlock(player, "Running", 2)
+        _checker.AddBlock(player, "Running", 3, "Movement")
         data.IsRunning:ChangeValue(true)
 
         if data.RunningConnection then data.RunningConnection:Disconnect() end
@@ -312,15 +600,15 @@ Manager.UpdateRunningState = function(player: Player): ()
         local tweenInstance = Instance.new("NumberValue")
         tweenInstance.Value = data.RawWalkSpeed
 
-        local tween = ts:Create(tweenInstance, TweenInfo.new(0.7, Enum.EasingStyle.Linear), { 
+        local tween = ts:Create(tweenInstance, TweenInfo.new(0.7, Enum.EasingStyle.Linear), {
             Value = Manager.SpeedValues[Manager.SpeedState.Walking] })
-        
+
         local connect;
-        connect = tweenInstance:GetPropertyChangedSignal("Value"):Connect(function() 
+        connect = tweenInstance:GetPropertyChangedSignal("Value"):Connect(function()
             data.RawWalkSpeed = tweenInstance.Value
             Manager.ChangeWalkSpeed(player, data.RawWalkSpeed, false)
         end)
-        
+
         data.TweenData = { tweenInstance, connect }
         data.WalkSpeedTween = tween
 
@@ -333,7 +621,7 @@ Manager.UpdateRunningState = function(player: Player): ()
     end
 end
 
-Manager.UpdateCrouchingState = function(player: Player): ()
+Manager.UpdateBodyState = function(player: Player, newState: string): ()
     local char = player.Character
     if not char then return end
 
@@ -342,21 +630,66 @@ Manager.UpdateCrouchingState = function(player: Player): ()
 
     local data = Manager.GetWalkStateData(player)
 
-    local IsCrouched = not data.IsCrouched.value
-    data.IsCrouched:ChangeValue(IsCrouched)
+    local oldState = data.BodyState
+    data.BodyState = newState
 
     _audio.playOnce(rs.Sounds.Movement, "Movement", char.HumanoidRootPart)
 
-    if IsCrouched then
-        _checker.AddBlock(player, "Crouching", 2)
+    if oldState == "Standing" then
+        valueBinder.tellSomething("IsStanding", player, false)
+    elseif oldState == "Crouched" then
+        _checker.AddBlock(player, "RecentlyCrouched", 3)
+        task.delay(0.6, function()
+            _checker.RemoveBlock(player, "RecentlyCrouched")
+        end)
 
-        _checker.AddBlock(player, "RecentlyCrouched", 2)
-        task.delay(1, function() _checker.RemoveBlock(player, "RecentlyCrouched") end)
-
-        Manager.ChangeAdditionalSpeed(player, "Crouching", -9)
-    else
         _checker.RemoveBlock(player, "Crouching")
         Manager.RemoveAdditionalSpeed(player, "Crouching")
+
+        valueBinder.tellSomething("IsCrouched", player, false)
+    else
+        _checker.AddBlock(player, "RecentlyProned", 3)
+        task.delay(0.8, function() _checker.RemoveBlock(player, "RecentlyProned") end)
+
+        _checker.RemoveBlock(player, "Prone")
+        Manager.RemoveAdditionalSpeed(player, "Prone")
+
+        valueBinder.tellSomething("IsProne", player, false)
+    end
+
+    if Manager.IsRunning(player) then
+        Manager.ChangeAdditionalSpeed(player, "BodyStateChange", -4)
+        task.delay(0.4, function() Manager.RemoveAdditionalSpeed(player, "BodyStateChange") end)
+    else
+        Manager.ChangeAdditionalSpeed(player, "BodyStateChange", -14)
+        task.delay(0.85, function() Manager.RemoveAdditionalSpeed(player, "BodyStateChange") end)
+    end
+
+    if data.BodyState == "Standing" then
+        valueBinder.tellSomething("IsStanding", player, true)
+    elseif data.BodyState == "Crouched" then
+        if oldState == "Prone" then
+            _checker.AddBlock(player, "RecentlyProned", 3)
+            task.delay(1.2, function() _checker.RemoveBlock(player, "RecentlyProned") end)
+        else
+            _checker.AddBlock(player, "RecentlyCrouched", 3)
+            task.delay(0.6, function() _checker.RemoveBlock(player, "RecentlyCrouched") end)
+        end
+
+        _checker.AddBlock(player, "Crouching", 2, "Movement")
+        Manager.ChangeAdditionalSpeed(player, "Crouching", -7.5)
+
+        valueBinder.tellSomething("IsCrouched", player, true)
+    else
+        if oldState == "Crouched" then
+            _checker.AddBlock(player, "RecentlyProned", 3)
+            task.delay(1, function() _checker.RemoveBlock(player, "RecentlyProned") end)
+        end
+
+        _checker.AddBlock(player, "Prone", 3, "Movement")
+        Manager.ChangeAdditionalSpeed(player, "Prone", -10)
+
+        valueBinder.tellSomething("IsProne", player, true)
     end
 end
 
@@ -374,10 +707,9 @@ rns.Heartbeat:Connect(function()
         if stamina <= Manager.LOW_EXHAUSTION_THRESHOLD then exhaustion = Manager.ExhaustionStage.Low end
         if stamina <= Manager.LATE_EXHAUSTION_THRESHOLD then exhaustion = Manager.ExhaustionStage.Late end
 
-        local compares = { Manager.SpeedState.Running, Manager.SpeedState.RunningLow }
-        if table.find(compares, v.CurrentState) then
+        if _checker.HasBlock(v.Player, "Running") then
             require(v.Player.PlayerData).Stamina = math.clamp(stamina - Manager.GetStaminaCost(v.Player), 0, require(v.Player.PlayerData).MaxStamina)
-            
+
             if exhaustion == Manager.ExhaustionStage.Low then
                 v.Player.Character.Humanoid.WalkSpeed = Manager.SpeedValues[Manager.SpeedState.RunningLow] - Manager.GetSpeedLoss(v.Player)
                 v.CurrentState = Manager.SpeedState.RunningLow

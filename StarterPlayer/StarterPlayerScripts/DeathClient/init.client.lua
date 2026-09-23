@@ -14,6 +14,8 @@ local controlsManager = require(script.ControlsManager)
 
 local _static = require(rs.UIEffects.StaticModule)
 local _animList = require(rs.Animations)
+
+local _binder = require(rs.ValueBinder)
 -- ]]
 
 -- [[ Player data
@@ -39,62 +41,6 @@ local function Typewrite(causeOfDeath: string, textLabel: TextLabel)
 
 	coolTypewrite.Typewrite(coolTypewrite.GetMood(textPool), textPool) 
 end
-
-local function DiedAnimation(deathGui)
-	for _, v in pairs(pl.PlayerGui:GetChildren()) do
-		if pl.PlayerGui.DeathGUI.MainFrame.CritFrame.Visible and v.Name == "PanicEffect" then continue end
-		if v.Name == "DeathGUI" or not v:IsA("ScreenGui") then continue end
-		v.Enabled = false
-	end
-
-	local ignoreSoundGroups = {"In-gameGui", "DeathSFX"}
-	for _, v in pairs(sns:GetChildren()) do
-		if v:IsA("SoundGroup") and not ignoreSoundGroups[v.Name] then
-			v.Volume = 0
-		end
-	end
-
-	local deathCause = pl.Character.CauseOfDeath.Value
-
-	local tableC = {
-		["TrailStatic"] = 80,
-		["GUIJump"] = 20,
-		["Blackout"] = 1
-	}
-	_static.new(200, 30, deathGui.MainFrame, tableC, { updateRate = 5 }):Play()
-
-	deathSfx:Play()
-	backgroundSfx:Play()
-	windBackground:Play()
-
-	deathGui.Enabled = true
-	deathGui.MainFrame.Visible = true
-
-	task.wait(2)
-
-	local staticEffect = ts:Create(backgroundSfx.ReverbSoundEffect, TweenInfo.new(40), { DryLevel = 8 })
-	staticEffect:Play()
-
-	Typewrite(deathCause, deathGui.MainFrame.TheCondemned)
-end
-
-pl.CharacterAppearanceLoaded:Connect(function(newChar)
-	char = newChar
-
-	backgroundSfx:Stop()
-	windBackground:Stop()
-
-	for _, v in sns:GetChildren() do
-		if v:IsA("SoundGroup") and v.Name ~= "In-gameGUI" then
-			v.Volume = 0.5
-		end
-	end
- 	sns.DeathSFX.Volume = 0
-
-	char:WaitForChild("Humanoid").Died:Once(function()
-		DiedAnimation(pl.PlayerGui.DeathGUI)
-	end)
-end)
 
 sg:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 sg:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
@@ -128,3 +74,6 @@ end
 print("finished preloading animations")
 
 controlsManager.UpdateControls(controlsManager.DefaultKeys)
+_binder.Subscribe("Death", function()
+	controlsManager.ClearUpConnections()
+end)

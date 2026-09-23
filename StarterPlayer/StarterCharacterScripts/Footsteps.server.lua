@@ -1,11 +1,14 @@
+local pls = game:GetService("Players")
 local sss = game:GetService("ServerScriptService")
 local rs = game:GetService("ReplicatedStorage")
 
 local _audio = require(sss.AudioEngine)
+local _animations = require(rs.Animations)
+
+local _walkState = require(sss.MovementServer.WalkStateManager)
 
 local hum = script.Parent.Humanoid
 
-local connection;
 local material = "Metal"
 
 local normalVolumeValues = {
@@ -26,7 +29,31 @@ local normalVolumeValues = {
     ["Splash"] = 0.7,
     ["Tile"] = 0.7,
     ["Wood"] = 0.7,
-    ["WoodPlanks"] = 0.7}
+    ["WoodPlanks"] = 0.7
+}
+
+local scuffsByMaterial = {
+    ["Brick"] = "Metal",
+    ["Cobblestone"] = "Metal",
+    ["Concrete"] = "Metal",
+    ["Corroded Metal"] = "Metal",
+    ["Diamond"] = "Metal",
+    ["Fabric"] = "Metal",
+    ["Foil"] = "Metal",
+    ["Granite"] = "Metal",
+    ["Grass"] = "Metal",
+    ["Ice"] = "Metal",
+    ["Marble"] = "Metal",
+    ["Metal"] = "Metal",
+    ["Pebble"] = "Metal",
+    ["Sand"] = "Metal",
+    ["Splash"] = "Metal",
+    ["Tile"] = "Metal",
+    ["Wood"] = "Metal",
+    ["WoodPlanks"] = "Metal"
+}
+
+local connects = {}
 
 local footstepBuffer = nil
 hum:GetPropertyChangedSignal("FloorMaterial"):Connect(function()
@@ -35,43 +62,100 @@ hum:GetPropertyChangedSignal("FloorMaterial"):Connect(function()
     if not normalVolumeValues[hum.FloorMaterial.Name] then material = "Metal" end
     if footstepBuffer then footstepBuffer:goAway() end
 
-    footstepBuffer = _audio.new(rs.Sounds.Movement.Footsteps, "Clown", 24, 5)
+    footstepBuffer = _audio.new(rs.Sounds.Movement.Footsteps, "Metal", 24, 10)
 end)
 
-local currentSide = "Right"
-local function doWhileRunning()
-    while hum.MoveDirection.Magnitude > 0 do
-        footstepBuffer:play(script.Parent[currentSide.. " Leg"] , normalVolumeValues[material] * (0.0375 * hum.WalkSpeed))
+local legAnims = {
+    _animations.GetAnimation("WalkFrontwardsRight"), _animations.GetAnimation("WalkFrontwardsLeft"), _animations.GetAnimation("WalkBackwardsRight"),
+	_animations.GetAnimation("WalkBackwardsLeft"), _animations.GetAnimation("WalkLeft"), _animations.GetAnimation("WalkRight"),
+    _animations.GetAnimation("RunRight"), _animations.GetAnimation("RunLeft"), _animations.GetAnimation("WalkFrontwardsRightCrouched"),
+    _animations.GetAnimation("WalkFrontwardsLeftCrouched"), _animations.GetAnimation("WalkBackwardsRightCrouched"),
+    _animations.GetAnimation("WalkBackwardsLeftCrouched"), _animations.GetAnimation("WalkLeftCrouched"),
+    _animations.GetAnimation("WalkRightCrouched"), _animations.GetAnimation("RunRightCrouched"), _animations.GetAnimation("RunLeftCrouched")}
 
-        if currentSide == "Right" then currentSide = "Left" else currentSide = "Right" end
-        local waitTime = math.clamp(0.115 / (0.02 * hum.WalkSpeed), 0.2, 0.9)
+local proneMoveAnims = {
+    _animations.GetAnimation("CrawlFrontwardsRight"), _animations.GetAnimation("CrawlFrontwardsLeft"),
+    _animations.GetAnimation("CrawlSidewaysRight"), _animations.GetAnimation("CrawlSidewaysLeft"),
+    _animations.GetAnimation("CrawlBackwardsRight"), _animations.GetAnimation("CrawlBackwardsLeft")}
 
-        task.wait(waitTime)
-    end
-end
+local lastAnimId = nil
+hum:GetPropertyChangedSignal("MoveDirection"):Connect(function()
+    local anims = hum.Animator:GetPlayingAnimationTracks()
+    if _walkState.IsProne(pls:GetPlayerFromCharacter(script.Parent)) then
+        for _, v in ipairs(anims) do
+            if v.Animation.AnimationId == lastAnimId then break end
+            if table.find(proneMoveAnims, v.Animation.AnimationId) then
+                lastAnimId = v.Animation.AnimationId
 
-hum.Running:Connect(function()
-    if not connection or coroutine.status(connection) == "dead" then
-        if connection then
-            if hum.MoveDirection.Magnitude < 0 then
                 task.spawn(function()
-                    footstepBuffer:play(script.Parent[currentSide.. " Leg"] , normalVolumeValues[material] * (0.0375 * hum.WalkSpeed))
-                    if currentSide == "Right" then currentSide = "Left" else currentSide = "Right" end
+                    local thoseToKill = {}
+                    for i, vv in ipairs(connects) do thoseToKill[i] = vv end
+                    task.wait(0.2)
+                    for _, vv in ipairs(thoseToKill) do vv:Disconnect() end
                 end)
+
+                connects[1] = v:GetMarkerReachedSignal("leftDown"):Connect(function()
+                    footstepBuffer:play(script.Parent["Left Leg"], 0.005)
+                    if math.random(0, 100) <= 20 then
+                        task.wait(math.random(50, 150) / 100)
+                        _audio.playOnce(rs.Sounds.Movement.FootstepScuffs, scuffsByMaterial[material].. "Scuff", script.Parent["Left Leg"], 0.02)
+                    end
+                    lastFoot = "Left"
+                end)
+
+                connects[2] = v:GetMarkerReachedSignal("leftShrug"):Connect(function()
+                    _audio.playOnce(rs.Sounds.Movement, "Crawling", script.Parent["Left Leg"], 0.14)
+                end)
+
+                connects[3] = v:GetMarkerReachedSignal("rightDown"):Connect(function()
+                    footstepBuffer:play(script.Parent["Right Leg"], 0.005)
+                    if math.random(0, 100) <= 20 then
+                        task.wait(math.random(50, 150) / 100)
+                        _audio.playOnce(rs.Sounds.Movement.FootstepScuffs, scuffsByMaterial[material].. "Scuff", script.Parent["Right Leg"], 0.02)
+                    end
+                    lastFoot = "Right"
+                end)
+
+                connects[4] = v:GetMarkerReachedSignal("rightShrug"):Connect(function()
+                    _audio.playOnce(rs.Sounds.Movement, "Crawling", script.Parent["Right Leg"], 0.14)
+                end)
+
+                break
             end
-            
-            coroutine.close(connection)
         end
+    else
+        for _, v in ipairs(anims) do
+            if v.Animation.AnimationId == lastAnimId then break end
+            if table.find(legAnims, v.Animation.AnimationId) then
+                lastAnimId = v.Animation.AnimationId
 
-        for _, v in ipairs(script.Parent["Right Leg"]:GetChildren()) do
-            if normalVolumeValues[v.Name] then v.Parent = script.Parent.HumanoidRootPart end
+                task.spawn(function()
+                    local thoseToKill = {}
+                    for i, vv in ipairs(connects) do thoseToKill[i] = vv end
+                    task.wait(0.2)
+                    for _, vv in ipairs(thoseToKill) do vv:Disconnect() end
+                end)
+
+                connects[1] = v:GetMarkerReachedSignal("leftStep"):Connect(function(loudness)
+                    footstepBuffer:play(script.Parent["Left Leg"], normalVolumeValues[material] * loudness)
+                    if math.random(0, 100) <= 4 then
+                        task.wait(math.random(50, 150) / 100)
+                        _audio.playOnce(rs.Sounds.Movement.FootstepScuffs, scuffsByMaterial[material].. "Scuff", script.Parent["Left Leg"], 0.07)
+                    end
+                    lastFoot = "Left"
+                end)
+
+                connects[2] = v:GetMarkerReachedSignal("rightStep"):Connect(function(loudness)
+                    footstepBuffer:play(script.Parent["Right Leg"], normalVolumeValues[material] * loudness)
+                    if math.random(0, 100) <= 4 then
+                        task.wait(math.random(50, 150) / 100)
+                        _audio.playOnce(rs.Sounds.Movement.FootstepScuffs, scuffsByMaterial[material].. "Scuff", script.Parent["Right Leg"], 0.07)
+                    end
+                    lastFoot = "Right"
+                end)
+
+                break
+            end
         end
-
-        for _, v in ipairs(script.Parent["Left Leg"]:GetChildren()) do
-            if normalVolumeValues[v.Name] then v.Parent = script.Parent.HumanoidRootPart end
-        end
-
-        connection = coroutine.create(doWhileRunning)
-        coroutine.resume(connection)
     end
 end)

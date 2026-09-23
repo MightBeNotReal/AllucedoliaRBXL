@@ -37,49 +37,54 @@ workspace.DescendantRemoving:Connect(function(descendant)
     if audio then table.remove(allAudios, audio) end
 end)
 
-rns.PostSimulation:Connect(function()
+rns.Heartbeat:Connect(function()
     for _, v in ipairs(allAudios) do
         if not v:IsA("Sound") then continue end
 
         if not v:FindFirstAncestorWhichIsA("BasePart") then print(v.Name) print(v.Parent.Name) continue end
         local dist = (camera.CFrame.Position - v:FindFirstAncestorWhichIsA("BasePart").Position).Magnitude
-        if dist > 34 and dist < 120 then
+        if dist > 30 and dist < 150 then
             if not soundsToChange[v] then
                 local oldVolume = v.Volume
 
                 effect:Clone().Parent = v
-                anotherEffect:Clone().Parent = v
                 distanceReverb:Clone().Parent = v
 
+                if not v:HasTag("DoNotDistort") then anotherEffect:Clone().Parent = v end
                 soundsToChange[v] = v:GetPropertyChangedSignal("Volume"):Connect(function()
                     if math.abs(v.Volume - oldVolume) > 0.1 then v:SetAttribute("BaseVolume", v.Volume) end
                 end)
             end
         else
             if soundsToChange[v] then
-                if dist < 10 then
+                if dist < 7 then
                     v.DistanceCompression:Destroy()
-                    v.DistanceDistortion:Destroy()
                     v.DistanceReverb:Destroy()
+
+                    if not v:HasTag("DoNotDistort") then v.DistanceDistortion:Destroy() end
 
                     soundsToChange[v]:Disconnect()
                     soundsToChange[v] = nil
                 else
-                    v.DistanceCompression.Attack = math.lerp(0, 0.12, dist / 35)
-                    v.DistanceCompression.Release = math.lerp(0, 0.12, dist / 35)
+                    if not v:HasTag("DoNotDistort") then
+                        v.DistanceCompression.Attack = math.lerp(0, 0.12, dist / 150)
+                        v.DistanceCompression.Release = math.lerp(0, 0.12, dist / 150)
 
-                    v.DistanceDistortion.Level = math.lerp(0, 0.24, dist / 35)
+                        v.DistanceDistortion.Level = math.lerp(0, 0.24, dist / 150)
+                    end
 
-                    v.DistanceReverb.DryLevel = math.lerp(0, -100, dist / 35)
-                    v.DistanceReverb.WetLevel = math.lerp(0, -4, dist / 35)
+                    v.DistanceReverb.DryLevel = math.lerp(0, -100, dist / 150)
+                    v.DistanceReverb.WetLevel = math.lerp(0, -4, dist / 150)
                 end
             end
         end
     end
 
     for i, _ in pairs(soundsToChange) do
-        local volume = i:GetAttribute("BaseVolume") + math.random(-100, 100) / 1000
-        i.Volume = volume
-        i.DistanceDistortion.Level = math.random(190, 290) / 1000
+        if not i:HasTag("DoNotDistort") then
+            local volume = i:GetAttribute("BaseVolume") + math.random(-99, 99) / 1000
+            i.Volume = volume
+            i.DistanceDistortion.Level = math.random(240, 260) / 1000
+        end
     end
 end)

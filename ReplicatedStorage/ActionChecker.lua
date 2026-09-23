@@ -79,7 +79,7 @@ module.IsBlocked = function(player: Player, priority: number, allowSame: boolean
     if rns:IsClient() then dict = module.CurrentBlocks end
 
     for _, v in pairs(dict) do
-        if v.blocksSame and not allowSame then
+        if not allowSame or v.blocksSame then
             if v.priority >= priority then return true end
         else
             if v.priority > priority then return true end
@@ -95,7 +95,7 @@ module.IsBlockedExcept = function(player: Player, priority: number, exception: s
 
     for _, v in pairs(dict) do
         if v.identifier == exception then continue end
-        if v.blocksSame and not allowSame then
+        if not allowSame or v.blocksSame then
             if v.priority >= priority then return true end
         else
             if v.priority > priority then return true end
@@ -111,7 +111,7 @@ module.IsBlockedExceptBatch = function(player: Player, priority: number, excepti
 
     for _, v in pairs(dict) do
         if table.find(exception, v.identifier) then continue end
-        if v.blocksSame and not allowSame then
+        if not allowSame or v.blocksSame then
             if v.priority >= priority then return true end
         else
             if v.priority > priority then return true end
@@ -138,6 +138,17 @@ module.HasBlockOfGroup = function(player: Player, group: string): boolean
 
     for _, v in pairs(dict) do
         if v.blockGroup == group then return true end
+    end
+
+    return false
+end
+
+module.HasBlockOfGroupAndName = function(player: Player, identifier: string, group: string): boolean
+    local dict = module.CurrentBlocks[player]
+    if rns:IsClient() then dict = module.CurrentBlocks end
+
+    for _, v in pairs(dict) do
+        if v.blockGroup == group and v.identifier == identifier then return true end
     end
 
     return false

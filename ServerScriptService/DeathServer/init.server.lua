@@ -5,7 +5,13 @@ local ts = game:GetService("TweenService")
 local ss = game:GetService("ServerStorage")
 
 local _walkState = require(sss.MovementServer.WalkStateManager)
---local _injuries = require(sss.InjuryServer.InjuryModule)
+local _injuries = require(sss.InjuryServer.InjuryModule)
+
+local _checker = require(rs.ActionChecker)
+
+local _config = require(sss.ServerConfig)
+
+local pickUpAble = { "WalkieTalkie", "Flashlight" }
 
 local playerIndex = 0
 pl.PlayerAdded:Connect(function(player)
@@ -21,13 +27,39 @@ pl.PlayerAdded:Connect(function(player)
 		local humanoid = character.Humanoid
 		humanoid.WalkSpeed = 16
 
-		local rig = ss.Rigs[require(data).CharacterGender.. "Rig"]:Clone()
+		if _walkState.SpeedDebuffs[player] then
+			for i, _ in pairs(_walkState.SpeedDebuffs[player]) do
+				_walkState.RemoveAdditionalSpeed(player, i)
+			end
+		end
+
+		task.spawn(function()
+			_walkState.PrepareRagdoll(player)
+			if _checker.CurrentBlocks[player] then _checker.RemoveBlock(player, "RAGDOLLED") end
+			print("Constructed ragdoll joints for ".. character.Name)
+		end)
+
+		task.spawn(function()
+			_injuries.newConsciousnessData(player, _config.DefaultMaxConsciousness, _config.ConsciousnessCritThreshold)
+		end)
+
+		local rig = ss.Rigs[require(player.PlayerData).CharacterGender.. "Rig"]:Clone()
 		for _, v in ipairs(rig.Welds:GetChildren()) do
 			local partToWeldToR = v.Weld.Value
 			local partToWeldToC = character:FindFirstChild(partToWeldToR.Name)
 			local motor6D = partToWeldToR:FindFirstChild(v.Name)
 			local c0 = motor6D.C0
 			local newCf = partToWeldToC.CFrame * c0
+
+			if table.find(pickUpAble, v.Name) then
+				local record = Instance.new("StringValue", v)
+				record.Name = "OwnerUsername"
+				record.Value = player.Name
+
+				local brokenRecord = Instance.new("BoolValue", v)
+				brokenRecord.Name = "IsBroken"
+				brokenRecord.Value = false
+			end
 
 			motor6D:Destroy()
 			v.CFrame = newCf
@@ -40,13 +72,18 @@ pl.PlayerAdded:Connect(function(player)
 
 			newMotor6D.C0 = c0
 
-			if v.Name == "Flashlight" then
-				local flashData = sss.InventoryServer.FlashlightData:Clone()
-				flashData.Parent = v
+			if v.Name == "Flashlight" or v.Name == "WalkieTalkie" then
+				if v.Name == "Flashlight" then
+					local flashData = sss.InventoryServer.FlashlightData:Clone()
+					flashData.Parent = v
 
-				v.LightsBlock.LightSurface.PlayerToHideFrom = player
+					v.LightsBlock.LightSurface.PlayerToHideFrom = player
+					table.insert(require(sss.MapServer.ItemList).MovingLightSurfaces,
+						{ v.LightsBlock.LightSurface, v.LightsBlock.Position, nil })
+				end
 
-				local gripMotor = rig["Right Arm"]:FindFirstChild("Flashlight")
+				local gripMotor = rig["Right Arm"]:FindFirstChild(v.Name)
+				local addGripMotor = rig["Left Arm"]:FindFirstChild(v.Name)
 
 				local newGripMotor = Instance.new("Motor6D")
 				newGripMotor.Enabled = false
@@ -56,71 +93,28 @@ pl.PlayerAdded:Connect(function(player)
 				newGripMotor.Part1 = v
 				newGripMotor.Parent = character["Right Arm"]
 
+				local additionalGripMotor = Instance.new("Motor6D")
+				additionalGripMotor.Enabled = false
+
+				additionalGripMotor.Name = v.Name
+				additionalGripMotor.Part0 = character["Left Arm"]
+				additionalGripMotor.Part1 = v
+				additionalGripMotor.Parent = character["Left Arm"]
+
 				newGripMotor.C0 = gripMotor.C0
+				newGripMotor.C1 = gripMotor.C1
+
+				additionalGripMotor.C0 = addGripMotor.C0
+				additionalGripMotor.C1 = addGripMotor.C1
 			end
 
 			v.Parent = character
-			v.Weld.Value = partToWeldToC
+			v.Weld:Destroy()
 		end
 
 		rig:Destroy()
-
 		humanoid.BreakJointsOnDeath = false
-		humanoid.Died:Once(function()
-			character.Torso:ApplyImpulse(Vector3.new(math.random(-100, 100), 250, math.random(-100, 100)))
-			for _, joint in pairs(character:GetDescendants()) do
-				if joint:IsA('Motor6D') then
-					local socket = Instance.new('BallSocketConstraint')
-					local a1 = Instance.new('Attachment')
-					local a2 = Instance.new('Attachment')
-					a1.Parent = joint.Part0
-					a2.Parent = joint.Part1
-
-					socket.Parent = joint.Parent
-
-					socket.Attachment0 = a1
-					socket.Attachment1 = a2
-
-					a1.CFrame = joint.C0
-					a2.CFrame = joint.C1
-
-					socket.LimitsEnabled = true
-					socket.TwistLimitsEnabled = true
-
-					joint:Destroy()
-				end
-			end
-		end)
 	end)
 
-	player:LoadCharacter()
-end)
-
-rs.RemoteEvents.Death.DeathAnimationPlayed.OnServerEvent:Connect(function(player)
-	local char = player.Character
-
-	player.Character.Archivable = false
-	player.Character = nil
-
-	char.Parent = workspace.Corpses
-
-	player:LoadCharacter()	
-
-	task.delay(4, function() _walkState.ChangeWalkSpeed(player, 16) end) --! TEMPORARY, REMOVE WHEN LOAD IN ANIMATION IS DONE
-
-	if char.Head:FindFirstChild("Information") then
-		local info = char.Head.Information
-		for _, v in info:GetDescendants() do
-			if v:IsA("Frame") and v.BackgroundTransparency ~= 1 then
-				ts:Create(v, TweenInfo.new(3, Enum.EasingStyle.Bounce, Enum.EasingDirection.In), { BackgroundTransparency = 1 }):Play()
-			elseif v:IsA("UIStroke") then
-				ts:Create(v, TweenInfo.new(3, Enum.EasingStyle.Bounce, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-			elseif v:IsA("TextLabel") then
-				ts:Create(v, TweenInfo.new(3, Enum.EasingStyle.Bounce, Enum.EasingDirection.In), { TextTransparency = 1 }):Play()
-			end
-		end
-
-		task.delay(3, function() info:Destroy() end)
-
-	end
+	player:LoadCharacterAsync()
 end)

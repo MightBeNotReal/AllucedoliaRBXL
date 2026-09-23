@@ -1,5 +1,4 @@
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 export type CameraTask = {
@@ -19,7 +18,7 @@ Manager.__index = Manager
 
 Manager.CurrentTasks = {}
 
-Manager.STANDART_FOV = 70
+Manager.STANDARD_FOV = 70
 
 Manager.AllowBaseCameraMovement = true
 Manager.MaxRotationSpeed = math.rad(500)
@@ -30,12 +29,12 @@ Manager.AllowCharacterMovement = true
 Manager.TurningAngle = 0.37
 Manager.AnimationTurningAngle = 1.4
 
+Manager.LastCFrameBeforeReset = CFrame.new()
+
 Manager.CURRENT_OWNER = "NONE"
 Manager.LAST_OWNER_RESET = os.clock()
 
 function Manager.new(FOVChange, Duration, TweenInfo): CameraTask
-    if not RunService:IsClient() then return end
-
     local self = setmetatable({
         FOVChange = FOVChange,
         Duration = Duration,
@@ -55,7 +54,8 @@ function Manager.TakeOwnership(ownerName: string)
     Manager.CURRENT_OWNER = ownerName
 end
 
-function Manager.GiveUpOwnership()
+function Manager.GiveUpOwnership(lastCframe)
+    Manager.LastCFrameBeforeReset = lastCframe
     Manager.CURRENT_OWNER = "NONE"
     Manager.LAST_OWNER_RESET = os.clock()
 
@@ -72,13 +72,6 @@ function Manager.GiveUpOwnership()
     workspace.Camera.CameraType = Enum.CameraType.Custom
 end
 
-function Manager.FindSimilarTask(fovChange): CameraTask
-    for _, v in ipairs(Manager.CurrentTasks) do
-        if v.FOVChange == fovChange then return v end
-    end
-    return nil
-end
-
 function Manager.SumFov(): number
     local sum = 0
     for _, v in ipairs(Manager.CurrentTasks) do
@@ -90,26 +83,20 @@ end
 function Manager.ClearAllTasks(): ()
     table.clear(Manager.CurrentTasks)
 
-    TweenService:Create(workspace.CurrentCamera, TweenInfo.new(2, Enum.EasingStyle.Circular), { FieldOfView = Manager.STANDART_FOV }):Play()
+    TweenService:Create(workspace.CurrentCamera, TweenInfo.new(2, Enum.EasingStyle.Circular), { FieldOfView = Manager.STANDARD_FOV }):Play()
 end
 
 function Manager:Play(): ()
-    if Manager.FindSimilarTask(self.FOVChange) == nil then
-        local index = #Manager.CurrentTasks+1
-        Manager.CurrentTasks[index] = self
+    local index = table.insert(Manager.CurrentTasks, self)
+    self.TableIndex = index
 
-        self.TableIndex = index
+    self.Tween = TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = Manager.STANDARD_FOV + Manager.SumFov() })
+    self.Tween:Play()
 
-        self.Tween = TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = Manager.STANDART_FOV + Manager.SumFov() })
-        self.Tween:Play()
-
-        self.DelayConnection = task.spawn(function()
-            task.wait(self.Duration)
-
-            table.remove(Manager.CurrentTasks, self.TableIndex)
-            TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = Manager.STANDART_FOV + Manager.SumFov() }):Play()
-        end)
-    end
+    self.DelayConnection = task.delay(self.Duration, function()
+        table.remove(Manager.CurrentTasks, self.TableIndex)
+        TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = Manager.STANDARD_FOV + Manager.SumFov() }):Play()
+    end)
 end
 
 function Manager:AdjustDuration(Duration: number): ()
@@ -120,16 +107,16 @@ function Manager:AdjustDuration(Duration: number): ()
         task.wait(Duration)
 
         table.remove(Manager.CurrentTasks, self.TableIndex)
-        TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = Manager.STANDART_FOV + Manager.SumFov() }):Play()
+        TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = Manager.STANDARD_FOV + Manager.SumFov() }):Play()
     end)
 end
 
-function Manager:AdjustChange(FOVChange: number): () 
+function Manager:AdjustChange(FOVChange: number): ()
     self.FOVChange = FOVChange
 
     self.Tween:Cancel()
 
-    self.Tween = TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = Manager.STANDART_FOV + Manager.SumFov() })
+    self.Tween = TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = Manager.STANDARD_FOV + Manager.SumFov() })
     self.Tween:Play()
 end
 
@@ -138,7 +125,7 @@ function Manager:Stop(): ()
     if self.DelayConnection ~= nil then task.cancel(self.DelayConnection) end
 
     table.remove(Manager.CurrentTasks, self.TableIndex)
-    TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = Manager.STANDART_FOV + Manager.SumFov() }):Play()
+    TweenService:Create(workspace.CurrentCamera, self.TweenInfo, { FieldOfView = Manager.STANDARD_FOV + Manager.SumFov() }):Play()
 end
 
 function Manager:ModifyTweenInfo(TweenInfo: TweenInfo): () self.TweenInfo = TweenInfo end

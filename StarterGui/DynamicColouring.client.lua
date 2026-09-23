@@ -1,11 +1,13 @@
-local rs = game:GetService("ReplicatedStorage")
 local rns = game:GetService("RunService")
+local rs = game:GetService("ReplicatedStorage")
 local cs = game:GetService("CollectionService")
 local ts = game:GetService("TweenService")
+local ls = game:GetService("Lighting")
 
 local camera = workspace.CurrentCamera
 
 local _light = require(rs.Utilities.LightDetectorModule)
+local _map = require(rs.MapModule)
 
 local colours = {
     ["BasicBackground"] = Color3.fromRGB(68, 68, 68),
@@ -18,19 +20,31 @@ local colours = {
 local darkerUiTheme = Color3.fromRGB(50, 50, 50)
 local brighterUiTheme = Color3.fromRGB(255, 255, 255)
 
+local inLightEffect = Instance.new("ColorCorrectionEffect", ls)
+inLightEffect.TintColor = Color3.fromRGB(255, 255, 255)
+inLightEffect.Enabled = true
+
 rns.RenderStepped:Connect(function(dt)
-    local lightDiff = _light.DetectLightAtPoint(camera.CFrame.Position)
+    if _map.CurrentRoom == "NONE" then return end
+    local lightDiff = _light.DetectLightAtPoint(camera.CFrame.Position, _map.CurrentRoom)
 
     local precomputedColours = {}
     for i, v in pairs(colours) do
         if lightDiff.InLight then
+            ts:Create(inLightEffect, TweenInfo.new(0.4), { Brightness = 0.12 }):Play()
+            ts:Create(ls, TweenInfo.new(0.4), { Ambient = Color3.fromRGB(0, 0, 0) }):Play()
+
             local lightColour = brighterUiTheme
             for _, vv: Light in ipairs(lightDiff.Lights) do
+                inLightEffect.TintColor = inLightEffect.TintColor:Lerp(vv.Color, 0.4)
                 lightColour = lightColour:Lerp(vv.Color, 0.2)
             end
 
             precomputedColours[i] = v:Lerp(lightColour, lightDiff.LightLevel / 70)
         else
+            ts:Create(inLightEffect, TweenInfo.new(0.4), { Brightness = 0, TintColor = Color3.fromRGB(255, 255, 255) }):Play()
+            ts:Create(ls, TweenInfo.new(0.4), { Ambient = Color3.fromRGB(37, 37, 37) }):Play()
+
             precomputedColours[i] = v:Lerp(darkerUiTheme, 0.2)
         end
     end

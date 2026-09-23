@@ -48,11 +48,36 @@ local lastCachedWavelength = "120.000"
 local radioWvLabelGui = pl.PlayerGui.ChatGUI.LiterallyWavelengthLabel
 
 _controls.CreateConnection("RADIO", "RADIO", _controls.InputTypes["Began"])
-_controls.CreateConnection("USE_ITEM", "RADIO", _controls.InputTypes["Began"])
+_controls.CreateConnection("USE_ITEM", "RADIO", _controls.InputTypes["Hold"])
 
 _valueBinder.Subscribe("RadioTurned", function(turned)
 	sending = turned
 	if not turned then rs.RemoteEvents.Radio.UpdateRetranslatedSounds:FireServer({}) end
+end)
+
+_valueBinder.Subscribe("AdditionalRadio", function(state)
+	if state then
+		radioWvLabelGui.Wavelength.TextTransparency = 1
+		radioWvLabelGui.Visible = true
+		flickerLerp(radioWvLabelGui.Wavelength, "TextTransparency", 1, 0, 0.7)
+
+		task.spawn(function()
+			while radioWvLabelGui.Visible do
+				local actuallWv = lastCachedWavelength:gsub("%.", "") + math.random(-200, 200)
+				actuallWv = tostring(actuallWv)
+				actuallWv = actuallWv:sub(1, #actuallWv - 3).. ".".. actuallWv:sub(#actuallWv - 2)
+
+				radioWvLabelGui.Wavelength.Text = actuallWv
+				task.wait(0.1)
+			end
+		end)
+	else
+		flickerLerp(radioWvLabelGui.Wavelength, "TextTransparency", 0, 1, 0.7)
+		task.delay(0.7, function()
+			radioWvLabelGui.Visible = false
+			radioWvLabelGui.Wavelength.TextTransparency = 0
+		end)
+	end
 end)
 
 _valueBinder.Subscribe("RadioPulledOut", function()
@@ -77,7 +102,12 @@ _valueBinder.Subscribe("RadioPulledOut", function()
 		if _checker.IsBlockedExceptBatch(nil, 2, {"RadioPulledOut", "Crouching"}, false) then return end
 		if not _checker.HasBlock(nil, "RadioPulledOut") then return end
 
-		_checker.AddBlock(nil, "AimingAnimationRight", 0, "CLIENT", false)
+		task.delay(0.2, function()
+			if not _checker.HasBlock(nil, "Discarding") then
+				_checker.AddBlock(nil, "AimingAnimationRight", 0, "CLIENT", false)
+				_checker.AddBlock(nil, "BodyAim", 0, "CLIENT", false)
+			end
+		end)
 
 		local startTime = tick()
 		local duration = 0.4
@@ -98,6 +128,7 @@ _valueBinder.Subscribe("RadioPulledOut", function()
 		_camera.new(1.5, 0.3, TweenInfo.new(0.4)):Play()
 	end, function()
 		_checker.RemoveBlock(nil, "AimingAnimationRight")
+		_checker.RemoveBlock(nil, "BodyAim")
 	end)
 
 	_controls.CreateConnection("ALT_INTERACT", "RADIO", _controls.InputTypes["Began"])
@@ -121,11 +152,39 @@ _valueBinder.Subscribe("RadioPulledBack", function()
 	end)
 
 	_controls.ClearUpConnectsByOwner("RADIO")
+
 	_controls.CreateConnection("RADIO", "RADIO", _controls.InputTypes["Began"])
-	_controls.CreateConnection("USE_ITEM", "RADIO", _controls.InputTypes["Began"])
+	_controls.CreateConnection("USE_ITEM", "RADIO", _controls.InputTypes["Hold"])
 end)
 
-_valueBinder.Subscribe("RadioThrownOut", function()
+_valueBinder.Subscribe("RadioThrownOut", function(walkieTalkie, throwStrength)
+	_controls.ClearUpConnectsByOwner("RADIO")
+
+	local char = pl.Character
+
+	char["Torso"].WalkieTalkie.Part1 = nil
+	char["Torso"].WalkieTalkie.Enabled = false
+	char["Right Arm"].WalkieTalkie.Part1 = nil
+	char["Right Arm"].WalkieTalkie.Enabled = false
+	char["Left Arm"].WalkieTalkie.Part1 = nil
+	char["Left Arm"].WalkieTalkie.Enabled = false
+
+	if throwStrength >= 0.38 then
+		walkieTalkie:ApplyImpulse(
+			((pl.Character.HumanoidRootPart.CFrame.LookVector * 17 * throwStrength)
+			+ Vector3.new(0, 8 * throwStrength, 0)) * 3)
+		walkieTalkie:ApplyAngularImpulse(walkieTalkie.CFrame.UpVector * 24)
+		walkieTalkie:ApplyAngularImpulse(walkieTalkie.CFrame.RightVector * 9)
+		walkieTalkie:ApplyAngularImpulse(walkieTalkie.CFrame.LookVector * 9)
+	else
+		walkieTalkie:ApplyImpulse(
+			((pl.Character.HumanoidRootPart.CFrame.LookVector * 15 * throwStrength)
+			+ Vector3.new(0, 12 * throwStrength, 0)) * 2)
+		walkieTalkie:ApplyAngularImpulse(walkieTalkie.CFrame.UpVector * 6)
+		walkieTalkie:ApplyAngularImpulse(walkieTalkie.CFrame.RightVector * 6)
+		walkieTalkie:ApplyAngularImpulse(walkieTalkie.CFrame.LookVector * 6)
+	end
+
 	local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
 		camera.CFrame = camera.CFrame * cfShake
 	end)
@@ -150,18 +209,28 @@ _valueBinder.Subscribe("RadioThrownOut", function()
 	end)
 
 	_checker.RemoveBlock(nil, "AimingAnimationRight")
+	_checker.RemoveBlock(nil, "BodyAim")
 
 	flickerLerp(radioWvLabelGui.Wavelength, "TextTransparency", 0, 1, 0.7)
 	task.delay(0.5, function()
 		radioWvLabelGui.Visible = false
 		radioWvLabelGui.Wavelength.TextTransparency = 0
 	end)
-
-	_controls.ClearUpConnectsByOwner("RADIO")
 end)
 
-_valueBinder.Subscribe("RadioDiscarded", function()
+_valueBinder.Subscribe("RadioDiscarded", function(radio)
 	_controls.ClearUpConnectsByOwner("RADIO")
+
+	local char = pl.Character
+
+	char["Torso"].WalkieTalkie.Part1 = nil
+	char["Torso"].WalkieTalkie.Enabled = false
+	char["Right Arm"].WalkieTalkie.Part1 = nil
+	char["Right Arm"].WalkieTalkie.Enabled = false
+	char["Left Arm"].WalkieTalkie.Part1 = nil
+	char["Left Arm"].WalkieTalkie.Enabled = false
+
+	radio:ApplyImpulse(char.HumanoidRootPart.CFrame.LookVector * -15 + Vector3.new(0, 6, 0))
 
     local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
 		camera.CFrame = camera.CFrame * cfShake
@@ -204,8 +273,9 @@ _valueBinder.Subscribe("RadioDiscarded", function()
 	return lastCachedWavelength
 end)
 
-_valueBinder.Subscribe("MakeAThought", function(message, totalT, style)
-	_thoughts.new(message, totalT):play(style)
+_valueBinder.Subscribe("RadioPickedUp", function()
+	_controls.CreateConnection("RADIO", "RADIO", _controls.InputTypes["Began"])
+	_controls.CreateConnection("USE_ITEM", "RADIO", _controls.InputTypes["Hold"])
 end)
 
 local mouseSensitivityWv = 800
@@ -222,7 +292,8 @@ local function playKnobAnim(reverse)
 	if not knobAnim then
 		knobAnim = _animation.new(_animList.GetAnimation("ChoosingWavelengthActive"), pl.Character.Humanoid.Animator, {
 			eventCallback = _animation.AnimationEvents.Stopped,
-			responseCallback = function() knobAnim = nil end
+			responseCallback = function() knobAnim = nil end,
+			priority = Enum.AnimationPriority.Action3
 		})
 		knobAnim:Play(0.24, nil, reverse)
 	end
@@ -239,7 +310,7 @@ _valueBinder.Subscribe("YouCanDoTheWavelengthAnimNow", function(args)
 	wavelengthToCompare = tonumber(wavelengthToCompare)
 
 	task.spawn(function()
-		ts:Create(radioWvLabelGui.Wavelength, TweenInfo.new(0.7), { Position = UDim2.fromScale(-0.28, 0.84) }):Play()
+		ts:Create(radioWvLabelGui.Wavelength, TweenInfo.new(0.7), { Position = UDim2.fromScale(-0.25, 0.94) }):Play()
 
 		local transparencyValues = {}
 		for _, v in pairs(radioWvGui:GetDescendants()) do
@@ -332,7 +403,7 @@ rs.RemoteEvents.Radio.ChangeWavelengthEvent.OnClientInvoke = function()
 	mousebwConnect:Disconnect()
 
 	task.spawn(function()
-		ts:Create(radioWvLabelGui.Wavelength, TweenInfo.new(0.7), { Position = UDim2.fromScale(-0.261, 0.826) }):Play()
+		ts:Create(radioWvLabelGui.Wavelength, TweenInfo.new(0.7), { Position = UDim2.fromScale(-0.261, 0.83) }):Play()
 
 		for _, v in pairs(radioWvGui:GetDescendants()) do
 			if v.Name == "UIListLayout" then continue end
@@ -484,6 +555,8 @@ workspace.DescendantRemoving:Connect(function(child)
 end)
 
 rns.Heartbeat:Connect(function(deltaTime)
+	if not pl.Character then return end
+
 	local walkieTalkie = pl.Character:FindFirstChild("WalkieTalkie")
 	if not walkieTalkie then return end
 

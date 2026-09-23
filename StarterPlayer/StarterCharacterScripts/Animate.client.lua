@@ -1,1018 +1,812 @@
-local uis = game:GetService("UserInputService")
 local rns = game:GetService("RunService")
-local ts = game:GetService("TweenService")
 local rs = game:GetService("ReplicatedStorage")
 
-local preloader = game:GetService("ContentProvider")
-
-local Figure = script.Parent
-local Humanoid = Figure:WaitForChild("Humanoid") :: Humanoid
-local hrp = Figure.HumanoidRootPart
-
-local _camera = require(script.Parent:WaitForChild("MovementClient").CameraManager)
-
-local lastAnim = ""
-local lastIdx = 0
-local lastAnimTick = 0
-
-local currentAnimInstance: Animation = nil
-local currentAnimTrack: AnimationTrack = nil
-local currentAnimKeyframeHandler = nil
-
-local currentToolAnimInst: Animation = nil
-local currentToolAnimTrack: AnimationTrack = nil
-local currentTool = nil
-
-local currentStrafeAnimInst: Animation = nil
-local currentStrafeTrack: AnimationTrack = nil
+local char = script.Parent
+local hum = char:FindFirstChildWhichIsA("Humanoid")
+local animator = hum.Animator
 
 local _binder = require(rs.ValueBinder)
-local isCrouching = false
-
+local _checker = require(rs.ActionChecker)
 local _animations = require(rs.Animations)
 
-local animNames = {
-	idle = 	{
-		        { id = "rbxassetid://102589776866126", weight = 20 },
-				{ id = "rbxassetid://92876541984160", weight = 10 },
-				{ id = "rbxassetid://121471317635604", weight = 14 },
-				{ id = "rbxassetid://73256303743378", weight = 5 },
-				{ id = "rbxassetid://101736146642258", weight = 5, special = true, breakout = "rbxassetid://92576716611428" },
+local contentProvider = game:GetService("ContentProvider")
 
-				baseSpeed = 0,
+local isCrouching = false
 
-				transitionTime = 0.7,
-				stopsAllAnimations = true,
-			},
-	idleC = {
-				{ id = "rbxassetid://93535080087572", weight = 10 },
-				{ id = "rbxassetid://97326003128324", weight = 10 },
-				{ id = "rbxassetid://125464866116625", weight = 4, special = true, breakout = "rbxassetid://80805674101449" },
-
-				baseSpeed = 0,
-
-				transitionTime = 0.4,
-				stopsAllAnimations = true,
-			},
-	walk = 	{
-		        { id = "rbxassetid://87432220688072", weight = 10 },
-
-				strafing = true,
-				canStrafeTo = { "sideR", "sideL" },
-
-				baseSpeed = 14,
-
-				stopsAllAnimations = false,
-	        },
-	walkC = {
-				{ id = "rbxassetid://116697082261903", weight = 10, speed = 0.87 },
-
-				strafing = true,
-				canStrafeTo = { "sideRC", "sideLC" },
-
-				baseSpeed = 10,
-
-				stopsAllAnimations = false,
-			},
-	sideR = {
-		        { id = "rbxassetid://112041248275251", weight = 10, speed = 0.75 },
-
-          		strafing = true,
-          		canStrafeTo = { "walk", "backw" },
-
-				baseSpeed = 10,
-
-				stopsAllAnimations = false,
-	        },
-	sideL = {
-		        { id = "rbxassetid://123215423427424", weight = 10, speed = 0.75 },
-
-				strafing = true,
-				canStrafeTo = { "walk", "backw" },
-
-				baseSpeed = 10,
-
-				stopsAllAnimations = false,
-	        },
-	sideRC ={
-		        { id = "rbxassetid://104666471908415", weight = 10, speed = 0.67 },
-
-          		strafing = true,
-          		canStrafeTo = { "walkC", "backwC" },
-
-				baseSpeed = 10,
-
-				stopsAllAnimations = false,
-	        },
-	sideLC ={
-		        { id = "rbxassetid://89912891569657", weight = 10, speed = 0.67 },
-
-				strafing = true,
-				canStrafeTo = { "walkC", "backwC" },
-
-				baseSpeed = 10,
-
-				stopsAllAnimations = false,
-	        },
-	backw = {
-		        { id = "rbxassetid://116416462715132", weight = 10, speed = 0.75 },
-
-				strafing = true,
-				canStrafeTo = { "sideR", "sideL" },
-
-				baseSpeed = 10,
-
-				stopsAllAnimations = false,
-	        },
-	backwC ={
-		        { id = "rbxassetid://109076506686413", weight = 10, speed = 0.88 },
-
-				strafing = true,
-				canStrafeTo = { "sideRC", "sideLC" },
-
-				baseSpeed = 10,
-
-				stopsAllAnimations = false,
-	        },
-	runr =  {
-		        { id = "rbxassetid://127046410605854", weight = 10, speed = 2.2 },
-
-				baseSpeed = 28,
-
-				stopsAllAnimations = true,
-	        },
-	runrC = {
-		        { id = "rbxassetid://130720639601155", weight = 10, speed = 1.7 },
-
-				baseSpeed = 18,
-
-				stopsAllAnimations = true,
-	        },
-	leanS = {
-				{ id = "rbxassetid://98422399315778", weight = 10, special = true, speed = 0.87 },
-				{ id = "rbxassetid://108111892886638", weight = 4, special = true, speed = 0.87 },
-
-				baseSpeed = 0,
-
-				stopsAllAnimations = true,
-			},
+local idleAnims = {
+	["standing"] = {
+		{
+			id = _animations.GetAnimation("IdleStanding"),
+		},
+		{
+			id = _animations.GetAnimation("IdleStandingArms"),
+		},
+		{
+			id = _animations.GetAnimation("IdleStandingArmsBehind"),
+		},
+	},
+	["walking"] = {
+		{
+			id = _animations.GetAnimation("IdleWalkingArmsFree"),
+			speed = 17.5
+		},
+		{
+			id = _animations.GetAnimation("IdleWalkingBothArms"),
+			speed = 17.5
+		},
+		{
+			id = _animations.GetAnimation("IdleWalking"),
+			speed = 17.5
+		},
+	},
+	["running"] = {
+		{
+			id = _animations.GetAnimation("IdleRunning"),
+			speed = 16
+		},
+	},
+	["sideStepping"] = {
+		{
+			id = _animations.GetAnimation("IdleSidestepping"),
+			speed = 22
+		},
+	},
+	["backtrack"] = {
+		{
+			id = _animations.GetAnimation("IdleBacktracking"),
+			speed = 19
+		},
+	},
+	["prone"] = {
+		{
+			id = _animations.GetAnimation("IdleProne"),
+			speed = 8
+		},
+		{
+			id = _animations.GetAnimation("IdleProneArms"),
+			speed = 8
+		},
+	}
 }
 
-local toolAnimNames = {
-	-- radio
-	radiorunr = {
-				{ id = _animations.GetAnimation("RadioRun"), weight = 10, speed = 2.2 },
+for _, v in pairs(idleAnims) do
+	for _, vv in pairs(v) do
+		vv.anim = Instance.new("Animation")
+		vv.anim.AnimationId = vv.id
 
-				stopsAllAnimations = false,
-			},
-	radiorunrC = {
-				{ id = _animations.GetAnimation("RadioRun"), weight = 10, speed = 1.7 },
-
-				stopsAllAnimations = false,
-			},
-	radioidleoff = {
-				{ id = _animations.GetAnimation("RadioOffIdle"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-		    },
-	radioidleCoff = {
-				{ id = _animations.GetAnimation("RadioOffIdle"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-		    },
-	radioidleon = {
-				{ id = _animations.GetAnimation("RadioOnIdle"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	radioidleCon = {
-				{ id = _animations.GetAnimation("RadioOnIdle"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	radiowalk = {
-				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.8 },
-
-				stopsAllAnimations = false,
-			},
-	radiowalkC = {
-				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.6 },
-
-				stopsAllAnimations = false,
-			},
-	radiobackw = {
-				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.7 },
-
-				stopsAllAnimations = false,
-			},
-	radiobackwC = {
-				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.4 },
-
-				stopsAllAnimations = false,
-			},
-	radiosideR = {
-				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.7 },
-
-				stopsAllAnimations = false,
-			},
-	radiosideRC = {
-				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.4 },
-
-				stopsAllAnimations = false,
-			},
-	radiosideL = {
-				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.7 },
-
-				stopsAllAnimations = false,
-			},
-	radiosideLC = {
-				{ id = _animations.GetAnimation("RadioWalk"), weight = 10, speed = 0.4 },
-
-				stopsAllAnimations = false,
-			},
-	-- flashlight
-	flashlightrunroff = {
-				{ id = _animations.GetAnimation("FlashlightOffRun"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightrunron = {
-				{ id = _animations.GetAnimation("FlashlightOnRun"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightrunrCoff = {
-				{ id = _animations.GetAnimation("FlashlightOffRun"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightrunrCon = {
-				{ id = _animations.GetAnimation("FlashlightOnRun"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightidleoff = {
-				{ id = _animations.GetAnimation("FlashlightOffIdle"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-		    },
-	flashlightidleon = {
-				{ id = _animations.GetAnimation("FlashlightOnIdle"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightidleCoff = {
-				{ id = _animations.GetAnimation("FlashlightOffIdle"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-		    },
-	flashlightidleCon = {
-				{ id = _animations.GetAnimation("FlashlightOnIdle"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightwalkoff = {
-				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightwalkon = {
-				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightwalkCoff = {
-				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightwalkCon = {
-				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightbackwoff = {
-				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightbackwon = {
-				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightbackwCoff = {
-				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightbackwCon = {
-				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightsideRoff = {
-				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightsideRon = {
-				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightsideRCoff = {
-				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightsideRCon = {
-				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightsideLoff = {
-				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightsideLon = {
-				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightsideLCoff = {
-				{ id = _animations.GetAnimation("FlashlightOffWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-	flashlightsideLCon = {
-				{ id = _animations.GetAnimation("FlashlightOnWalk"), weight = 10, speed = 1 },
-
-				stopsAllAnimations = false,
-			},
-}
-
-local nonuniqueAnimsSinceLastSpecial = 0
-local nonuniqueAnimReqForASpecial = 4
-
-local animator = Humanoid:FindFirstChildOfClass("Animator")
-if animator then
-	local animTracks = animator:GetPlayingAnimationTracks()
-	for _, track in ipairs(animTracks) do
-		track:Stop(0)
-		track:Destroy()
+		task.spawn(function() contentProvider:PreloadAsync({vv.anim}) end)
 	end
 end
 
-for i, v in pairs(animNames) do
-	local totalWeight = 0
-	for _, vv in v do
-		if typeof(vv) ~= "table" or not vv.weight then continue end
-
-		totalWeight += vv.weight
-
-		local anim = Instance.new("Animation")
-		anim.AnimationId = vv.id
-
-		task.spawn(function() preloader:PreloadAsync({anim}) end)
-
-		if vv.breakout then
-			local breakoutAnim = Instance.new("Animation")
-			breakoutAnim.AnimationId = vv.breakout
-
-			task.spawn(function()
-				preloader:PreloadAsync({breakoutAnim})
-				breakoutAnim:Destroy()
-			end)
-		end
-
-		vv.anim = anim
-	end
-
-	if totalWeight == 0 then error("No animations in.. ".. i) end
-	v.totalWeight = totalWeight
-end
-
-for i, v in pairs(toolAnimNames) do
-	local totalWeight = 0
-	for _, vv in v do
-		if typeof(vv) ~= "table" or not vv.weight then continue end
-
-		totalWeight += vv.weight
-
-		local anim = Instance.new("Animation")
-		anim.AnimationId = vv.id
-
-		task.spawn(function() preloader:PreloadAsync({anim}) end)
-
-		vv.anim = anim
-	end
-
-	if totalWeight == 0 then error("No tool animations in.. ".. i) end
-	v.totalWeight = totalWeight
-end
-
-local camera = workspace.CurrentCamera
-local specialAnimations = {
-	-- idle special animation
-	[animNames.idle[5].id] = function()
-		_camera.TakeOwnership("IdleAnimator")
-		camera.CameraType = Enum.CameraType.Scriptable
-
-		_camera.AllowCharacterMovement = false
-
-		local connect;
-		local tween = ts:Create(camera, TweenInfo.new(0.4), { CFrame = Figure.CameraPart.CFrame })
-		tween:Play()
-
-		task.spawn(function()
-			local length = currentAnimTrack.Length
-			local startOfWaitTime = tick()
-			currentAnimTrack.Stopped:Wait()
-
-			tween:Cancel()
-			task.cancel(connect)
-
-			local timeInAnim = tick() - startOfWaitTime
-			rns:UnbindFromRenderStep("CameraFollow")
-
-			local anim = Instance.new("Animation")
-			anim.AnimationId = animNames.idle[5].breakout
-
-			if timeInAnim < length - 0.4 then
-				local breakOutTrack = animator:LoadAnimation(anim)
-				breakOutTrack.Priority = Enum.AnimationPriority.Idle
-
-				breakOutTrack:Play(0.2)
-
-				breakOutTrack.Stopped:Once(function()
-					anim:Destroy()
-					breakOutTrack:Destroy()
-				end)
-			end
-
-			_camera.GiveUpOwnership()
-		end)
-
-		connect = task.spawn(function()
-			task.wait(0.4)
-			local currentCamCFrame = Figure.CameraPart.CFrame
-			local wobbleTime = 0
-			rns:BindToRenderStep("CameraFollow", Enum.RenderPriority.Camera.Value, function()
-				wobbleTime += 0.034
-
-				local wobble = CFrame.Angles(0, 0, math.sin(wobbleTime) * 0.02)
-				local baseCFrame = Figure.CameraPart.CFrame
-				local target = baseCFrame * wobble
-
-				currentCamCFrame = currentCamCFrame:Lerp(target, 0.15)
-				camera.CFrame = currentCamCFrame
-			end)
-		end)
-	end,
-	[animNames.idleC[3].id] = function()
-		_camera.TakeOwnership("IdleAnimator")
-		camera.CameraType = Enum.CameraType.Scriptable
-
-		_camera.AllowCharacterMovement = false
-
-		local connect;
-		local tween = ts:Create(camera, TweenInfo.new(0.4), { CFrame = Figure.CameraPart.CFrame })
-		tween:Play()
-
-		currentAnimTrack.Stopped:Once(function()
-			rns:UnbindFromRenderStep("CameraFollow")
-
-			tween:Cancel()
-			task.cancel(connect)
-
-			local anim = Instance.new("Animation")
-			anim.AnimationId = animNames.idleC[3].breakout
-
-			local breakOutTrack = animator:LoadAnimation(anim)
-			breakOutTrack.Priority = Enum.AnimationPriority.Action
-
-			breakOutTrack:Play(0)
-
-			breakOutTrack.Stopped:Once(function()
-				anim:Destroy()
-				breakOutTrack:Destroy()
-			end)
-
-			_camera.GiveUpOwnership()
-		end)
-
-		connect = task.spawn(function()
-			local maxAngle = math.rad(12)
-
-			local screenSize = camera.ViewportSize
-			local center = screenSize / 2
-
-			local currentCamCFrame = Figure.CameraPart.CFrame
-			local wobbleTime = 0
-
-			rns:BindToRenderStep("CameraFollow", Enum.RenderPriority.Camera.Value, function()
-				local mousePos = uis:GetMouseLocation()
-				local delta = (mousePos - center) / center
-
-				delta = Vector2.new(math.clamp(delta.X, -1, 1), math.clamp(delta.Y, -1, 1))
-
-				local angleX = delta.Y * maxAngle
-				local angleY = delta.X * maxAngle
-
-				local baseCFrame = Figure.CameraPart.CFrame
-				local offsetCFrame = CFrame.Angles(-angleX, -angleY, 0)
-
-				wobbleTime += 0.014
-
-				local wobble = CFrame.Angles(0, 0, math.sin(wobbleTime) * 0.02)
-				local target = baseCFrame * offsetCFrame * wobble
-
-				currentCamCFrame = currentCamCFrame:Lerp(target, 0.15)
-				camera.CFrame = currentCamCFrame
-			end)
-		end)
-	end,
-	[animNames.leanS[1].id] = function()
-		_camera.TakeOwnership("IdleAnimator")
-		camera.CameraType = Enum.CameraType.Scriptable
-
-		_camera.AllowCharacterMovement = false
-
-		local connect;
-		currentAnimTrack.Stopped:Once(function()
-			task.cancel(connect)
-
-			if currentAnimInstance ~= animNames["leanS"][1].anim or currentAnimInstance ~= animNames["leanS"][2].anim then
-				rns:UnbindFromRenderStep("CameraFollow")
-				_camera.GiveUpOwnership()
-
-				Figure.Head.CanCollide = true
-				Figure["Left Leg"].CanCollide = true
-			else
-				task.delay(0.4, function()
-					rns:UnbindFromRenderStep("CameraFollow")
-				end)
-			end
-		end)
-
-		connect = task.spawn(function()
-			local maxAngle = math.rad(30)
-
-			local screenSize = camera.ViewportSize
-			local center = screenSize / 2
-
-			local currentCamCFrame = Figure.CameraPart.CFrame
-			local wobbleTime = 0
-
-			rns:BindToRenderStep("CameraFollow", Enum.RenderPriority.Camera.Value, function()
-				local mousePos = uis:GetMouseLocation()
-				local delta = (mousePos - center) / center
-
-				delta = Vector2.new(math.clamp(delta.X, -1, 1), math.clamp(delta.Y, -1, 1))
-
-				local angleX = delta.Y * maxAngle
-				local angleY = delta.X * maxAngle
-
-				local baseCFrame = Figure.CameraPart.CFrame
-				local offsetCFrame = CFrame.Angles(-angleX, -angleY, 0)
-
-				wobbleTime += 0.014
-
-				local wobble = CFrame.Angles(0, 0, math.sin(wobbleTime) * 0.02)
-				local target = baseCFrame * offsetCFrame * wobble
-
-				currentCamCFrame = currentCamCFrame:Lerp(target, 0.12)
-				camera.CFrame = currentCamCFrame
-			end)
-		end)
-	end,
-	[animNames.leanS[2].id] = function()
-		_camera.TakeOwnership("IdleAnimator")
-		camera.CameraType = Enum.CameraType.Scriptable
-
-		_camera.AllowCharacterMovement = false
-
-		local connect;
-		currentAnimTrack.Stopped:Once(function()
-			task.cancel(connect)
-
-			if currentAnimInstance ~= animNames["leanS"][1].anim or currentAnimInstance ~= animNames["leanS"][2].anim then
-				rns:UnbindFromRenderStep("CameraFollow")
-				_camera.GiveUpOwnership()
-
-				Figure.Head.CanCollide = true
-				Figure["Left Leg"].CanCollide = true
-			else
-				task.delay(0.4, function()
-					rns:UnbindFromRenderStep("CameraFollow")
-				end)
-			end
-		end)
-
-		connect = task.spawn(function()
-			local maxAngle = math.rad(30)
-
-			local screenSize = camera.ViewportSize
-			local center = screenSize / 2
-
-			local currentCamCFrame = Figure.CameraPart.CFrame
-			local wobbleTime = 0
-
-			rns:BindToRenderStep("CameraFollow", Enum.RenderPriority.Camera.Value, function()
-				local mousePos = uis:GetMouseLocation()
-				local delta = (mousePos - center) / center
-
-				delta = Vector2.new(math.clamp(delta.X, -1, 1), math.clamp(delta.Y, -1, 1))
-
-				local angleX = delta.Y * maxAngle
-				local angleY = delta.X * maxAngle
-
-				local baseCFrame = Figure.CameraPart.CFrame
-				local offsetCFrame = CFrame.Angles(-angleX, -angleY, 0)
-
-				wobbleTime += 0.014
-
-				local wobble = CFrame.Angles(0, 0, math.sin(wobbleTime) * 0.02)
-				local target = baseCFrame * offsetCFrame * wobble
-
-				currentCamCFrame = currentCamCFrame:Lerp(target, 0.12)
-				camera.CFrame = currentCamCFrame
-			end)
-		end)
-	end
+local legAnims = {
+	["walkFrontRight"] = {
+		id = _animations.GetAnimation("WalkFrontwardsRight"),
+		speed = 14
+	},
+	["walkFrontLeft"] = {
+		id = _animations.GetAnimation("WalkFrontwardsLeft"),
+		speed = 14
+	},
+	["walkBackRight"] = {
+		id = _animations.GetAnimation("WalkBackwardsRight"),
+		speed = 14
+	},
+	["walkBackLeft"] = {
+		id = _animations.GetAnimation("WalkBackwardsLeft"),
+		speed = 14
+	},
+	["walkLeft"] = {
+		id = _animations.GetAnimation("WalkLeft"),
+		speed = 11.5
+	},
+	["walkRight"] = {
+		id = _animations.GetAnimation("WalkRight"),
+		speed = 11.5
+	},
+	["runRight"] = {
+		id = _animations.GetAnimation("RunRight"),
+		speed = 15.5
+	},
+	["runLeft"] = {
+		id = _animations.GetAnimation("RunLeft"),
+		speed = 15.5
+	},
 }
 
-local leanTween;
+for _, v in pairs(legAnims) do
+	v.anim = Instance.new("Animation")
+	v.anim.AnimationId = v.id
+
+	task.spawn(function() contentProvider:PreloadAsync({v.anim}) end)
+end
+
+local toolAnimations = {
+	["idleflashlighton"] = {
+		{
+			id = _animations.GetAnimation("FlashlightOnIdle")
+		},
+	},
+	["idleflashlightoff"] = {
+		{
+			id = _animations.GetAnimation("FlashlightOffIdle")
+		},
+	},
+	["walkflashlighton"] = {
+		{
+			id = _animations.GetAnimation("FlashlightOnWalk")
+		},
+	},
+	["walkflashlightoff"] = {
+		{
+			id = _animations.GetAnimation("FlashlightOffWalk")
+		},
+	},
+	["runflashlighton"] = {
+		{
+			id = _animations.GetAnimation("FlashlightOnRun")
+		},
+	},
+	["runflashlightoff"] = {
+		{
+			id = _animations.GetAnimation("FlashlightOffRun")
+		},
+	},
+	["proneflashlighton"] = {
+		{
+			id = _animations.GetAnimation("FlashlightOnProne"),
+			speed = 6
+		},
+	},
+	["proneflashlightoff"] = {
+		{
+			id = _animations.GetAnimation("FlashlightOffProne"),
+			speed = 6
+		},
+	},
+	["crawlflashlighton"] = {
+		{
+			id = _animations.GetAnimation("FlashlightOnCrawl"),
+			speed = 6
+		},
+	},
+	["crawlflashlightoff"] = {
+		{
+			id = _animations.GetAnimation("FlashlightOffCrawl"),
+			speed = 6
+		},
+	},
+	["idleradioon"] = {
+		{
+			id = _animations.GetAnimation("RadioOnIdle")
+		},
+	},
+	["idleradiooff"] = {
+		{
+			id = _animations.GetAnimation("RadioOffIdle")
+		},
+	},
+	["walkradioon"] = {
+		{
+			id = _animations.GetAnimation("RadioWalk"),
+			speed = 10
+		},
+	},
+	["walkradiooff"] = {
+		{
+			id = _animations.GetAnimation("RadioWalk"),
+			speed = 10
+		},
+	},
+	["runradioon"] = {
+		{
+			id = _animations.GetAnimation("RadioRun"),
+			speed = 14
+		},
+	},
+	["runradiooff"] = {
+		{
+			id = _animations.GetAnimation("RadioRun"),
+			speed = 14
+		},
+	},
+	["proneradioon"] = {
+		{
+			id = _animations.GetAnimation("RadioOnProne"),
+			speed = 6
+		},
+	},
+	["proneradiooff"] = {
+		{
+			id = _animations.GetAnimation("RadioOffProne"),
+			speed = 6
+		},
+	},
+	["crawlradioon"] = {
+		{
+			id = _animations.GetAnimation("RadioOnCrawl"),
+			speed = 3
+		},
+	},
+	["crawlradiooff"] = {
+		{
+			id = _animations.GetAnimation("RadioOffCrawl"),
+			speed = 3
+		},
+	},
+}
+
+for _, v in pairs(toolAnimations) do
+	for _, vv in pairs(v) do
+		vv.anim = Instance.new("Animation")
+		vv.anim.AnimationId = vv.id
+
+		task.spawn(function() contentProvider:PreloadAsync({vv.anim}) end)
+	end
+end
+
+local crouchAnims = {
+	["standing"] = {
+		{
+			id = _animations.GetAnimation("IdleStandingCrouched"),
+		},
+		{
+			id = _animations.GetAnimation("IdleStandingArmsCrouched"),
+		},
+	},
+	["walking"] = {
+		{
+			id = _animations.GetAnimation("IdleWalkingCrouched"),
+			speed = 16
+		},
+		{
+			id = _animations.GetAnimation("IdleWalkingArmsCrouched"),
+			speed = 16
+		},
+	},
+	["backtrack"] = {
+		{
+			id = _animations.GetAnimation("IdleBacktrackingCrouched"),
+			speed = 12
+		},
+	},
+	["sidestepping"] = {
+		{
+			id = _animations.GetAnimation("IdleSidesteppingCrouched"),
+			speed = 15
+		},
+	},
+	["run"] = {
+		{
+			id = _animations.GetAnimation("CoverRunningIdle"),
+			speed = 14
+		},
+	}
+}
+
+for _, v in pairs(crouchAnims) do
+	for _, vv in pairs(v) do
+		vv.anim = Instance.new("Animation")
+		vv.anim.AnimationId = vv.id
+
+		task.spawn(function() contentProvider:PreloadAsync({vv.anim}) end)
+	end
+end
+
+local crouchLegAnims = {
+	["walkFrontRight"] = {
+		id = _animations.GetAnimation("WalkFrontwardsRightCrouched"),
+		speed = 16
+	},
+	["walkFrontLeft"] = {
+		id = _animations.GetAnimation("WalkFrontwardsLeftCrouched"),
+		speed = 16
+	},
+	["walkBackRight"] = {
+		id = _animations.GetAnimation("WalkBackwardsRightCrouched"),
+		speed = 18
+	},
+	["walkBackLeft"] = {
+		id = _animations.GetAnimation("WalkBackwardsLeftCrouched"),
+		speed = 18
+	},
+	["walkLeft"] = {
+		id = _animations.GetAnimation("WalkLeftCrouched"),
+		speed = 12
+	},
+	["walkRight"] = {
+		id = _animations.GetAnimation("WalkRightCrouched"),
+		speed = 12
+	},
+	["runRight"] = {
+		id = _animations.GetAnimation("RunRightCrouched"),
+		speed = 12
+	},
+	["runLeft"] = {
+		id = _animations.GetAnimation("RunLeftCrouched"),
+		speed = 12
+	},
+}
+
+for _, v in pairs(crouchLegAnims) do
+	v.anim = Instance.new("Animation")
+	v.anim.AnimationId = v.id
+
+	task.spawn(function() contentProvider:PreloadAsync({v.anim}) end)
+end
+
+local proneAnims = {
+	["crawlFrontwardsRight"] = {
+		id = _animations.GetAnimation("CrawlFrontwardsRight"),
+		speed = 10
+	},
+	["crawlFrontwardsLeft"] = {
+		id = _animations.GetAnimation("CrawlFrontwardsLeft"),
+		speed = 10
+	},
+	["crawlSidewaysRight"] = {
+		id = _animations.GetAnimation("CrawlSidewaysRight"),
+		speed = 8
+	},
+	["crawlSidewaysLeft"] = {
+		id = _animations.GetAnimation("CrawlSidewaysLeft"),
+		speed = 8
+	},
+	["crawlBackwardsRight"] = {
+		id = _animations.GetAnimation("CrawlBackwardsRight"),
+		speed = 6.5
+	},
+	["crawlBackwardsLeft"] = {
+		id = _animations.GetAnimation("CrawlBackwardsLeft"),
+		speed = 6.5
+	},
+}
+
+for _, v in pairs(proneAnims) do
+	v.anim = Instance.new("Animation")
+	v.anim.AnimationId = v.id
+
+	task.spawn(function() contentProvider:PreloadAsync({v.anim}) end)
+end
+
+local bodyState = "Standing"
+local lastBodyState = "Standing"
+
+local lastFoot = "Right"
+
+local currentAnims = {}
+
+local currentTool = nil
 local itemState = "off"
 
-local function playToolAnimation(animName, transitionTime)
-	if not currentTool then
-		if currentToolAnimTrack then
-			currentToolAnimTrack:Stop(transitionTime)
-			currentToolAnimTrack:Destroy()
-		end
-		return false
-	end
+local function killAnim(id, transitionTime)
+	local anim = currentAnims[id]
+	if not anim then return end
 
-	if toolAnimNames[currentTool.. animName.. "on"] then
-		animName = currentTool.. animName.. itemState
-	else animName = currentTool.. animName end
+	local track = anim.track
 
-	if not toolAnimNames[animName] then return false end
+	track:Stop(transitionTime)
+	track:Destroy()
 
-	local roll = math.random(1, toolAnimNames[animName].totalWeight)
-	local idx = 1
-
-	while roll > toolAnimNames[animName][idx].weight do
-		roll = roll - toolAnimNames[animName][idx].weight
-		idx += 1
-	end
-
-	local anim = toolAnimNames[animName][idx].anim
-	if anim == currentToolAnimInst then return end
-
-	if currentToolAnimTrack then
-		currentToolAnimTrack:Stop(transitionTime)
-		currentToolAnimTrack:Destroy()
-	end
-
-	local track = animator:LoadAnimation(anim)
-	track.Priority = Enum.AnimationPriority.Action
-	track.Looped = true
-
-	track:Play(transitionTime)
-
-	currentToolAnimTrack = track
-	currentToolAnimInst = anim
-
-	local speed = toolAnimNames[animName][idx].speed or 1
-	track:AdjustSpeed(speed)
-
-	return true
+	currentAnims[id] = nil
 end
 
-local function playAnimation(animName, transitionTime)
-	local roll = math.random(1, animNames[animName].totalWeight)
-	local idx = 1
-
-	local isSpecial = false
-	if animNames[animName][idx].special and roll < animNames[animName][idx].weight then
-		if nonuniqueAnimsSinceLastSpecial < nonuniqueAnimReqForASpecial then
-			idx = 1
-
-			animName = "idle"
-			roll = math.random(1, animNames[animName].totalWeight) -- restart rolling
-		end
-
-		isSpecial = true
-		nonuniqueAnimsSinceLastSpecial = 0
+local function playAnimation(id, name, animName, transitionTime)
+	local anim = currentAnims[id]
+	if not anim then
+		currentAnims[id] = {}
+		anim = currentAnims[id]
 	end
 
-	while roll > animNames[animName][idx].weight do
-		roll = roll - animNames[animName][idx].weight
-		idx += 1
+	if name == anim.name then return end
+	if anim.track then
+		anim.track:Stop(transitionTime)
+		anim.track:Destroy()
 
-		if animNames[animName][idx].special then
-			if nonuniqueAnimsSinceLastSpecial < nonuniqueAnimReqForASpecial then
-				idx -= 1
-				if idx == 1 then -- corner case with leanS
-					animName = "idle"
-					roll = math.random(1, animNames[animName].totalWeight) -- restart rolling, just for idle now
-				end
-			end
-
-			isSpecial = true
-			nonuniqueAnimsSinceLastSpecial = 0
-			break
+		if id == "main" then
+			if lastFoot == "Right" then lastFoot = "Left" else lastFoot = "Right" end
 		end
 	end
 
-	lastIdx = idx
-
-	local anim = animNames[animName][idx].anim
-	if anim == currentAnimInstance then return end
-
-    local strafing =
-	animNames[lastAnim]
-	and animNames[lastAnim].strafing
-	and currentAnimTrack
-	and currentAnimTrack.IsPlaying
-	and table.find(animNames[lastAnim].canStrafeTo, animName) ~= nil
-
-	if strafing and anim == currentStrafeAnimInst then return end
-
-	if leanTween and animName ~= "leanS" then leanTween:Cancel() end
-
-	playToolAnimation(animName, transitionTime)
-
-	if lastAnim ~= animName then nonuniqueAnimsSinceLastSpecial = 0 end
-	if not strafing then
-		lastAnim = animName
-		lastAnimTick = tick()
+	if animName["speed"] then
+		anim.baseSpeed = id == "main" and animName.speed or animName.speed - 2.5
 	end
 
-	nonuniqueAnimsSinceLastSpecial += 1
+	anim.name = name
+	anim.anim = animName.anim
+	anim.track = animator:LoadAnimation(anim.anim)
 
-	if not strafing and currentAnimTrack then
-		currentAnimTrack:Stop(transitionTime)
-		currentAnimTrack:Destroy()
+	local priority = Enum.AnimationPriority.Idle
+	if id == "tool" then
+		priority = Enum.AnimationPriority.Action
+	elseif isCrouching and id == "idle" then
+		priority = Enum.AnimationPriority.Movement
 	end
 
-	if currentStrafeTrack and (strafing or animNames[animName].stopsAllAnimations) then
-		currentStrafeTrack:Stop(transitionTime)
-		currentStrafeTrack:Destroy()
-	end
+	anim.track.Priority = priority
 
-	local track = animator:LoadAnimation(anim)
-	if isSpecial then track.Priority = Enum.AnimationPriority.Action
-	else track.Priority = Enum.AnimationPriority.Idle end
-
-	track.Looped = true
-
-	track:Play(transitionTime)
-
-	if strafing then
-		currentStrafeTrack = track
-		currentStrafeAnimInst = anim
-	else
-		currentAnimTrack = track
-		currentAnimInstance = anim
-	end
-
-	local speed = animNames[animName][idx].speed or 1
-	track:AdjustSpeed(speed)
-
-	if strafing then
-		currentAnimTrack:AdjustSpeed(currentAnimTrack.Speed - 0.1)
-		currentStrafeTrack:AdjustSpeed(currentStrafeTrack.Speed)
-	end
-
-	if currentAnimKeyframeHandler then currentAnimKeyframeHandler:Disconnect() end
-	currentAnimKeyframeHandler = currentAnimTrack.DidLoop:Connect(function()
-		if math.random() > 0 then return end
-
-		if animName == "leanS" then nonuniqueAnimsSinceLastSpecial = 5 end
-		playAnimation(animName, animNames[animName].transitionTime or 0.5)
-	end)
-
-	if isSpecial then
-		if specialAnimations[animNames[animName][idx].id] then specialAnimations[animNames[animName][idx].id]() end
-	end
+	anim.track:Play(transitionTime)
+	anim.track.Looped = true
 end
 
-local sideAnims =
-{table.unpack(animNames["sideL"]), table.unpack(animNames["sideR"]),
-table.unpack(animNames["sideLC"]), table.unpack(animNames["sideRC"])}
+local toggleable = {"flashlight", "radio"}
+local function playToolAnimation(transitionTime)
+	if not currentTool then return end
 
-local function move()
-	local direction = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.LookVector)
-	local sideDirection = Humanoid.MoveDirection:Dot(Figure:WaitForChild("HumanoidRootPart").CFrame.RightVector)
+	local currentState = currentAnims["main"].name
+	if bodyState == "Prone" then
+		if string.sub(currentState, 1, 5) == "crawl" then
+			local animName = "crawl".. currentTool
+			if table.find(toggleable, currentTool) then animName = animName.. itemState end
 
-	if currentAnimTrack and animNames[lastAnim].baseSpeed ~= 0 then
-		local speed = animNames[lastAnim][lastIdx].speed or 1
-		local actualSpeed = math.lerp(0, speed, Humanoid.WalkSpeed / animNames[lastAnim].baseSpeed)
-
-		currentAnimTrack:AdjustSpeed(actualSpeed)
-	end
-
-	local animation = "walk"
-	local transition = 0.4
-	if isCrouching then
-		if Humanoid.WalkSpeed > 10 then
-			animation = "runrC"
-			transition = 1
-
-			playAnimation(animation, transition)
-
-			return
-		end
-	else
-		if Humanoid.WalkSpeed > 18 then
-			animation = "runr"
-			transition = 0.6
-
-			playAnimation(animation, transition)
-
-			return
-		end
-	end
-
-	if sideDirection < -0.47 then
-		animation = "sideL"
-		transition = 0.5
-
-		if isCrouching then animation = animation.. "C" end
-		playAnimation(animation, transition)
-
-		return
-
-	elseif sideDirection > 0.47 then
-		animation = "sideR"
-		transition = 0.5
-
-		if isCrouching then animation = animation.. "C" end
-		playAnimation(animation, transition)
-
-		return
-
-	else
-		for _, v in sideAnims do
-			if currentAnimInstance == v.anim then
-				currentAnimTrack:Stop(0.3)
-				currentAnimTrack:Destroy()
-			end
-
-			if currentStrafeAnimInst == v.anim then
-				currentStrafeTrack:Stop(0.3)
-				currentStrafeTrack:Destroy()
-			end
-		end
-	end
-
-	if direction < -0.5 then
-		animation = "backw"
-		transition = 0.4
-	else
-		animation = "walk"
-		transition = 0.4
-	end
-
-	if lastAnim == "runr" then transition += 0.7 end
-
-	if isCrouching then animation = animation.. "C" end
-	playAnimation(animation, transition)
-end
-
-local function onRunning(speed)
-	if Humanoid.MoveDirection.Magnitude <= 0 then
-		if isCrouching then
-			playAnimation("idleC", 0.5)
+			playAnimation("tool", "crawl".. itemState, toolAnimations[animName][math.random(1, #toolAnimations[animName])], transitionTime)
 		else
-			if lastAnim == "leanS" and lastAnimTick + 0.1 < tick() then
-				playAnimation("idle", 0.7)
+			local animName = "prone".. currentTool
+			if table.find(toggleable, currentTool) then animName = animName.. itemState end
+
+			playAnimation("tool", "prone".. itemState, toolAnimations[animName][math.random(1, #toolAnimations[animName])], transitionTime)
+		end
+	else
+		if currentState == "run" then
+			local animName = "run".. currentTool
+			if table.find(toggleable, currentTool) then animName = animName.. itemState end
+
+			playAnimation("tool", "run".. itemState, toolAnimations[animName][math.random(1, #toolAnimations[animName])], transitionTime)
+		elseif string.sub(currentState, 1, 4) == "walk" then
+			local animName = "walk".. currentTool
+			if table.find(toggleable, currentTool) then animName = animName.. itemState end
+
+			playAnimation("tool", "walk".. itemState, toolAnimations[animName][math.random(1, #toolAnimations[animName])], transitionTime)
+		else
+			local animName = "idle".. currentTool
+			if table.find(toggleable, currentTool) then animName = animName.. itemState end
+
+			playAnimation("tool", "idle".. itemState, toolAnimations[animName][math.random(1, #toolAnimations[animName])], transitionTime)
+		end
+	end
+end
+
+local function playNewAnim()
+	local facingDirection = char.HumanoidRootPart.CFrame.LookVector
+	local moveDirection = hum.MoveDirection.Unit
+	local lookDot = facingDirection:Dot(moveDirection)
+
+	local moveDir = char.HumanoidRootPart.CFrame:VectorToObjectSpace(hum.MoveDirection)
+
+	if bodyState == "Crouched" then
+		if hum.WalkSpeed >= 12 then
+			playAnimation("main", "run", crouchLegAnims["run".. lastFoot], 0.8)
+			playAnimation("idle", "running", crouchAnims["run"][math.random(1, #crouchAnims["run"])], 0.8)
+
+			playToolAnimation(0.8)
+			return
+		end
+
+		if lookDot >= 0.1 then
+			playAnimation("main", "walkFront", crouchLegAnims["walkFront".. lastFoot], 0.6)
+			playAnimation("idle", "walking", crouchAnims["walking"][math.random(1, #crouchAnims["walking"])], 0.6)
+			if moveDir.X >= 0.2 then
+				playAnimation("strafe", "walkRight", crouchLegAnims["walkRight"], 0.6)
+				currentAnims["strafe"].track:AdjustWeight(0.9)
+			elseif moveDir.X <= -0.2 then
+				playAnimation("strafe", "walkLeft", crouchLegAnims["walkLeft"], 0.6)
+				currentAnims["strafe"].track:AdjustWeight(0.9)
 			else
-				local params = RaycastParams.new()
-				params.RespectCanCollide = true
-
-				local raycast = workspace:Raycast(hrp.Position, hrp.CFrame.LookVector * -1, params)
-				if raycast and raycast.Instance:HasTag("Wall") and raycast.Distance < 1.4 then
-					Figure.Head.CanCollide = false
-					Figure["Left Leg"].CanCollide = false
-
-					nonuniqueAnimsSinceLastSpecial += 3
-					playAnimation("leanS", 0.28)
-				else
-					playAnimation("idle", 0.7)
-				end
+				killAnim("strafe", 0.6)
+			end
+		elseif lookDot <= -0.1 then
+			playAnimation("main", "walkBack", crouchLegAnims["walkBack".. lastFoot], 0.6)
+			playAnimation("idle", "backtrack", crouchAnims["backtrack"][math.random(1, #crouchAnims["backtrack"])], 0.6)
+			if moveDir.X >= 0.2 then
+				playAnimation("strafe", "walkRight", crouchLegAnims["walkRight"], 0.6)
+				currentAnims["strafe"].track:AdjustWeight(0.9)
+			elseif moveDir.X <= -0.2 then
+				playAnimation("strafe", "walkLeft", crouchLegAnims["walkLeft"], 0.6)
+				currentAnims["strafe"].track:AdjustWeight(0.9)
+			else
+				killAnim("strafe", 0.6)
+			end
+		else
+			playAnimation("idle", "sidestep", crouchAnims["sidestepping"][math.random(1, #crouchAnims["sidestepping"])], 0.6)
+			if moveDir.X >= 0.1 then
+				playAnimation("main", "walkRight", crouchLegAnims["walkRight"], 0.6)
+			elseif moveDir.X <= -0.1 then
+				playAnimation("main", "walkLeft", crouchLegAnims["walkLeft"], 0.6)
 			end
 		end
 
-		return
-	end
-
-	if speed > 0.01 then
-		move()
-	else
-		if isCrouching then
-			playAnimation("idleC", 0.5)
+		playToolAnimation(0.6)
+	elseif bodyState == "Prone" then
+		if lookDot >= 0.1 then
+			playAnimation("main", "crawlFrontwards", proneAnims["crawlFrontwards".. lastFoot], 0.5)
+		elseif lookDot <= -0.1 then
+			playAnimation("main", "crawlBackwards", proneAnims["crawlBackwards".. lastFoot], 0.3)
 		else
-			playAnimation("idle", 0.7)
+			if moveDir.X >= 0.1 then
+				playAnimation("main", "crawlRight", proneAnims["crawlSidewaysRight"], 0.4)
+			elseif moveDir.X <= -0.1 then
+				playAnimation("main", "crawlLeft", proneAnims["crawlSidewaysLeft"], 0.4)
+			end
 		end
+
+		killAnim("idle", 0.6)
+		killAnim("strafe", 0.6)
+		playToolAnimation(0.6)
+	else
+		if lookDot >= 0.1 then
+			if hum.WalkSpeed >= 18 then
+				playAnimation("main", "run", legAnims["run".. lastFoot], 0.6)
+				playAnimation("idle", "running", idleAnims["running"][math.random(1, #idleAnims["running"])], 0.6)
+
+				playToolAnimation(0.6)
+				return
+			end
+
+			playAnimation("main", "walkFront", legAnims["walkFront".. lastFoot], 0.4)
+			playAnimation("idle", "walking", idleAnims["walking"][math.random(1, #idleAnims["walking"])], 0.7)
+			if moveDir.X >= 0.2 then
+				playAnimation("strafe", "walkRight", legAnims["walkRight"], 0.4)
+				currentAnims["strafe"].track:AdjustWeight(0.9)
+			elseif moveDir.X <= -0.2 then
+				playAnimation("strafe", "walkLeft", legAnims["walkLeft"], 0.4)
+				currentAnims["strafe"].track:AdjustWeight(0.9)
+			else
+				killAnim("strafe", 0.4)
+			end
+		elseif lookDot <= -0.1 then
+			playAnimation("main", "walkBack", legAnims["walkBack".. lastFoot], 0.4)
+			playAnimation("idle", "backtrack", idleAnims["backtrack"][math.random(1, #idleAnims["backtrack"])], 0.7)
+			if moveDir.X >= 0.2 then
+				playAnimation("strafe", "walkRight", legAnims["walkRight"], 0.4)
+				currentAnims["strafe"].track:AdjustWeight(0.9)
+			elseif moveDir.X <= -0.2 then
+				playAnimation("strafe", "walkLeft", legAnims["walkLeft"], 0.4)
+				currentAnims["strafe"].track:AdjustWeight(0.9)
+			else
+				killAnim("strafe", 0.4)
+			end
+		else
+			playAnimation("idle", "sidestep", idleAnims["sideStepping"][math.random(1, #idleAnims["sideStepping"])], 0.7)
+			if moveDir.X >= 0.1 then
+				playAnimation("main", "walkRight", legAnims["walkRight"], 0.4)
+			elseif moveDir.X <= -0.1 then
+				playAnimation("main", "walkLeft", legAnims["walkLeft"], 0.4)
+			end
+
+			killAnim("strafe", 0.4)
+		end
+
+		playToolAnimation(0.4)
 	end
 end
 
-Humanoid.Running:Connect(onRunning)
-_binder.Subscribe("IsCrouched", function(value)
-	isCrouching = value
+rns.RenderStepped:Connect(function()
+	if hum.MoveDirection.Magnitude > 0.9 then
+		playNewAnim()
+	else
+		if bodyState == "Crouched" then
+			playAnimation("main", "standing", crouchAnims["standing"][math.random(1, #crouchAnims["standing"])], 0.7)
+			playToolAnimation(0.7)
+		elseif bodyState == "Prone" then
+			playAnimation("main", "prone", idleAnims["prone"][math.random(1, #idleAnims["prone"])], 0.7)
+			playToolAnimation(0.7)
+		else
+			playAnimation("main", "standing", idleAnims["standing"][math.random(1, #idleAnims["standing"])], 0.7)
+			playToolAnimation(0.7)
+		end
 
-	if currentStrafeTrack then
-		currentStrafeTrack:Stop(0.2)
-		currentStrafeTrack:Destroy()
+		killAnim("idle", 0.7)
+		killAnim("strafe", 0.4)
+	end
+end)
+
+local crouchDownAnim = Instance.new("Animation")
+crouchDownAnim.AnimationId = _animations.GetAnimation("CrouchDown")
+
+local crouchUpAnim = Instance.new("Animation")
+crouchUpAnim.AnimationId = _animations.GetAnimation("CrouchUp")
+
+local goProneAnim = Instance.new("Animation")
+goProneAnim.AnimationId = _animations.GetAnimation("GoProne")
+
+local getUpProneAnim = Instance.new("Animation")
+getUpProneAnim.AnimationId = _animations.GetAnimation("GetUpProne")
+
+contentProvider:PreloadAsync({crouchDownAnim, crouchUpAnim, goProneAnim, getUpProneAnim})
+
+_binder.Subscribe("IsCrouched", function(value)
+	if value then
+		lastBodyState = bodyState
+		bodyState = "Crouched"
+
+		if lastBodyState == "Standing" then
+			if not _checker.HasBlock(nil, "Running") then
+				killAnim("main", 0.6)
+
+				local track = animator:LoadAnimation(crouchDownAnim)
+				track:Play(0.6)
+
+				track.Stopped:Wait()
+			end
+		else
+			killAnim("main", 0.6)
+
+			local track = animator:LoadAnimation(getUpProneAnim)
+			track:Play(0.6)
+			track:AdjustSpeed(0.76)
+
+			track.Stopped:Wait()
+		end
+
+		killAnim("strafe", 0.6)
+		if not _checker.HasBlock(nil, "Running") then killAnim("idle", 0.6) end
+
+		if hum.MoveDirection.Magnitude > 0.01 then
+			playNewAnim()
+		else
+			playAnimation("main", "standing", crouchAnims["standing"][1], 0.3)
+			playToolAnimation(0.6)
+		end
+	end
+end)
+
+_binder.Subscribe("IsProne", function(value)
+	if value then
+		lastBodyState = bodyState
+		bodyState = "Prone"
+
+		if not _checker.HasBlock(nil, "PanicFalling") then
+			local track = animator:LoadAnimation(goProneAnim)
+			track:Play(0.6)
+
+			track.Stopped:Wait()
+
+			killAnim("strafe", 0.6)
+			killAnim("idle", 0.6)
+		end
+
+		if hum.MoveDirection.Magnitude > 0.01 then
+			playNewAnim()
+		else
+			playAnimation("main", "prone", idleAnims["prone"][2], 0.6)
+			playToolAnimation(0.6)
+		end
+	end
+end)
+
+_binder.Subscribe("IsStanding", function(value)
+	if value then
+		lastBodyState = bodyState
+		bodyState = "Standing"
+
+		if lastBodyState == "Crouched" then
+			if not _checker.HasBlock(nil, "Running") then
+				killAnim("main", 0.6)
+
+				local track = animator:LoadAnimation(crouchUpAnim)
+				track:Play(0.6)
+
+				track.Stopped:Wait()
+			end
+		end
+
+		killAnim("strafe", 0.6)
+		if not _checker.HasBlock(nil, "Running") then killAnim("idle", 0.6) end
+
+		if hum.MoveDirection.Magnitude > 0.01 then
+			playNewAnim()
+		else
+			playAnimation("main", "standing", idleAnims["standing"][1], 0.6)
+			playToolAnimation(0.6)
+		end
+	end
+end)
+
+_binder.Subscribe("IsRunning", function()
+	if hum.WalkSpeed > 20 then
+		local multiplier = hum.WalkSpeed / 20
+		hum:MoveTo(char.HumanoidRootPart.Position + char.HumanoidRootPart.CFrame.LookVector * 4 * multiplier)
+
+		local reached = false
+		hum.MoveToFinished:Once(function()
+			reached = true
+
+			killAnim("strafe", 0.6)
+			killAnim("idle", 0.6)
+
+			if hum.MoveDirection.Magnitude > 0.01 then
+				playNewAnim()
+			else
+				playAnimation("main", "standing", idleAnims["standing"][math.random(1, #idleAnims["standing"])], 0.7)
+				playToolAnimation(0.7)
+			end
+		end)
+
+		repeat playNewAnim() task.wait(0.05) until reached
+	end
+end)
+
+hum.Running:Connect(function(speed)
+	if hum.MoveDirection.Magnitude > 0.01 and hum.WalkSpeed >= 18 then
+		playAnimation("main", "run", legAnims["run".. lastFoot], 0.6)
+		playAnimation("idle", "running", idleAnims["running"][math.random(1, #idleAnims["running"])], 0.6)
+	else
+		if not currentAnims["main"] or currentAnims["main"].name == "run" then playNewAnim() end
 	end
 
-	onRunning(1)
+	for i, v in pairs(currentAnims) do
+		if not v.baseSpeed then continue end
+
+		local animSpeed = speed / v.baseSpeed
+		v.track:AdjustSpeed(animSpeed)
+	end
 end)
 
 _binder.Subscribe("RadioPulledOut", function()
 	currentTool = "radio"
-	playToolAnimation(lastAnim, 0.3)
+	playToolAnimation(0.4)
 end)
 
 _binder.Subscribe("RadioPulledBack", function()
 	currentTool = nil
 	itemState = "off"
 
-	if currentToolAnimTrack then
-		currentToolAnimTrack:Stop(0)
-		currentToolAnimTrack:Destroy()
-	end
-	currentToolAnimInst = nil
+	killAnim("tool", 0.4)
 end)
 
 _binder.Subscribe("RadioTurned", function(value)
 	if value then itemState = "on" else itemState = "off" end
-	playToolAnimation(lastAnim, 0.4)
+	playToolAnimation(0.4)
 end)
 
 _binder.Subscribe("RadioThrownOut", function()
 	currentTool = nil
 	itemState = "off"
 
-	if currentToolAnimTrack then
-		currentToolAnimTrack:Stop(0)
-		currentToolAnimTrack:Destroy()
-	end
-	currentToolAnimInst = nil
+	killAnim("tool", 0.4)
+end)
+
+_binder.Subscribe("RadioDiscarded", function()
+	currentTool = nil
+	itemState = "off"
+
+	killAnim("tool", 0.4)
 end)
 
 _binder.Subscribe("FlashlightPulledOut", function()
 	currentTool = "flashlight"
-	playToolAnimation(lastAnim, 0.3)
+	playToolAnimation(0.4)
 end)
 
 _binder.Subscribe("FlashlightPulledBack", function()
 	currentTool = nil
 	itemState = "off"
 
-	if currentToolAnimTrack then
-		currentToolAnimTrack:Stop(0)
-		currentToolAnimTrack:Destroy()
-	end
-	currentToolAnimInst = nil
+	killAnim("tool", 0.4)
 end)
 
 _binder.Subscribe("FlashlightToggled", function(value)
 	if value then itemState = "on" else itemState = "off" end
-	playToolAnimation(lastAnim, 0.4)
+	playToolAnimation(0.4)
 end)
 
 _binder.Subscribe("FlashlightThrownOut", function()
 	currentTool = nil
 	itemState = "off"
 
-	if currentToolAnimTrack then
-		currentToolAnimTrack:Stop(0)
-		currentToolAnimTrack:Destroy()
-	end
-	currentToolAnimInst = nil
+	killAnim("tool", 0.4)
 end)
 
 _binder.Subscribe("FlashlightDiscarded", function()
 	currentTool = nil
 	itemState = "off"
 
-	if currentToolAnimTrack then
-		currentToolAnimTrack:Stop(0)
-		currentToolAnimTrack:Destroy()
-	end
-	currentToolAnimInst = nil
+	killAnim("tool", 0.4)
 end)
 
 local exhaustionOverlayAnim: Animation
 local exhaustionOverlayAnimTrack: AnimationTrack
 _binder.Subscribe("ExhaustionStage", function(value)
+	if true then return end
 	if value > 1 then
 		if not exhaustionOverlayAnim then
 			local animId = _animations.GetAnimation("ExhaustedOverlay")
@@ -1034,5 +828,4 @@ _binder.Subscribe("ExhaustionStage", function(value)
 	end
 end)
 
--- initialize to idle
-playAnimation("idle", 0)
+playAnimation("main", "standing", idleAnims["standing"][math.random(1, #idleAnims["standing"])], 0.6)

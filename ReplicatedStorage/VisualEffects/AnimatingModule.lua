@@ -91,6 +91,7 @@ function AnimationInstance.new(animationId: string, animator: Animator, info: {}
         pauseOnTrigger = info.pauseOnTrigger or false,
 
         responseCallback = info.responseCallback,
+        doNotTriggerSounds = info.doNotTriggerSounds or false,
 
         animInstance = Instance.new("Animation"),
 	}, AnimationInstance)
@@ -134,7 +135,7 @@ function AnimationInstance:Play(transitionTime, timePosition, startFromTheEnd): 
         self.animTrack:Play(transitionTime, 1, self.speed)
     else self.animTrack:Play(transitionTime, 1, self.speed) end
 
-    if rns:IsServer() then
+    if rns:IsServer() and not self.doNotTriggerSounds then
         for _, v in ipairs(self:GetNextSoundKeyframeMarkers()) do
             if string.sub(v.Name, 1, 5) == "sound" then
                 local soundName = v.Name:sub(7)
@@ -146,7 +147,13 @@ function AnimationInstance:Play(transitionTime, timePosition, startFromTheEnd): 
                     end
 
                     local playOn = self.animator:FindFirstAncestorOfClass("Model"):FindFirstChild(args[2])
-                    require(game.ServerScriptService.AudioEngine).playOnce(rs.Sounds:FindFirstChild(args[1]), soundName, playOn, args[3])
+                    local folders = args[1]:split(".")
+                    local folder = nil
+                    for _, vv in ipairs(folders) do
+                        if not folder then folder = rs.Sounds[vv] else folder = folder[vv] end
+                    end
+
+                    require(game.ServerScriptService.AudioEngine).playOnce(folder, soundName, playOn, args[3])
                 end)
             end
         end

@@ -38,10 +38,12 @@ end
 
 function module.playOnce(directory: Folder, audio: string, playOn: BasePart, volume: number)
     if not volume then volume = 1 end
+    if not playOn then return end
 
     local lastPlayed = directory:GetAttribute("LastPlayed".. audio)
     local audios = {}
     for _, v in ipairs(directory:GetChildren()) do
+        if v:IsA("Folder") then continue end
         if string.find(v.Name, audio) and v.Name ~= lastPlayed then audios[#audios+1] = v end
     end
     if #audios == 1 and lastPlayed then audios[#audios+1] = directory[lastPlayed] end 
@@ -53,6 +55,7 @@ function module.playOnce(directory: Folder, audio: string, playOn: BasePart, vol
     toPlay.Pitch = toPlay.Pitch + pitchAddition
 
     toPlay.Parent = playOn
+
     if toPlay.Volume ~= 0.5 then
         toPlay.Volume = volume - toPlay.Volume
     else toPlay.Volume = volume end
@@ -87,9 +90,9 @@ function module:addAudio(): Sound
     return clone
 end
 
--- TODO: make a script on the client that will manipulate world sounds
 function module:play(playOn: BasePart, volume: number)
     if not volume then volume = 1 end
+    if not playOn then return end
 
     local currentIndex = #self.audios
     local soundToPlay = self.audios[#self.audios]
@@ -100,18 +103,19 @@ function module:play(playOn: BasePart, volume: number)
         if currentIndex <= 1 then soundToPlay = self:addAudio() end
     until soundToPlay and not soundToPlay.IsPlaying
 
-    soundToPlay.Volume = volume
     soundToPlay.Parent = playOn
+
+    if soundToPlay.Volume ~= 0.5 then
+        soundToPlay.Volume = volume - soundToPlay.Volume
+    else soundToPlay.Volume = volume end
     soundToPlay:Play()
 
     local p = self.pitchDifference
     if p ~= 0 then
-        local waitTime = math.random(100, 400) / 1000
-        ts:Create(soundToPlay, TweenInfo.new(waitTime), { Pitch = math.random(100 - p, 100 + p) / 100 }):Play()
+        local effect = Instance.new("PitchShiftSoundEffect")
+        effect.Octave = (100 + math.random(-self.pitchDifference, self.pitchDifference)) / 100
 
-        task.delay(waitTime, function()
-            ts:Create(soundToPlay, TweenInfo.new(0.4), { Pitch = 1 }):Play()
-        end)
+        ts:Create(effect, TweenInfo.new(math.random(300, 600) / 1000), { Octave = 1 }):Play()
     end
 
     local ended;
@@ -138,7 +142,12 @@ end
 function module:goAway()
     for i, v in ipairs(self.audios) do
         self.audios[i] = nil
-        v:Destroy()
+        task.spawn(function()
+            repeat
+                task.wait()
+            until not v.IsPlaying
+            v:Destroy()
+        end)
     end
 end
 

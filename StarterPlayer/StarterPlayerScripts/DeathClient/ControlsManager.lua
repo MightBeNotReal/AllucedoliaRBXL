@@ -5,6 +5,8 @@ local rs = game:GetService("ReplicatedStorage")
 local uis = game:GetService("UserInputService")
 local rns = game:GetService("RunService")
 
+local _binder = require(rs.ValueBinder)
+
 export type ControlConnection = {
 	action: string,
 	control: InputObject,
@@ -18,22 +20,26 @@ export type ControlConnection = {
 	heldAccumulated: number,
 	heldDown: boolean,
 
+	lastInput: number,
+	lastConnectTriggered: boolean,
+
 	silenced: boolean,
 
 	callback: any,
 	releasedCallback: any,
 }
 
+ManagerItself.TriggerDebt = {}
 ManagerItself.InputTypes = {
 	["Began"] = 1,
 	["Ended"] = 2,
 	["HoldRelease"] = 3,
 	["Hold"] = 4,
-	["Toggle"] = 5
+	["RealHold"] = 5
 }
 
 ManagerItself.BeganInputs = { 1, 4, 5 }
-ManagerItself.EndedInputs = { 2, 4 }
+ManagerItself.EndedInputs = { 2, 4, 5 }
 
 ManagerItself.CurrentConnects = {}
 
@@ -54,17 +60,25 @@ ManagerItself.KeyboardTranslations = {
 ManagerItself.Keyboard = "QWERTY"
 ManagerItself.DefaultKeys = {
 	["USE_ITEM"] = "LeftMouseButton",
+	["AIM"] = "RightMouseButton",
+	["FALL"] = "Space",
+	["VAULT"] = "Space",
     ["INTERACT"] = "F",
     ["ALT_INTERACT"] = "Q",
     ["INVENTORY"] = "Q",
-    ["RELOAD"] = "R",
-    ["SAFETY_KEY"] = "V",
-    ["INSPECT"] = "K",
-    ["UNJAM"] = "MouseMiddleButton",
+    ["INSPECT"] = "R",
+	["RELOAD"] = "R",
+	["FIREMODE"] = "V",
+    ["CHAMBER"] = "MouseMiddleButton",
+	["WEAPON_DISCARD"] = "L",
+	["INTENT"] = "Q",
+	["STYLE"] = "G",
+	["DISPLACE"] = "G",
     ["PRIMARY_SLOT"] = "One",
     ["SECONDARY_SLOT"] = "Two",
     ["SPRINT"] = "LeftShift",
 	["CROUCH"] = "LeftControl",
+	["PRONE"] = "LeftAlt",
     ["RADIO"] = "Y",
     ["FLASHLIGHT"] = "T",
 	["DISCARD"] = "R",
@@ -82,22 +96,41 @@ uis.InputBegan:Connect(function(input, gameProcessedEvent)
 	if gameProcessedEvent or ManagerItself.ConnectsScrapped then return end
 
 	local keyName = input.KeyCode.Name
-	if ManagerItself.KeyboardTranslations[ManagerItself.Keyboard][keyName] then
-		keyName = ManagerItself.KeyboardTranslations[ManagerItself.Keyboard][keyName]
+	if input.UserInputType == Enum.UserInputType.MouseButton3 then
+		keyName = "MouseMiddleButton"
+	else
+		if ManagerItself.KeyboardTranslations[ManagerItself.Keyboard][keyName] then
+			keyName = ManagerItself.KeyboardTranslations[ManagerItself.Keyboard][keyName]
+		end
 	end
 
 	local connect = ManagerItself.CurrentConnects[keyName]
 	if connect == nil or #connect == 0 then return end
 
 	for _, v in ipairs(connect) do
-		local thing = v.callback
-		if thing then thing(v) end
+		if v.inputType == ManagerItself.InputTypes.Hold and v.heldDown then
+			local thing = v.releasedCallback
+			if thing then thing(v) end
 
-		v.heldDown = true
+			v.heldDown = false
 
-		if v.sameKeyPresent and v.inputType == ManagerItself.InputTypes.Began then continue end
-		if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
-		v:TriggerConnect("Triggered")
+			if not v.lastConnectTriggered then continue end
+
+			v:TriggerConnect("Released")
+			v.lastConnectTriggered = true
+		else
+			v.heldDown = true
+
+			local thing = v.callback
+			if thing then thing(v) end
+
+			if v.sameKeyPresent or not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
+
+			v:TriggerConnect("Held")
+			v.lastConnectTriggered = true
+		end
+
+		v.lastInput = os.clock()
 	end
 end)
 
@@ -105,29 +138,43 @@ uis.InputEnded:Connect(function(input, gameProcessedEvent)
 	if gameProcessedEvent or ManagerItself.ConnectsScrapped then return end
 
 	local keyName = input.KeyCode.Name
-	if ManagerItself.KeyboardTranslations[ManagerItself.Keyboard][keyName] then
-		keyName = ManagerItself.KeyboardTranslations[ManagerItself.Keyboard][keyName]
+	if input.UserInputType == Enum.UserInputType.MouseButton3 then
+		keyName = "MouseMiddleButton"
+	else
+		if ManagerItself.KeyboardTranslations[ManagerItself.Keyboard][keyName] then
+			keyName = ManagerItself.KeyboardTranslations[ManagerItself.Keyboard][keyName]
+		end
 	end
 
 	local connect = ManagerItself.CurrentConnects[keyName]
-	if connect == nil or #connect == 0 then return end
+	if not connect or #connect == 0 then return end
 
 	for _, v in ipairs(connect) do
-		if v.inputType == ManagerItself.InputTypes.Hold and not v.heldDown then continue end
-		v.heldDown = false
+		if not v.heldDown then continue end
+		if v.inputType == ManagerItself.InputTypes.Hold then
+			if os.clock() >= v.lastInput + 0.12 then
+				local thing = v.releasedCallback
+				if thing then thing(v) end
 
-		local thing = v.releasedCallback
-		if thing then thing(v) end
+				v.heldDown = false
 
-		if v.sameKeyPresent then
-			if v.inputType == ManagerItself.InputTypes.Began then
-				v:TriggerConnect("Triggered")
+				v:TriggerConnect("Released")
+				v.lastConnectTriggered = true
 			end
 		else
-			if table.find(ManagerItself.EndedInputs, v.inputType) then
-				v:TriggerConnect("Triggered")
-			end
+			v.heldDown = false
+
+			local thing = v.releasedCallback
+			if thing then thing(v) end
+
+			if not (v.sameKeyPresent and table.find(ManagerItself.BeganInputs, v.inputType))
+			and not table.find(ManagerItself.EndedInputs, v.inputType) then continue end
+
+			v:TriggerConnect("Released")
+			v.lastConnectTriggered = true
 		end
+
+		v.lastInput = os.clock()
 	end
 end)
 
@@ -142,9 +189,8 @@ mouse.Button1Down:Connect(function()
 
 		v.heldDown = true
 
-		if v.sameKeyPresent and v.inputType == ManagerItself.InputTypes.Began then continue end
-		if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
-		v:TriggerConnect("Triggered")
+		if v.sameKeyPresent or not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
+		v:TriggerConnect("Held")
 	end
 end)
 
@@ -158,15 +204,9 @@ mouse.Button1Up:Connect(function()
 
 		v.heldDown = false
 
-		if v.sameKeyPresent then
-			if v.inputType == ManagerItself.InputTypes.Began then
-				v:TriggerConnect("Triggered")
-			end
-		else
-			if table.find(ManagerItself.EndedInputs, v.inputType) then
-				v:TriggerConnect("Triggered")
-			end
-		end
+		if not (v.sameKeyPresent and table.find(ManagerItself.BeganInputs, v.inputType))
+		and not table.find(ManagerItself.EndedInputs, v.inputType) then continue end
+		v:TriggerConnect("Released")
 	end
 end)
 
@@ -180,9 +220,8 @@ mouse.Button2Down:Connect(function()
 
 		v.heldDown = true
 
-		if v.sameKeyPresent and v.inputType == ManagerItself.InputTypes.Began then continue end
-		if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
-		v:TriggerConnect("Triggered")
+		if v.sameKeyPresent or not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
+		v:TriggerConnect("Held")
 	end
 end)
 
@@ -196,15 +235,9 @@ mouse.Button2Up:Connect(function()
 
 		v.heldDown = false
 
-		if v.sameKeyPresent then
-			if v.inputType == ManagerItself.InputTypes.Began then
-				v:TriggerConnect("Triggered")
-			end
-		else
-			if table.find(ManagerItself.EndedInputs, v.inputType) then
-				v:TriggerConnect("Triggered")
-			end
-		end
+		if not (v.sameKeyPresent and table.find(ManagerItself.BeganInputs, v.inputType))
+		and not table.find(ManagerItself.EndedInputs, v.inputType) then continue end
+		v:TriggerConnect("Released")
 	end
 end)
 
@@ -212,13 +245,37 @@ uis.WindowFocusReleased:Connect(function()
 	for _, v in pairs(ManagerItself.CurrentConnects) do
 		for _, vv in pairs(v) do
 			if not vv.heldDown then continue end
-			if vv.releasedCallback then vv.releasedCallback(vv) end
 
-			if not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
-			vv:TriggerConnect("Triggered")
+			local thing = vv.releasedCallback
+			if thing then thing(vv) end
+
+			if not vv.lastConnectTriggered then continue end
+
+			if not table.find(ManagerItself.EndedInputs, vv.inputType) then continue end
+			vv:TriggerConnect("Released")
 		end
 	end
 end)
+
+local function tryResolveDebt()
+	for i, v in ipairs(ManagerItself.TriggerDebt) do
+		if not v.awaitingHandling then continue end
+		if v.deadlineThreshold and os.clock() < v.handlingRequested + v.deadlineThreshold then continue end
+
+		if os.clock() > v.handlingDeadline then
+			v.awaitingHandling = false
+			table.remove(ManagerItself.TriggerDebt, i)
+
+			print("Indebted trigger ".. v.action.. " under owner ".. v.owner.. " dropped via deadline")
+			continue
+		end
+
+		rs.RemoteEvents.Controls.ControlsRelay:FireServer(v.lastMessage, v)
+	end
+end
+
+rs.RemoteEvents.ActionCheckerBlockRemoved.OnClientEvent:Connect(function(block) tryResolveDebt() end)
+rs.RemoteEvents.ActionCheckerBlockAdded.OnClientEvent:Connect(function(block) tryResolveDebt() end)
 
 rns.Heartbeat:Connect(function(deltaTime)
 	for _, v in pairs(ManagerItself.CurrentConnects) do
@@ -253,6 +310,10 @@ function ManagerItself.CreateConnection(action, owner, inputType, holdDuration, 
 		heldAccumulated = 0,
 		heldDown = false,
 
+		lastInput = os.clock(),
+		handlingRequested = os.clock(),
+		handlingDeadline = os.clock(),
+
 		inputType = inputType or 1,
 
 		sameKeyPresent = false,
@@ -278,9 +339,18 @@ end
 
 function ManagerItself:TriggerConnect(msg: string)
 	if self.silenced then return end
-
-	if rns:IsServer() then error("Can only relay on client!") return end
 	rs.RemoteEvents.Controls.ControlsRelay:FireServer(msg, self)
+
+	if self.awaitingHandling then
+		repeat task.wait() until not self.awaitingHandling
+	end
+
+	self.awaitingHandling = true
+	self.handlingRequested = os.clock()
+	self.handlingDeadline = os.clock() + 0.5 + _binder.ClientDelays / 1000
+
+	self.lastMessage = msg
+	table.insert(ManagerItself.TriggerDebt, self)
 end
 
 function ManagerItself:murder()
@@ -290,13 +360,14 @@ function ManagerItself:murder()
 	end
 end
 
-function ManagerItself:silence(time: number)
-	self.silenced = true
-	task.delay(time, function() self.silenced = false end)
+function ManagerItself:silence()
+	self.silenced = not self.silenced
 end
 
 function ManagerItself.FindConnect(owner: string, action: string)
 	local control = ManagerItself.GetLocalControl(action)
+	if not ManagerItself.CurrentConnects[control] then return nil end
+
 	for _, v in ipairs(ManagerItself.CurrentConnects[control]) do
 		if v.owner == owner then return v end
 	end
@@ -339,7 +410,30 @@ function ManagerItself.ClearUpConnectsByOwner(Owner)
 end
 
 function ManagerItself.ClearUpConnections()
-	for i, _ in ipairs(ManagerItself.CurrentConnects) do ManagerItself.CurrentConnects[i] = nil end
+	for i, _ in pairs(ManagerItself.CurrentConnects) do ManagerItself.CurrentConnects[i] = nil end
 end
+
+_binder.Subscribe("InputHandled", function(action, owner)
+	local connect = ManagerItself.FindConnect(owner, action)
+	if not connect then
+		print("Connect ".. action.. " under owner ".. owner.. " handled, but no connect existed?")
+	else
+		connect.awaitingHandling = false
+		table.remove(ManagerItself.TriggerDebt, table.find(ManagerItself.TriggerDebt, connect))
+
+		for _, v in ipairs(ManagerItself.CurrentConnects[connect.control]) do
+			if v.owner == owner then continue end
+			if not v.awaitingHandling then continue end
+
+			v.awaitingHandling = false
+			table.remove(ManagerItself.TriggerDebt, table.find(ManagerItself.TriggerDebt, v))
+		end
+
+		local handlingRequest = connect.handlingRequested
+		local handlingTime = os.clock() - handlingRequest
+
+		print("Connect ".. action.. " under owner ".. owner.. " handled within ".. handlingTime.. " (".. _binder.ClientDelays.. "ms DELAY)")
+	end
+end)
 
 return ManagerItself
