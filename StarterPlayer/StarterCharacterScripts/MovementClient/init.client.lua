@@ -833,48 +833,111 @@ _binder.Subscribe("RunVaultOver", function(animName)
 		end
 	end
 
-	local track = nil;
-	repeat
-		for _, v in ipairs(humanoid.Animator:GetPlayingAnimationTracks()) do
-			if v.Animation.AnimationId == animId then
-				local curWeight = v.WeightCurrent
-				track = v
-				repeat
-					local _, yaw, _ = char.Torso.CFrame:ToEulerAnglesYXZ()
-					startingCframe = CFrame.new(char.Torso.CFrame.Position) * Angles(0, yaw, 0)
-					task.wait()
-				until v.WeightCurrent ~= curWeight
-				break
+	if not string.find(animName, "RollOver") then
+		local track = nil;
+		repeat
+			for _, v in ipairs(humanoid.Animator:GetPlayingAnimationTracks()) do
+				if v.Animation.AnimationId == animId then
+					local curWeight = v.WeightCurrent
+					track = v
+					repeat
+						local _, yaw, _ = char.Torso.CFrame:ToEulerAnglesYXZ()
+						startingCframe = CFrame.new(char.Torso.CFrame.Position) * Angles(0, yaw, 0)
+						task.wait()
+					until v.WeightCurrent ~= curWeight
+					break
+				end
 			end
-		end
-	until track
+		until track
 
-	local startingHrp = hrp.CFrame
+		local startingHrp = hrp.CFrame
 
-	local raycastCheck = workspace:Raycast(startingCframe.Position, Vector3.new(0, -20, 0), vaultParams)
+		startingCframe = startingCframe + hrp.CFrame.LookVector * 1.2
+		local raycastCheck = workspace:Raycast(startingCframe.Position, Vector3.new(0, -20, 0), vaultParams)
 
-	local heightDiff = 0
-	if raycastCheck then
-		local posHeightDiff = startingCframe.Position.Y - raycastCheck.Position.Y
-		heightDiff = 3 - posHeightDiff
-	else heightDiff = 3 end
+		local heightDiff = 0
+		if raycastCheck then
+			local posHeightDiff = startingCframe.Position.Y - raycastCheck.Position.Y
+			heightDiff = 3 - posHeightDiff
+		else heightDiff = 3 end
 
-	startingCframe = CFrame.new(startingCframe.Position + hrp.CFrame.UpVector * heightDiff) * Angles(startingCframe:ToEulerAnglesXYZ())
+		startingCframe = CFrame.new(startingCframe.Position + hrp.CFrame.UpVector * heightDiff) * Angles(startingCframe:ToEulerAnglesXYZ())
 
-	repeat
-		hrp.CFrame = startingHrp:Lerp(startingCframe, 1 - track.WeightCurrent)
-		task.wait()
-	until track.WeightCurrent <= 0
+		repeat
+			hrp.CFrame = startingHrp:Lerp(startingCframe, 1 - track.WeightCurrent)
+			task.wait()
+		until track.WeightCurrent <= 0
+	else
+		local track = nil;
+		repeat
+			for _, v in ipairs(humanoid.Animator:GetPlayingAnimationTracks()) do
+				if v.Animation.AnimationId == animId then
+					local curWeight = v.WeightCurrent
+					track = v
+					repeat
+						local _, yaw, _ = char.Torso.CFrame:ToEulerAnglesYXZ()
+						startingCframe = CFrame.new(char.Torso.CFrame.Position) * Angles(0, yaw, 0)
+						task.wait()
+					until v.WeightCurrent ~= curWeight
+					break
+				end
+			end
+		until track
+
+		local startingHrp = hrp.CFrame
+
+		repeat
+			hrp.CFrame = startingHrp:Lerp(startingCframe, 1 - track.WeightCurrent)
+			task.wait()
+		until track.WeightCurrent <= 0
+
+		local foundVaultEnd = nil;
+		local vaultEnds = {_animList.GetAnimation("VaultGetOff")}
+
+		startingHrp = hrp.CFrame
+		repeat
+			for _, v in ipairs(humanoid.Animator:GetPlayingAnimationTracks()) do
+				if table.find(vaultEnds, v.Animation.AnimationId) then
+					local curWeight = v.WeightCurrent
+					foundVaultEnd = v
+					repeat
+						local _, yaw, _ = char.Torso.CFrame:ToEulerAnglesYXZ()
+						startingCframe = CFrame.new(char.Torso.CFrame.Position) * Angles(0, yaw, 0)
+						task.wait()
+					until v.WeightCurrent ~= curWeight
+					break
+				end
+			end
+			task.wait()
+		until foundVaultEnd
+
+		startingCframe = startingCframe + hrp.CFrame.LookVector * 1.2
+
+		local raycastCheck = workspace:Raycast(startingCframe.Position, Vector3.new(0, -20, 0), vaultParams)
+
+		local heightDiff = 0
+		if raycastCheck then
+			local posHeightDiff = startingCframe.Position.Y - raycastCheck.Position.Y
+			heightDiff = 3 - posHeightDiff
+		else heightDiff = 3 end
+
+		startingCframe = CFrame.new(startingCframe.Position + hrp.CFrame.UpVector * heightDiff) * Angles(startingCframe:ToEulerAnglesXYZ())
+
+		repeat
+			hrp.CFrame = startingHrp:Lerp(startingCframe, 1 - foundVaultEnd.WeightCurrent)
+			task.wait()
+		until foundVaultEnd.WeightCurrent <= 0
+
+		for _, v in ipairs(affectedParts) do v.CanCollide = true end
+	end
 
 	rns:UnbindFromRenderStep("VaultCameraAnimation")
 	_camera.GiveUpOwnership(camera.CFrame)
 
-	task.wait(0.2)
-
-	runVaulting = false
 	if vaultCameraMouseConnect then vaultCameraMouseConnect:Disconnect() end
 
-	for _, v in ipairs(affectedParts) do v.CanCollide = true end
+	task.wait(0.2)
+	runVaulting = false
 end)
 
 local runVaultCheckCd = 0.12
@@ -1796,11 +1859,6 @@ _binder.Subscribe("VaultOver", function(animName)
 		until foundVaultEnd
 
 		startingCframe = startingCframe + hrp.CFrame.LookVector * 1.2
-
-		local vaultParams = RaycastParams.new()
-		vaultParams.RespectCanCollide = true
-		vaultParams.FilterDescendantsInstances = {char, workspace.WeaponEffects, workspace.ActiveWeapons, workspace.DroppedItems}
-		vaultParams.FilterType = Enum.RaycastFilterType.Exclude
 
 		local raycastCheck = workspace:Raycast(startingCframe.Position, Vector3.new(0, -20, 0), vaultParams)
 
