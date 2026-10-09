@@ -81,6 +81,7 @@ Manager.BleedingPainMultipliers = {
 
 export type ConsciousnessData = {
     Player: Player,
+    Character: Model,
 
     MaxConsciousness: number,
     CurrentConsciousness: number,
@@ -89,9 +90,6 @@ export type ConsciousnessData = {
 
     IsCritical: boolean,
     ConsciousnessCriticalThreshold: number,
-
-    LatestCharacter: Model,
-    LatestRagdoll: Model,
 
     LimbDatas: {[string]: {LimbData}},
     ConsciousnessModifiers: {[string]: number}
@@ -125,6 +123,7 @@ export type LimbData = {
 
 export type Injury = {
     Limb: LimbData,
+    Index: number,
 
     InjuryType: number,
     BleedingType: number,
@@ -151,8 +150,9 @@ rns.Heartbeat:Connect(function()
         if v.Bleeds >= v.UpperBleedsLimit then table.remove(Manager.ActiveInjuries, i) end
 
         local parentConsciousness = v.Limb.Parent
-        if not table.find(consciousnessWithChangedBleeds, parentConsciousness) then
-            table.insert(consciousnessWithChangedBleeds, parentConsciousness) end
+        if parentConsciousness.Character and not table.find(consciousnessWithChangedBleeds, parentConsciousness) then
+            table.insert(consciousnessWithChangedBleeds, parentConsciousness)
+        else table.remove(Manager.ActiveInjuries, i) end
     end
 
     for _, v in ipairs(consciousnessWithChangedBleeds) do
@@ -163,19 +163,18 @@ rns.Heartbeat:Connect(function()
             end
         end
 
-        if sum > 0 then Manager.ChangeConsciousnessModifier(v.Player, "Bloodloss", -sum)
-        else Manager.RemoveConsciousnessModifier(v.Player, "Bloodloss") end
+        if sum > 0 then Manager.ChangeConsciousnessModifier(v.Character, "Bloodloss", -sum)
+        else Manager.RemoveConsciousnessModifier(v.Character, "Bloodloss") end
 
         Manager.UpdateConsciousness(v)
     end
 end)
 
 Manager.newConsciousnessData = function(player: Player, consciousness: number, critThreshold: number): ConsciousnessData
-    repeat task.wait() until player.Character
-
+    if player:IsA("Player") then repeat task.wait() until player.Character end
     local self: ConsciousnessData = setmetatable({
         Player = player,
-        LatestCharacter = player.Character,
+        Character = player.Character or player,
 
         MaxConsciousness = consciousness,
         CurrentConsciousness = consciousness,
@@ -261,7 +260,9 @@ Manager.newSpecialZone = function(limb: LimbData, hitbox: BasePart, type: number
         Integrity = integrity,
 
         Type = type,
-        IsExposed = exposed
+        IsExposed = exposed,
+
+        Injuries = {}
     }, Manager)
 
     limb.SpecialZones[#limb.SpecialZones+1] = self
@@ -287,7 +288,10 @@ Manager.afflictInjury = function(limb: LimbData, injuryType: number, bleedingTyp
         InjuryVFX = {}
     }, Manager)
 
-    limb.Injuries[#limb.Injuries+1] = self
+    local index = #limb.Injuries+1
+    self.Index = index
+
+    limb.Injuries[index] = self
     Manager.UpdateLimbState(limb)
     Manager.UpdatePain(limb)
 
@@ -311,6 +315,13 @@ end
 Manager.GetLimbData = function(limb: BasePart): ()
     local data = Manager.GetConsciousnessData(limb.Parent)
     return data.LimbDatas[limb.Name]
+end
+
+Manager.GetSpecialZoneData = function(limb: BasePart, specialZoneName: BasePart): ()
+    local limbData = Manager.GetLimbData(limb)
+    for _, v in ipairs(limbData.SpecialZones) do
+        if v.Hitbox.Name == specialZoneName then return v end
+    end
 end
 
 Manager.AffectSpecialZone = function(injury: Injury, target: SpecialZone): ()
@@ -343,6 +354,27 @@ Manager.UpdateLimbState = function(limb: LimbData): ()
     if oldIntegrity ~= limb.Integrity then _binder.tellSomethingBindable("LimbIntegrityChanged", limb.Integrity, limb.LimbItself) end
 end
 
+Manager.Convulse = function(character)
+    for _, v in ipairs(character:GetChildren()) do
+        if not v:IsA("BasePart") or v.Name == "HumanoidRootPart" then continue end
+        if v.Name == "Torso" then
+            task.spawn(function()
+                for _ = 1, math.random(7, 14) do
+                    v:ApplyImpulse(Vector3.new(0, math.random(10, 60), 0))
+                    task.wait(math.random(100, 900) / 1000)
+                end
+            end)
+        else
+            task.spawn(function()
+                for _ = 1, math.random(7, 11) do
+                    v:ApplyImpulse((character.Torso.Position - v.Position).Unit * math.random(2, 4) + Vector3.new(0, math.random(5, 10), 0))
+                    task.wait(math.random(100, 400) / 1000)
+                end
+            end)
+        end
+    end
+end
+
 local weapons = {"VelesPrecisionRifle"}
 Manager.KillConsciousness = function(consData)
     local owner = consData.Player
@@ -354,8 +386,10 @@ Manager.KillConsciousness = function(consData)
             item.Parent = workspace.DroppedItems
             owner.Character["Right Arm"].WeaponWeld:Destroy()
 
+            if owner:IsA("Player") then _binder.tellSomething("WeaponDiscarded", owner) end
+
             for _, v in ipairs(item:GetChildren()) do
-                if not v:IsA("BasePart") then continue end
+                if not v:IsA("MeshPart") then continue end
                 v.CanCollide = true
                 v.CanTouch = true
                 v.Massless = false
@@ -367,19 +401,22 @@ Manager.KillConsciousness = function(consData)
         end)
     end
 
+    local char = owner:IsA("Player") and owner.Character or owner
+    owner.PlayerData.Parent = char
+
     local newPlayerData = sss.DeathServer.PlayerData:Clone()
     newPlayerData.Parent = owner
 
     require(newPlayerData).PlayerIndex = playerData.PlayerIndex
     require(newPlayerData).Sighting = playerData.Sighting
 
-    local char = owner:IsA("Player") and owner.Character or owner
-    owner.PlayerData.Parent = char
-
     _walkState.Ragdoll(owner, char, 0, Vector3.new(math.random(-100, 100), math.random(40, 70), math.random(-100, 100)))
-    consData.LatestRagdoll = char
+    Manager.Convulse(char)
+
+    char.MovementClient:Destroy()
 
     task.delay(60, function()
+        require(char.PlayerData).InjuryData.Character = nil
         char:Destroy()
     end)
 
@@ -432,19 +469,15 @@ Manager.UpdatePain = function(limb: LimbData): ()
 end
 
 Manager.GetConsciousnessData = function(char: Model): ConsciousnessData
-    local playerData = nil
-    local potentialPlayer = pls:GetPlayerFromCharacter(char)
-    if not potentialPlayer then
-        playerData = char.PlayerData
-    else playerData = potentialPlayer.PlayerData end
-    if not playerData then warn("Failed to retrieve consciousness data for ".. char.Name) return end
+    local potentialPlayerData = char:FindFirstChild("PlayerData")
+    if not potentialPlayerData then
+        potentialPlayerData = pls:GetPlayerFromCharacter(char):FindFirstChild("PlayerData")
+    end
 
-    playerData = require(playerData)
+    if not potentialPlayerData then warn("Failed to retrieve player data for ".. char.Name) return end
+    local playerData = require(potentialPlayerData)
 
-    local data = playerData.InjuryData
-    if not data then data = Manager.newConsciousnessData(char, _config.DefaultMaxConsciousness, _config.ConsciousnessCritThreshold) end
-
-    return data
+    return playerData.InjuryData
 end
 
 Manager.UpdateConsciousness = function(data: ConsciousnessData): ()
@@ -478,13 +511,6 @@ Manager.RemoveConsciousnessModifier = function(character: Model, identifier: str
     local data = Manager.GetConsciousnessData(character)
     data.ConsciousnessModifiers[identifier] = nil
     Manager.UpdateConsciousness(data)
-end
-
-Manager.MoveInjuries = function(character: Model, ragdoll: Model)
-    local data = Manager.GetConsciousnessData(character)
-    for _, v in ipairs(data.LimbDatas) do
-        v.LimbItself = ragdoll:FindFirstChild(v.LimbItself.Name)
-    end
 end
 
 return Manager

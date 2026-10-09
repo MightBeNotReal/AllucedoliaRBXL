@@ -732,11 +732,13 @@ hum.Running:Connect(function(speed)
 	else
 		if not currentAnims["main"] or currentAnims["main"].name == "run" then playNewAnim() end
 	end
+end)
 
+rns.Heartbeat:Connect(function()
 	for i, v in pairs(currentAnims) do
 		if not v.baseSpeed then continue end
 
-		local animSpeed = speed / v.baseSpeed
+		local animSpeed = hum.WalkSpeed / v.baseSpeed
 		v.track:AdjustSpeed(animSpeed)
 	end
 end)

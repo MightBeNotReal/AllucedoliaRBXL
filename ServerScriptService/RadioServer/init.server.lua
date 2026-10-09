@@ -328,7 +328,7 @@ local function additionalRadio(player)
 			table.insert(lastActionTasks[player], _binder.tellSomethingPredicted(
 					"AnimateFlashlight", v, 0.55,
 					torsoRadio, leftArmRadio,
-					char.Torso["Left Shoulder"], 0.2, 0.4))
+					char.Torso["Left Shoulder"], 0.12, 0.4))
 		end
 
 		table.insert(lastActionTasks[player], task.delay(0.12, function()
@@ -376,7 +376,7 @@ local function additionalRadio(player)
 			table.insert(lastActionTasks[player], _binder.tellSomethingPredicted(
 					"AnimateFlashlight", v, 0.333,
 					leftArmRadio, torsoRadio,
-					char.Torso["Left Shoulder"], 0.2, 0.4))
+					char.Torso["Left Shoulder"], 0.12, 0.4))
 		end
 
 		table.insert(lastActionTasks[player], task.delay(0.767, function()
@@ -579,7 +579,7 @@ local actions = {
 					table.insert(lastActionTasks[player], _binder.tellSomethingPredicted(
 							"AnimateFlashlight", v, 0.64,
 							torsoRadio, rightArmRadio,
-							char.Torso["Right Shoulder"], 0.2, 0.4))
+							char.Torso["Right Shoulder"], 0.12, 0.4))
 				end
 
 				playRandomSound(radio, anim.animTrack.Length - 0.5)
@@ -605,7 +605,7 @@ local actions = {
 					table.insert(lastActionTasks[player], _binder.tellSomethingPredicted(
 							"AnimateFlashlight", v, 0.54,
 							torsoRadio, rightArmRadio,
-							char.Torso["Right Shoulder"], 0.2, 0.4))
+							char.Torso["Right Shoulder"], 0.12, 0.4))
 				end
 
 				playRandomSound(radio, anim.animTrack.Length - 0.5)
@@ -632,7 +632,7 @@ local actions = {
 				table.insert(lastActionTasks[player], _binder.tellSomethingPredicted(
 						"AnimateFlashlight", v, 0.34,
 						rightArmRadio, torsoRadio,
-						char.Torso["Right Shoulder"], 0.2, 0.4))
+						char.Torso["Right Shoulder"], 0.12, 0.4))
 			end
 
 			local predictTime = anim.animTrack.Length - 0.34
@@ -677,7 +677,7 @@ local actions = {
 				table.insert(lastActionTasks[player], _binder.tellSomethingPredicted(
 						"AnimateFlashlight", v, 0.34 - timePos,
 						rightArmRadio, torsoRadio,
-						char.Torso["Right Shoulder"], 0.2, 0.4))
+						char.Torso["Right Shoulder"], 0.12, 0.4))
 			end
 
 			local predictTime = anim.animTrack.Length - 0.55 - timePos
@@ -947,7 +947,7 @@ _binder.Subscribe("PullBackFlashlightPullOutRadio", function(player)
 		table.insert(lastActionTasks[player], _binder.tellSomethingPredicted(
 				"AnimateFlashlight", v, 1.43 - timePos,
 				rightArmRadio, torsoRadio,
-				char.Torso["Right Shoulder"], 0.2, 0.4))
+				char.Torso["Right Shoulder"], 0.12, 0.4))
 	end
 
 	table.insert(lastActionTasks[player], _binder.tellSomethingPredicted("RadioPulledOut", player, predictTime))
@@ -995,7 +995,7 @@ local function pullBackRadioPullOutFlash(player)
 		table.insert(lastActionTasks[player], _binder.tellSomethingPredicted(
 				"AnimateFlashlight", v, 0.5 - timePos,
 				torsoRadio, rightArmRadio,
-				char.Torso["Right Shoulder"], 0.2, 0.4))
+				char.Torso["Right Shoulder"], 0.12, 0.4))
 	end
 
 	table.insert(lastActionTasks[player], task.delay(0.9 - timePos, function()
@@ -1451,7 +1451,7 @@ _binder.Subscribe("PickingUpWalkieTalkie", function(player, walkieTalkie, anim)
 					"AnimateFlashlight", v, 1.18,
 					torsoRadio, rightArmRadio,
 					char.Torso["Right Shoulder"],
-					0.35, 0.5))
+					0.12, 0.5))
 			end
 		end)
 	else
@@ -1475,7 +1475,7 @@ _binder.Subscribe("PickingUpWalkieTalkie", function(player, walkieTalkie, anim)
 					"AnimateFlashlight", v, 0.74,
 					torsoRadio, rightArmRadio,
 					char.Torso["Right Shoulder"],
-					0.3, 0.5))
+					0.12, 0.5))
 			end
 		end)
 	end

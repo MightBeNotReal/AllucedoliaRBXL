@@ -108,11 +108,10 @@ function module.tellSomethingBindable(identifier: string, ...): ()
 end
 
 function module.askSomethingBindable(identifier: string, ...): ()
-    local args = table.pack(...)
-
     local question = listenerFolder:FindFirstChild(identifier)
-    if not question then error("Unable to find the question for asking identifier: ".. identifier) end
+    if not question then return end
 
+    local args = table.pack(...)
     return question:Invoke(table.unpack(args, 1, args.n))
 end
 
@@ -164,13 +163,12 @@ end
 
 function module.answer(identifier: string, callback, bindable): RBXScriptConnection
     if bindable then
-        local newListener = bindableAsk:Clone()
+        local newListener = listenerFolder:FindFirstChild(identifier) or bindableAsk:Clone()
         newListener.Name = identifier
         newListener.Parent = listenerFolder
 
         newListener.OnInvoke = function(...) return callback(...) end
     else
-        if not rns:IsClient() then return end
         replicationAsk.OnClientInvoke = function(identifierv, ...)
             if identifier == identifierv then
                 print("Received server question ".. identifier.. ", client tick: ".. tick())

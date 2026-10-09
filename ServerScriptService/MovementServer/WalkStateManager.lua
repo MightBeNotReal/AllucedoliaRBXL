@@ -265,6 +265,8 @@ Manager.PrepareRagdoll = function(player: Player): ()
             a1.Name = "RagdollA1"
             a1.Parent = part1
 
+            part1.CanCollide = true
+
             local socket = Instance.new("BallSocketConstraint")
             socket.Name = "RagdollConstraint"
             socket.Attachment0 = a0
@@ -315,6 +317,7 @@ Manager.Ragdoll = function(player: Player, char: Model, timeToWait, pushForce): 
             local ragdollPart = Instance.new("Part", bodyPart)
             ragdollPart.Size = bodyPart.Size / 1.65
             ragdollPart.CanCollide = true
+            ragdollPart.CollisionGroup = "Ragdoll"
             ragdollPart.CanQuery = false
             ragdollPart.CanTouch = true
             ragdollPart.AudioCanCollide = false
@@ -324,7 +327,13 @@ Manager.Ragdoll = function(player: Player, char: Model, timeToWait, pushForce): 
             ragdollPart.Name = "RagdollPart"
 
             if bodyPart.Name == "Torso" then
+                local lastHit = 0
                 Manager.RagdollSoundConnects[char][#Manager.RagdollSoundConnects+1] = ragdollPart.Touched:Connect(function(hit)
+                    if os.clock() <= lastHit + 0.2 then return end
+                    lastHit = os.clock()
+
+                    if hit.Name == "RagdollPart" then return end
+
                     local params = RaycastParams.new()
                     params.RespectCanCollide = true
                     params.FilterDescendantsInstances = {char}
@@ -352,10 +361,10 @@ Manager.Ragdoll = function(player: Player, char: Model, timeToWait, pushForce): 
                     _audio.playOnce(rs.Sounds.Movement, "FallDown", soundPos, 0.34)
                 end)
             else
-                local lastSound = 0
+                local lastHit = 0
                 Manager.RagdollSoundConnects[char][#Manager.RagdollSoundConnects+1] = ragdollPart.Touched:Connect(function(hit)
-                    if lastSound + 0.2 > os.clock() then return end
-                    lastSound = os.clock()
+                    if os.clock() <= lastHit + 0.2 then return end
+                    lastHit = os.clock()
 
                     local params = RaycastParams.new()
                     params.RespectCanCollide = true
@@ -388,14 +397,17 @@ Manager.Ragdoll = function(player: Player, char: Model, timeToWait, pushForce): 
             weld.Part0 = bodyPart
             weld.Part1 = ragdollPart
 
-            bodyPart.CanCollide = false
+            bodyPart.CollisionGroup = "RagdolledCharacter"
         end
 
         for _, v in ipairs(char:GetDescendants()) do
             if not v:IsA("BasePart") then continue end
-            if v.Name == "RagdollPart" or v.Parent == char then continue end
-            v.Massless = true
-            v.CanCollide = false
+            if not v.Parent:IsA("Accessory") then
+                v.Massless = true
+            else
+                v.CanCollide = true
+                v.CollisionGroup = "RagdolledCharacter"
+            end
         end
 
         for _, motor in ipairs(motors) do
@@ -446,11 +458,16 @@ Manager.Unragdoll = function(player: Player, timeToWait): ()
     if not motors then return end
 
     task.delay(timeToWait or 0, function()
-        for _, bodyPart in ipairs(char:GetChildren()) do
+        for _, bodyPart in ipairs(char:GetDescendants()) do
             if not bodyPart:IsA("Part") then continue end
             if bodyPart.Name == "HumanoidRootPart" then continue end
-            bodyPart.RagdollPart:Destroy()
-            bodyPart.CanCollide = true
+
+            if bodyPart.CollisionGroup == "RagdolledCharacter" then
+                bodyPart.CollisionGroup = "Default"
+                bodyPart.RagdollPart:Destroy()
+            else
+                bodyPart.Massless = false
+            end
         end
 
         local startTransforms = {}

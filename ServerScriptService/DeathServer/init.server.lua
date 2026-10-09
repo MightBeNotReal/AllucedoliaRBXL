@@ -25,7 +25,7 @@ pl.PlayerAdded:Connect(function(player)
 
 	player.CharacterAdded:Connect(function(character)
 		local humanoid = character.Humanoid
-		humanoid.WalkSpeed = 16
+		humanoid.WalkSpeed = 15
 
 		if _walkState.SpeedDebuffs[player] then
 			for i, _ in pairs(_walkState.SpeedDebuffs[player]) do
@@ -35,12 +35,13 @@ pl.PlayerAdded:Connect(function(player)
 
 		task.spawn(function()
 			_walkState.PrepareRagdoll(player)
-			if _checker.CurrentBlocks[player] then _checker.RemoveBlock(player, "RAGDOLLED") end
 			print("Constructed ragdoll joints for ".. character.Name)
 		end)
 
 		task.spawn(function()
 			_injuries.newConsciousnessData(player, _config.DefaultMaxConsciousness, _config.ConsciousnessCritThreshold)
+			repeat task.wait() until _checker.CurrentBlocks[player]
+			for _, v in ipairs(_checker.CurrentBlocks[player]) do _checker.RemoveBlock(player, v.identifier) end
 		end)
 
 		local rig = ss.Rigs[require(player.PlayerData).CharacterGender.. "Rig"]:Clone()

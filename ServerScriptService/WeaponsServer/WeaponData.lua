@@ -11,6 +11,8 @@ WeaponData["VelesPrecisionRifle"] = {
         ["Blunt"] = 10.5
     },
 
+    GorStrength = "Medium",
+
     AvailableFiremodes = {"Safe", "Semi-Auto"},
 
     RoundsPerMinute = 375,

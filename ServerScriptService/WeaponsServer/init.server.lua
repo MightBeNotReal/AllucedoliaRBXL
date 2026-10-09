@@ -101,6 +101,8 @@ local function playRandomSound(playOn, sound, animLength: number)
 end
 
 local activeMeleeHitboxes = {}
+local idleGunAnimations = {}
+
 local gunHoleSizes = {
     ["VelesPrecisionRifle"] = 0.12
 }
@@ -220,28 +222,12 @@ local FRAGMENT_OPTIONS = {
     SplitApart = true,
 }
 
-local headAccessories = {
-    Enum.AccessoryType.Eyebrow,
-    Enum.AccessoryType.Eyelash,
-    Enum.AccessoryType.Hair,
-    Enum.AccessoryType.Neck,
-    Enum.AccessoryType.Face,
-    Enum.AccessoryType.Hat
-}
-
 local bloodSplatters = {
     "rbxassetid://195871208",
     "rbxassetid://195871375",
     "rbxassetid://6533522632",
     "rbxassetid://6533523200",
     "rbxassetid://6533522408"
-}
-
-local sprayedBloodIds = {
-    "rbxassetid://6533576407",
-    "rbxassetid://508050994",
-    "rbxassetid://508050980",
-    "rbxassetid://195871375"
 }
 
 local function clampToSurface(localPos, halfSize, localNormal, margin)
@@ -273,26 +259,6 @@ local function humanoidFunction(raycast, data)
     local hit = raycast.Instance
     local gunName = data.gunName
 
-    local bloodSpray = rs.Effects.Injuries.BloodEffect:Clone()
-    bloodSpray.Parent = hit
-    bloodSpray.CFrame = CFrame.new(raycast.Position, raycast.Position + data.Direction * -1)
-
-    local sprayWeld = Instance.new("WeldConstraint", bloodSpray)
-    sprayWeld.Part0 = bloodSpray
-    sprayWeld.Part1 = hit
-
-    task.spawn(function()
-        for _, v in ipairs(bloodSpray:GetDescendants()) do
-            if not v:IsA("ParticleEmitter") then continue end
-            v.Enabled = true
-            task.delay(0.4, function()
-                v.Enabled = false
-            end)
-        end
-        task.wait(2)
-        bloodSpray:Destroy()
-    end)
-
     _audio.playOnce(rs.Sounds.Weapons.BulletImpacts, "HumanoidImpact", hit, 0.35)
 
     local gunDamageProfile = _globalGunData[gunName].DamagePerAmmoType[data.chamberContent]
@@ -302,230 +268,16 @@ local function humanoidFunction(raycast, data)
                 _injuries.InjuryTypes["Piercing"], _injuries.BleedingTypes["Normal"],
                 gunDamageProfile["Piercing"] * 5)
 
-        if injury and injury.Limb.Parent then
-            hit:ApplyImpulse(data.Direction * data.Velocity)
-        end
-
-        local color = hit.Parent["Body Colors"].HeadColor3
-        local headGor = rs.Effects.Injuries.GoreModels:FindFirstChild("HeadGor".. math.random(1, 3)):Clone()
-        headGor.Color = color
-        if headGor:FindFirstChild("Skin") then headGor.Skin.Color = color end
-
-        local splashySound = rs.Sounds.Injuries.Sadly:Clone()
-        splashySound.Parent = headGor
-        splashySound:Play()
-
-        task.spawn(function()
-            local timer = 0
-            repeat
-                local direction = Vector3.new(math.random(-2, 2), -10, math.random(-2, 2))
-
-                bloodSplatterParam.FilterDescendantsInstances = {hit.Parent, weaponEffects}
-                local bloodcast = workspace:Raycast(hit.Position, direction, bloodSplatterParam)
-                if bloodcast then
-                    local cf = CFrame.new(bloodcast.Position, bloodcast.Position + bloodcast.Normal)
-
-                    local bloodPart = Instance.new("Part", bloodcast.Instance)
-                    bloodPart.Size = Vector3.new(math.random(15, 40) / 10, math.random(15, 40) / 10, 0.1)
-                    bloodPart.Transparency = 1
-                    bloodPart.Name = "BloodSplatter"
-                    bloodPart.CFrame = cf
-                    bloodPart.CanCollide = false
-                    bloodPart.CanQuery = false
-                    bloodPart.CanTouch = false
-                    bloodPart.AudioCanCollide = false
-
-                    local bloodWeld = Instance.new("WeldConstraint", bloodPart)
-                    bloodWeld.Part0 = bloodPart
-                    bloodWeld.Part1 = bloodcast.Instance
-
-                    local actualBloodWeld = Instance.new("Decal", bloodPart)
-                    actualBloodWeld.ColorMapContent = Content.fromUri(bloodSplatters[math.random(1, #bloodSplatters)])
-                    actualBloodWeld.Face = Enum.NormalId.Front
-                    actualBloodWeld.ZIndex = 21
-                end
-
-                local timeToWait = math.random(200, 500) / 1000
-                timer += timeToWait
-                task.wait(timeToWait)
-            until timer > 12
-            ts:Create(splashySound, TweenInfo.new(2), { Volume = 0 }):Play()
-            task.wait(2)
-            splashySound:Destroy()
-        end)
-
-        hit.face:Destroy()
-
-        headGor.CFrame = hit.CFrame
-        headGor.Parent = hit
-
-        local weldCon = Instance.new("WeldConstraint", headGor)
-        weldCon.Part0 = headGor
-        weldCon.Part1 = hit
-
-        local blood = rs.Effects.Injuries.BIGBloodStream:Clone()
-        blood.Parent = headGor
-        blood.CFrame = headGor.CFrame
-
-        local weldConBlood = Instance.new("WeldConstraint", blood)
-        weldConBlood.Part0 = blood
-        weldConBlood.Part1 = headGor
-
-        for _, v in ipairs(blood:GetDescendants()) do
-            if not v:IsA("ParticleEmitter") then continue end
-            v.Enabled = true
-        end
-
-        task.delay(12, function()
-            for _, v in ipairs(blood:GetDescendants()) do
-                if not v:IsA("ParticleEmitter") then continue end
-                ts:Create(v, TweenInfo.new(2), { Rate = 0 }):Play()
-                task.delay(2, function()
-                    v.Enabled = false
-                end)
-            end
-            task.wait(3)
-            blood:Destroy()
-        end)
-
-        hit.Transparency = 1
-        hit.CanCollide = false
-        hit.CanQuery = false
-        hit.CanTouch = false
-
-        for _, v: Accessory in ipairs(hit.Parent:GetChildren()) do
-            if not v:IsA("Accessory") then continue end
-            if table.find(headAccessories, v.AccessoryType) then
-                v:Destroy()
-            end
-        end
-
-        injury.InjuryVFX = {headGor}
+        if injury and injury.Limb.Parent then hit:ApplyImpulse(data.Direction * data.Velocity / 400) end
+        _binder.tellSomethingBindable("GunGoreHandler", raycast, injury.Index, data, _globalGunData[gunName].GorStrength)
     else
         local injury = _injuries.afflictInjury(
                 _injuries.GetLimbData(hit),
                 _injuries.InjuryTypes["Piercing"], _injuries.BleedingTypes["Normal"],
                 gunDamageProfile["Piercing"])
 
-        if injury and injury.Limb.Parent then
-            hit:ApplyImpulse(data.Direction * data.Velocity)
-        end
-
-        local localPos = hit.CFrame:PointToObjectSpace(raycast.Position)
-        local localNormal = hit.CFrame:VectorToObjectSpace(-raycast.Normal)
-        local halfSize = hit.Size / 2
-
-        local clampedLocalPos = clampToSurface(localPos, halfSize, localNormal, 0.2)
-        local worldPos = hit.CFrame:PointToWorldSpace(clampedLocalPos)
-
-        local baseCFrame = CFrame.lookAt(worldPos, worldPos + raycast.Normal)
-        local markCFrame = baseCFrame * CFrame.Angles(0, 0, math.random() * math.pi * 2)
-        if hit.Name == "Torso" then markCFrame = markCFrame + markCFrame.LookVector * -0.05 end
-
-        task.spawn(function()
-            local bloodParticles = rs.Effects.Injuries.BloodStream:Clone()
-            bloodParticles.Parent = hit
-            bloodParticles.CFrame = CFrame.lookAt(worldPos + Vector3.new(0, -0.2), worldPos + raycast.Normal)
-
-            local bloodPartWeld = Instance.new("WeldConstraint", bloodParticles)
-            bloodPartWeld.Part0 = bloodParticles
-            bloodPartWeld.Part1 = hit
-
-            for _, v in ipairs(bloodParticles:GetDescendants()) do
-                if not v:IsA("ParticleEmitter") then continue end
-                v.Enabled = true
-            end
-
-            local timer = 0
-            repeat
-                local direction = Vector3.new(math.random(-2, 2), -10, math.random(-2, 2))
-
-                bloodSplatterParam.FilterDescendantsInstances = {hit.Parent, weaponEffects}
-                local bloodcast = workspace:Raycast(hit.Position, direction, bloodSplatterParam)
-                if bloodcast then
-                    local cf = CFrame.new(bloodcast.Position, bloodcast.Position + bloodcast.Normal)
-
-                    local bloodPart = Instance.new("Part", bloodcast.Instance)
-                    bloodPart.Size = Vector3.new(math.random(7, 20) / 10, math.random(7, 20) / 10, 0.1)
-                    bloodPart.Transparency = 1
-                    bloodPart.Name = "BloodSplatter"
-                    bloodPart.CFrame = cf
-                    bloodPart.CanCollide = false
-                    bloodPart.CanQuery = false
-                    bloodPart.CanTouch = false
-                    bloodPart.AudioCanCollide = false
-
-                    local bloodWeld = Instance.new("WeldConstraint", bloodPart)
-                    bloodWeld.Part0 = bloodPart
-                    bloodWeld.Part1 = bloodcast.Instance
-
-                    local actualBloodWeld = Instance.new("Decal", bloodPart)
-                    actualBloodWeld.ColorMapContent = Content.fromUri(bloodSplatters[math.random(1, #bloodSplatters)])
-                    actualBloodWeld.Face = Enum.NormalId.Front
-                    actualBloodWeld.ZIndex = 21
-                end
-
-                local timeToWait = math.random(200, 500) / 1000
-                timer += timeToWait
-                task.wait(timeToWait)
-            until timer > 8
-            for _, v in ipairs(bloodParticles:GetDescendants()) do
-                if not v:IsA("ParticleEmitter") then continue end
-                ts:Create(v, TweenInfo.new(0.8), { Rate = 0 }):Play()
-            end
-            task.wait(1.6)
-            bloodParticles:Destroy()
-        end)
-
-        local cutMark = Instance.new("Part", hit)
-        cutMark.Size = Vector3.new(0.5, 0.5, 0.1)
-        cutMark.Transparency = 1
-        cutMark.Name = "CutMark"
-        cutMark.CFrame = markCFrame
-        cutMark.CanCollide = false
-        cutMark.CanQuery = false
-        cutMark.CanTouch = false
-        cutMark.AudioCanCollide = false
-
-        local cutWeld = Instance.new("WeldConstraint", cutMark)
-        cutWeld.Part0 = cutMark
-        cutWeld.Part1 = hit
-
-        local actualCutMark = Instance.new("Decal", cutMark)
-        actualCutMark.ColorMapContent = Content.fromUri(sprayedBloodIds[math.random(1, #sprayedBloodIds)])
-        actualCutMark.Face = Enum.NormalId.Front
-        actualCutMark.ZIndex = 2
-
-        local bulletHole = rs.Effects.Injuries.BulletHoles.SmollGunHoles["Hole".. math.random(1, 4)]:Clone()
-        bulletHole.Parent = hit
-        bulletHole.CFrame =
-            CFrame.new(worldPos + raycast.Normal * -0.1, worldPos + raycast.Normal)
-            * CFrame.Angles(0, math.rad(-90), 0)
-
-        hit.Transparency = 0.001
-
-        local bulHoleWeld = Instance.new("WeldConstraint", bulletHole)
-        bulHoleWeld.Part0 = hit
-        bulHoleWeld.Part1 = bulletHole
-
-        local exitBulletHole = rs.Effects.Injuries.BulletHoles.SmollGunHoles["Hole".. math.random(1, 4)]:Clone()
-        exitBulletHole.Parent = hit
-
-        local exitClamped = clampToSurface(
-            hit.CFrame:PointToObjectSpace(data.CurrentPosition),
-            halfSize, -hit.CFrame:VectorToObjectSpace(raycast.Normal), 0.2)
-        exitClamped = hit.CFrame:PointToWorldSpace(exitClamped)
-        exitBulletHole.CFrame =
-            CFrame.new(exitClamped + raycast.Normal * 0.11, exitClamped - raycast.Normal)
-            * CFrame.Angles(0, math.rad(-90), 0)
-
-        hit.Transparency = 0.001
-
-        local exitBulHoleWeld = Instance.new("WeldConstraint", exitBulletHole)
-        exitBulHoleWeld.Part0 = hit
-        exitBulHoleWeld.Part1 = exitBulletHole
-
-        injury.InjuryVFX = {bulletHole, exitBulletHole, cutMark}
+        if injury and injury.Limb.Parent then hit:ApplyImpulse(data.Direction * data.Velocity / 400) end
+        _binder.tellSomethingBindable("GunGoreHandler", raycast, injury.Index, data, _globalGunData[gunName].GorStrength)
     end
 end
 
@@ -811,23 +563,10 @@ local function simulationEndedCallback(data, reason, raycast)
     end
 end
 
-local bruiseImagery = {
-	"rbxassetid://16104888941",
-	"rbxassetid://16104889998",
-	"rbxassetid://16104895123",
-	"rbxassetid://16104896428"
-}
-
-local bruiseBloodSplatters = {
-	"rbxassetid://16104899737",
-	"rbxassetid://119272733960545",
-	"rbxassetid://133526260794677"
-}
-
 rns.Heartbeat:Connect(function()
     for i, v in ipairs(activeDebris) do
         local velocity = v.AssemblyLinearVelocity.Magnitude
-        if velocity <= 0.1 then
+        if velocity <= 0.01 then
             v:SetNetworkOwner(nil)
             v.Anchored = true
 
@@ -842,6 +581,12 @@ rns.Heartbeat:Connect(function()
         end
     end
 
+    for _, v in pairs(idleGunAnimations) do
+        local anim = v[1]
+        local baseSpeed = v[2]
+        anim:ChangeSpeed(baseSpeed + math.random(-baseSpeed / 6.5, baseSpeed / 20))
+    end
+
     for i, v in ipairs(activeMeleeHitboxes) do
         local meleeOverlapParams = OverlapParams.new()
         meleeOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -852,99 +597,12 @@ rns.Heartbeat:Connect(function()
         local interacting = workspace:GetPartsInPart(v, meleeOverlapParams)
         if #interacting > 0 then
             _audio.playOnce(rs.Sounds.Injuries, "LightBlunt", interacting[1], 0.6)
-            for _, vv in ipairs(interacting) do
-                local touchingPart = vv
-                if touchingPart.Parent:FindFirstChildOfClass("Humanoid") then
-                    local gunName = v.Parent.Name
-                    local damageProfile = _globalGunData[gunName].GunbashDamage
-
-                    local hit = touchingPart
-
-                    local meleeRaycastParams = RaycastParams.new()
-                    meleeRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
-                    meleeRaycastParams.FilterDescendantsInstances = {v.Parent.Parent}
-                    meleeRaycastParams.RespectCanCollide = true
-
-                    local raycast = workspace:Raycast(v.Position, hit.position - v.Position, meleeRaycastParams)
-                    if not raycast then continue end
-
-                    local localPos = hit.CFrame:PointToObjectSpace(raycast.Position)
-                    local localNormal = hit.CFrame:VectorToObjectSpace(raycast.Normal)
-                    local halfSize = hit.Size / 2
-
-                    local clampedLocalPos = clampToSurface(localPos, halfSize, localNormal, 0.2)
-                    local worldPos = hit.CFrame:PointToWorldSpace(clampedLocalPos)
-
-                    local baseCFrame = CFrame.lookAt(worldPos, worldPos + raycast.Normal)
-                    local markCFrame = baseCFrame * CFrame.Angles(0, 0, math.random() * math.pi * 2)
-                    if hit.Name == "Torso" then markCFrame = markCFrame + markCFrame.LookVector * -0.05 end
-
-                    task.spawn(function()
-                        for ii, vvv in pairs(damageProfile) do
-                            local injury = _injuries.afflictInjury(
-                                _injuries.GetLimbData(pls:GetPlayerFromCharacter(hit.Parent), hit),
-                                _injuries.InjuryTypes[ii], _injuries.BleedingTypes["Normal"], vvv)
-
-                            local bruiseMark = Instance.new("Part", hit)
-                            bruiseMark.Size = Vector3.new(0.4, 0.4, 0.1)
-                            bruiseMark.Transparency = 1
-                            bruiseMark.Name = "BruiseMark"
-                            bruiseMark.CFrame = markCFrame
-                            bruiseMark.CanCollide = false
-                            bruiseMark.CanQuery = false
-                            bruiseMark.CanTouch = false
-                            bruiseMark.AudioCanCollide = false
-
-                            local bruiseWeld = Instance.new("WeldConstraint", bruiseMark)
-                            bruiseWeld.Part0 = bruiseMark
-                            bruiseWeld.Part1 = hit
-
-                            local actualBruiseMark = Instance.new("Decal", bruiseMark)
-                            actualBruiseMark.ColorMapContent = Content.fromUri(bruiseImagery[math.random(1, #bruiseImagery)])
-                            actualBruiseMark.Face = Enum.NormalId.Front
-                            actualBruiseMark.ZIndex = 2
-                            actualBruiseMark.Transparency = 0.1
-
-                            local createdBleedVFX = {}
-                            for _ = 1, math.random(1, 2) do
-                                local splatterCFrame = baseCFrame * CFrame.Angles(0, 0, math.random() * math.pi * 2)
-
-                                local bloodSplatter = Instance.new("Part", bruiseMark)
-                                bloodSplatter.Size = Vector3.new(0.4, 0.4, 0.1)
-                                bloodSplatter.Transparency = 1
-                                bloodSplatter.Name = "BloodSplatter"
-                                bloodSplatter.CFrame = splatterCFrame
-                                bloodSplatter.CanCollide = false
-                                bloodSplatter.CanQuery = false
-                                bloodSplatter.CanTouch = false
-                                bloodSplatter.AudioCanCollide = false
-                                local splatterWeld = Instance.new("WeldConstraint", bloodSplatter)
-                                splatterWeld.Part0 = bruiseMark
-                                splatterWeld.Part1 = bloodSplatter
-
-                                local actualBloodSplatter = Instance.new("Decal", bloodSplatter)
-                                actualBloodSplatter.ColorMapContent = Content.fromUri(bruiseBloodSplatters[math.random(1, #bruiseBloodSplatters)])
-                                actualBloodSplatter.Color3 =
-                                    actualBloodSplatter.ColorMap == bruiseBloodSplatters[1] and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(167, 0, 0)
-                                actualBloodSplatter.Face = Enum.NormalId.Front
-                                actualBloodSplatter.ZIndex = 1
-                                actualBloodSplatter.Transparency = math.random(10, 40) / 100
-
-                                createdBleedVFX[#createdBleedVFX+1] = bloodSplatter
-                            end
-
-                            injury.InjuryVFX = {bruiseMark, createdBleedVFX}
-                        end
-                    end)
-                end
-            end
-
+            -- whoops haha
             activeMeleeHitboxes[i] = nil
         end
     end
 end)
 
-local idleGunAnimations = {}
 local actions = {
     ["CHAMBER"] = function(player: Player, gun: Model, state)
         if _checker.IsBlockedExceptBatch(player, 3, {gun.Name.. "Equipped"}, false) then return end
@@ -992,7 +650,7 @@ local actions = {
         if _checker.HasBlock(player, "Inspecting".. gunName) then
             _checker.AddBlock(player, "CurrentlyInspecting", 3, "Weapon")
 
-            idleGunAnimations[player]:Stop(0.25)
+            idleGunAnimations[player][1]:Stop(0.25)
 
             local anim = _anims.new(_animList.GetAnimation(gunName.. "InspectEnd"), player.Character.Humanoid.Animator, {
                 eventCallback = _anims.AnimationEvents.Stopped,
@@ -1025,7 +683,7 @@ local actions = {
                     })
                     duplicateAnimToGun(gun, idleAnim, player)
 
-                    idleGunAnimations[player] = idleAnim
+                    idleGunAnimations[player] = {idleAnim, 1}
                     idleAnim:Play(0.25)
 
                     _checker.RemoveBlock(player, "CurrentlyInspecting")
@@ -1042,7 +700,7 @@ local actions = {
         end
     end,
     ["AIM"] = function(player: Player, gun: Model, state)
-        if _checker.IsBlockedExceptBatch(player, 3, {gun.Name.. "Equipped", "AimingGun"}, false) then return end
+        if _checker.IsBlockedExceptBatch(player, 3, {gun.Name.. "Equipped", "AimingGun", "Prone"}, false) then return end
         if _checker.HasBlock(player, "AimingGun") and state == "Released" then
             _binder.tellSomething("InputHandled", player, "AIM", "WEAPONS")
             local gunName = gun.Name
@@ -1050,7 +708,7 @@ local actions = {
             local animId = gunName.. "AimLowEnd"
             if _checker.HasBlock(player, "ShoulderAimIntent") then animId = gunName.. "ShoulderAimEnd" end
 
-            idleGunAnimations[player]:Stop(0.2)
+            idleGunAnimations[player][1]:Stop(0.2)
 
             local anim = _anims.new(_animList.GetAnimation(animId), player.Character.Humanoid.Animator, {
                 eventCallback = _anims.AnimationEvents.Stopped,
@@ -1100,7 +758,10 @@ local actions = {
                 _walk.ChangeAdditionalSpeed(player, "GunAnimation", -2)
             end
 
-            if idleGunAnimations[player] then idleGunAnimations[player]:Stop(0.2) end
+            local speed = 1
+            if _checker.HasBlock(player, "Prone") then speed = 0.75 end
+
+            if idleGunAnimations[player] then idleGunAnimations[player][1]:Stop(0.2) end
 
             local anim = _anims.new(_animList.GetAnimation(animId), player.Character.Humanoid.Animator, {
                 eventCallback = _anims.AnimationEvents.Stopped,
@@ -1119,12 +780,13 @@ local actions = {
                     })
                     duplicateAnimToGun(gun, idleAnim, player)
 
-                    idleGunAnimations[player] = idleAnim
+                    idleGunAnimations[player] = {idleAnim, speed}
                     idleAnim:Play(0.2)
 
                     _checker.RemoveBlock(player, "CurrentlyAiming")
                 end,
-                priority = Enum.AnimationPriority.Action3
+                priority = Enum.AnimationPriority.Action3,
+                speed = speed
             })
             duplicateAnimToGun(gun, anim, player)
 
@@ -1143,8 +805,8 @@ local actions = {
     end,
     ["USE_ITEM"] = function(player: Player, gun: Model, state)
         local gunName = gun.Name
-        if _checker.HasBlock(player, "AimingGun") then
-            if _checker.IsBlockedExceptBatch(player, 3, {"Crouching", gun.Name.. "Equipped", "AimingGun"}, false) then return end
+        if _checker.HasBlock(player, "AimingGun") or _checker.HasBlock(player, "FoolishAction") then
+            if _checker.IsBlockedExceptBatch(player, 3, {"Crouching", gun.Name.. "Equipped", "AimingGun", "FoolishAction", "Prone"}, false) then return end
 
             if require(gun.GunData).FireMode == "Safe" then return end
 
@@ -1155,9 +817,10 @@ local actions = {
             if _checker.HasBlock(player, "ShoulderAimIntent") then animName = gunName.. "ShoulderFiring" end
 
             local anim = _anims.new(_animList.GetAnimation(animName), player.Character.Humanoid.Animator, {
-                priority = Enum.AnimationPriority.Action3
+                priority = Enum.AnimationPriority.Action3,
+                doNotTriggerSounds = not require(gun.GunData).Fed
             })
-            duplicateAnimToGun(gun, anim, player)
+            if require(gun.GunData).Fed then duplicateAnimToGun(gun, anim, player) end
 
             local timePerShot = _globalGunData[gunName].RoundsPerMinute / 3600
             _checker.AddBlock(player, "CurrentlyShooting", 3, "Weapon")
@@ -1257,11 +920,11 @@ local actions = {
     ["INTENT"] = function(player: Player, gun: Model, state)
         local gunName = gun.Name
         if _checker.HasBlock(player, "AimingGun") then
-            if _checker.IsBlockedExceptBatch(player, 3, {gun.Name.. "Equipped", "CurrentlyAiming", "AimingGun"}, false) then return end
+            if _checker.IsBlockedExceptBatch(player, 3, {gun.Name.. "Equipped", "CurrentlyAiming", "AimingGun", "Prone"}, false) then return end
 
             _binder.tellSomething("InputHandled", player, "INTENT", "WEAPONS")
             if _checker.HasBlock(player, "ShoulderAimIntent") then
-                idleGunAnimations[player]:Stop(0.2)
+                idleGunAnimations[player][1]:Stop(0.2)
 
                 local anim = _anims.new(_animList.GetAnimation(gunName.. "ShoulderAimEnd"), player.Character.Humanoid.Animator, {
                     eventCallback = _anims.AnimationEvents.Stopped,
@@ -1272,7 +935,7 @@ local actions = {
                         })
                         duplicateAnimToGun(gun, idleAnim, player)
 
-                        idleGunAnimations[player] = idleAnim
+                        idleGunAnimations[player] = {idleAnim, 1}
                         idleAnim:Play(0.2)
 
                         _checker.RemoveBlock(player, "CurrentlyLarping")
@@ -1292,7 +955,7 @@ local actions = {
                 playRandomSound(gun.PrimaryPart, "GunHandling", anim.animTrack.Length)
                 anim:Play(0.2)
             else
-                idleGunAnimations[player]:Stop(0.2)
+                idleGunAnimations[player][1]:Stop(0.2)
 
                 local anim = _anims.new(_animList.GetAnimation(gunName.. "ShoulderAimStart"), player.Character.Humanoid.Animator, {
                     eventCallback = _anims.AnimationEvents.Stopped,
@@ -1304,7 +967,7 @@ local actions = {
                         })
                         duplicateAnimToGun(gun, idleAnim, player)
 
-                        idleGunAnimations[player] = idleAnim
+                        idleGunAnimations[player] = {idleAnim, 0.65}
                         idleAnim:Play(0.2)
 
                         _checker.RemoveBlock(player, "CurrentlyLarping")
@@ -1336,7 +999,7 @@ local actions = {
             if v.blockGroup == "Weapon" or v.blockGroup == "Intents" then _checker.RemoveBlock(player, v.identifier) end
         end
 
-        if idleGunAnimations[player] then idleGunAnimations[player]:Stop(0.4) end
+        if idleGunAnimations[player] then idleGunAnimations[player][1]:Stop(0.4) end
 
         _binder.tellSomething("InputHandled", player, "WEAPON_DISCARD", "WEAPONS")
         _checker.AddBlock(player, "DiscardingWeapon", 3, "Weapon")
@@ -1363,7 +1026,7 @@ local actions = {
         _binder.tellSomethingPredicted("WeaponDiscarded", player, (anim.animTrack.Length / 1.2) - 0.4, gun)
         _binder.tellSomething("ShoulderFire", player, false)
 
-        if idleGunAnimations[player] then idleGunAnimations[player]:Stop(0.4) end
+        if idleGunAnimations[player] then idleGunAnimations[player][1]:Stop(0.4) end
         if lastActionTasks[player] then lastActionTasks[player]:Stop(0.4) end
         anim:Play(0.4)
     end,
@@ -1375,7 +1038,7 @@ local actions = {
             if not _checker.HasBlock(player, "ShoulderAimIntent") then return end
 
             local gunName = gun.Name
-            if _checker.IsBlockedExceptBatch(player, 3, {gunName.. "Equipped", "AimingGun"}, false) then return end
+            if _checker.IsBlockedExceptBatch(player, 3, {gunName.. "Equipped", "AimingGun", "Prone"}, false) then return end
 
             local start = os.clock()
             repeat
@@ -1389,7 +1052,7 @@ local actions = {
 
             _audio.playOnce(rs.Sounds.Weapons, "Aiming", gun.PrimaryPart, 0.2)
 
-            idleGunAnimations[player]:Stop(0.2)
+            idleGunAnimations[player][1]:Stop(0.2)
             if _checker.HasBlock(player, "StyleIntent") then
                 local idleAnim = _anims.new(_animList.GetAnimation(gunName.. "ShoulderAimIdle"), player.Character.Humanoid.Animator, {
                     looped = true,
@@ -1398,7 +1061,7 @@ local actions = {
                 })
                 duplicateAnimToGun(gun, idleAnim, player)
 
-                idleGunAnimations[player] = idleAnim
+                idleGunAnimations[player] = {idleAnim, 0.65}
                 idleAnim:Play(0.2)
 
                 _checker.RemoveBlock(player, "StyleIntent")
@@ -1410,12 +1073,66 @@ local actions = {
                 })
                 duplicateAnimToGun(gun, idleAnim, player)
 
-                idleGunAnimations[player] = idleAnim
+                idleGunAnimations[player] = {idleAnim, 0.55}
                 idleAnim:Play(0.2)
 
                 _checker.AddBlock(player, "StyleIntent", 0, "Intents", false)
             end
         end
+    end,
+    ["ICANTTAKEITANYMORE"] = function(player: Player, gun: Model, state)
+        local gunName = gun.Name
+        if _checker.IsBlockedExceptBatch(player, 3, {gunName.. "Equipped", "FoolishAction"}, false) then return end
+
+        if _checker.HasBlock(player, "FoolishAction") then
+            idleGunAnimations[player][1]:Stop(0.2)
+            local anim = _anims.new(_animList.GetAnimation(gunName.. "FoolishActionEnd"), player.Character.Humanoid.Animator, {
+                eventCallback = _anims.AnimationEvents.Stopped,
+                responseCallback = function()
+                    _walk.RemoveAdditionalSpeed(player, "GunAnimation")
+                    _checker.RemoveBlock(player, "FoolishAction")
+                    _checker.RemoveBlock(player, "WaitABit")
+                    _checker.RemoveBlock(player, "BodyAim")
+                end,
+                priority = Enum.AnimationPriority.Action3
+            })
+            duplicateAnimToGun(gun, anim, player)
+            lastActionTasks[player] = anim
+
+            _binder.tellSomething("FoolishAction", player, false)
+            anim:Play(0.2)
+        else
+            local anim = _anims.new(_animList.GetAnimation(gunName.. "FoolishActionStart"), player.Character.Humanoid.Animator, {
+                eventCallback = _anims.AnimationEvents.Stopped,
+                responseCallback = function()
+                    local idleAnim = _anims.new(_animList.GetAnimation(gunName.. "FoolishActionIdle"), player.Character.Humanoid.Animator, {
+                        looped = true,
+                        priority = Enum.AnimationPriority.Action3
+                    })
+                    duplicateAnimToGun(gun, idleAnim, player)
+
+                    idleGunAnimations[player] = {idleAnim, 1}
+                    idleAnim:Play(0.2)
+
+                    _checker.AddBlock(player, "FoolishAction", 3, "Weapon")
+                    task.delay(0.6, function() _checker.RemoveBlock(player, "WaitABit") end)
+                end,
+                priority = Enum.AnimationPriority.Action3,
+                speed = 0.75
+            })
+            duplicateAnimToGun(gun, anim, player)
+            lastActionTasks[player] = anim
+
+            _binder.tellSomething("FoolishAction", player, true)
+            anim:Play(0.2)
+        end
+
+        _walk.ChangeAdditionalSpeed(player, "GunAnimation", -20)
+
+        _binder.tellSomething("InputHandled", player, "ICANTTAKEITANYMORE", "WEAPONS")
+
+        _checker.AddBlock(player, "WaitABit", 3, "Weapon")
+        _checker.AddBlock(player, "BodyAim", 0, "CLIENT", false)
     end,
 }
 
@@ -1482,7 +1199,7 @@ end)
 
 pls.PlayerAdded:Connect(function(player)
     player.CharacterAppearanceLoaded:Connect(function(char)
-        if idleGunAnimations[player] then idleGunAnimations[player]:Stop(0.2) idleGunAnimations[player] = nil end
+        if idleGunAnimations[player] then idleGunAnimations[player][1]:Stop(0.2) idleGunAnimations[player] = nil end
         local newGun = rs.ItemInfo.Veles.Meshes.VelesPrecisionRifle:Clone()
 
         local ironSights = newGun.IronSights

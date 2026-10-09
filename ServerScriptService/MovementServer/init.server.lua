@@ -824,6 +824,8 @@ _binder.Subscribe("RunVaulting", function(player, hrpCframe)
 	if result[1] == "VaultOnto" then
 		if playerData.Stamina <= 700 then playerData.Stamina = 0 else playerData.Stamina -= 400 end
 
+		_binder.tellSomething("RunVaultConfirmed", player, "JumpOnto".. side)
+
 		local anim = _animations.new(_animList.GetAnimation("JumpOnto".. side), humanoid.Animator, {
 			eventCallback = _animations.AnimationEvents.Stopped,
 			responseCallback = function()
@@ -858,6 +860,8 @@ _binder.Subscribe("RunVaulting", function(player, hrpCframe)
 	else
 		if result[3] > 5.2 then
 			if playerData.Stamina <= 900 then playerData.Stamina = 0 else playerData.Stamina -= 650 end
+
+			_binder.tellSomething("RunVaultConfirmed", player, "RollOver".. side)
 
 			local anim = _animations.new(_animList.GetAnimation("RollOver".. side), humanoid.Animator, {
 				eventCallback = _animations.AnimationEvents.Stopped,
@@ -896,6 +900,8 @@ _binder.Subscribe("RunVaulting", function(player, hrpCframe)
 			anim:Play(0.2)
 		else
 			if playerData.Stamina <= 700 then playerData.Stamina = 0 else playerData.Stamina -= 400 end
+
+			_binder.tellSomething("RunVaultConfirmed", player, "SlideOver".. side)
 
 			local anim = _animations.new(_animList.GetAnimation("SlideOver".. side), humanoid.Animator, {
 				eventCallback = _animations.AnimationEvents.Stopped,
@@ -946,7 +952,15 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 			local torso = player.Character.Torso
 			local humanoid = player.Character.Humanoid
 
+			vaultParams.FilterDescendantsInstances = {workspace.DroppedItems, workspace.WeaponEffects, workspace.ActiveWeapons, player.Character}
+
 			local relatedPosPart = fakePlayerParts[player]
+
+			local shapecast: RaycastResult =
+				workspace:Blockcast(relatedPosPart.CFrame + relatedPosPart.CFrame.UpVector * 4.5 - relatedPosPart.CFrame.LookVector * 1.5,
+				Vector3.new(2, 2, 1), relatedPosPart.CFrame.LookVector * 6.5, vaultParams)
+
+			if shapecast and shapecast.Instance then return end
 
 			local result = GetVaultDistance(relatedPosPart, player.Character, 6.4)
 			if result[1] ~= "FarTooFar" then
@@ -1050,13 +1064,8 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 								_binder.tellSomething("VaultOver", player, "VaultOverMove".. side)
 							end)
 
-							local start = os.clock()
-
 							movementRagdoll(player, 0.2, 0.4, 1.5)
 							task.delay(waitTime, function()
-								local actuallyPassed = os.clock() - start
-								print(actuallyPassed)
-
 								for _, v in ipairs(connects) do v:Disconnect() end
 								moveAnim:Stop(0.2)
 
@@ -1154,18 +1163,19 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 
 			local humanoid = player.Character.Humanoid
 
-			vaultParams.FilterDescendantsInstances = {workspace.DroppedItems, workspace.WeaponEffects, workspace.ActiveWeapons}
+			vaultParams.FilterDescendantsInstances = {workspace.DroppedItems, workspace.WeaponEffects, workspace.ActiveWeapons, player.Character}
 
 			local relatedPosPart = fakePlayerParts[player]
 
-			local shapecast: RaycastResult = workspace:Blockcast(relatedPosPart.CFrame, Vector3.new(4.5, 4.5, 1), relatedPosPart.CFrame.LookVector * 7, vaultParams)
-			if shapecast then
-				if shapecast.Instance then return end
-			end
+			local shapecast: RaycastResult =
+				workspace:Blockcast(relatedPosPart.CFrame - relatedPosPart.CFrame.LookVector * 1.5,
+				Vector3.new(3.5, 2.9, 1), relatedPosPart.CFrame.LookVector * 6.5, vaultParams)
 
-			local speed = 1.34
+			if shapecast and shapecast.Instance then return end
+
+			local speed = 1.64
 			if _checker.HasBlock(player, "Running") then
-				speed = 1.7
+				speed = 2.3
 				_walkState.UpdateRunningState(player)
 			end
 
@@ -1189,9 +1199,14 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 				speed = speed
 			})
 
+			if require(player.PlayerData).CurrentItem ~= "NONE" then
+				_animations.new(_animList.GetAnimation(require(player.PlayerData).CurrentItem.Name.. "PanicFallIdle"),
+				humanoid.Animator, { speed = speed, priority = Enum.AnimationPriority.Action3 }):Play(0.25)
+			end
+
 			movementRagdoll(player, (anim.animTrack.Length - 0.6) / speed, 0.7, 5.5)
 
-			anim:Play(0.35)
+			anim:Play(0.25)
 
 			_binder.tellSomething("PanicFalling", player)
 			_walkState.UpdateBodyState(player, "Prone")

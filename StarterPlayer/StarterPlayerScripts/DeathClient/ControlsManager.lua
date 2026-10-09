@@ -83,6 +83,7 @@ ManagerItself.DefaultKeys = {
     ["FLASHLIGHT"] = "T",
 	["DISCARD"] = "R",
 	["THROW"] = "R",
+	["ICANTTAKEITANYMORE"] = "H"
 }
 ManagerItself.LocalKeys = {}
 

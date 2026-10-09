@@ -51,7 +51,7 @@ _controls.CreateConnection("PRONE", "PRONE", _controls.InputTypes.Hold)
 _controls.CreateConnection("VAULT", "VAULT", _controls.InputTypes.Began, 0, function()
 	_camera.AllowCharacterMovement = false
 end, function()
-	task.delay(_binder.ClientDelays * 1.4, function()
+	task.delay(_binder.ClientDelays * 2.1, function()
 		if _checker.HasBlock(nil, "Vaulting") then return end
 		_camera.AllowCharacterMovement = true
 	end)
@@ -151,18 +151,15 @@ local SPRING_FREQUENCY = 8
 local SPRING_DAMPING = 0.55
 
 local MAX_LEG_TILT   = math.rad(30)
-local MAX_LEG_OFFSET = 0.5
-local LEG_RAY_LENGTH = 6
+local MAX_LEG_OFFSET = 1.2
 local LEG_LERP_SPEED = 6
 
 local legRaycastParams = RaycastParams.new()
 legRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
 legRaycastParams.FilterDescendantsInstances = {char, workspace.WeaponEffects, workspace.ActiveWeapons, workspace.DroppedItems}
 
-local restLegDistance = 2
-
-local legStateL = { c0Offset = 0, pitch = 0, roll = 0 }
-local legStateR = { c0Offset = 0, pitch = 0, roll = 0 }
+local legStateL = { rot = CFrame.identity, offset = Vector3.zero, leg = char["Left Leg"], joint = char["Torso"]["Left Hip"] }
+local legStateR = { rot = CFrame.identity, offset = Vector3.zero, leg = char["Right Leg"], joint = char["Torso"]["Right Hip"] }
 
 local function UpdateCharacter()
 	local step = os.clock() - lastCharacterUpdate
@@ -178,15 +175,6 @@ local function UpdateCharacter()
 
 	local camDirection = hrp.CFrame:ToObjectSpace(camera.CFrame).LookVector
 	local valuesData = {}
-
-	local C0 = lastC0
-	if _camera.AllowHeadRotation then
-		C0 = CFrame.new(0, neck.C0.Y, 0) * Angles(3 * math.pi/2, 0, math.pi)
-			* Angles(0, 0, -math.asin(camDirection.X)) * Angles(math.clamp(-math.asin(camDirection.Y), math.rad(-vertRotLimit), math.rad(vertRotLimit)), 0, 0)
-	end
-
-	valuesData["C0"] = C0
-	neck.C0 = C0
 
 	local targetLeft = CFrame.new()
 	local targetRight = CFrame.new()
@@ -208,13 +196,21 @@ local function UpdateCharacter()
 			if aiming and weaponItem then break end
 		end
 
+		local proneFactor = allTheBlocks["Prone"] and weaponItem and 90 or 0
 		if weaponItem and not aiming then
-			targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(90), 0)
-			* Angles(math.asin(camDirection.X) * armFactorX * 0.5, 0, math.asin(camDirection.Y) * armFactorZ * 4.2)
+			if proneFactor then
+				targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(90), 0)
+				* Angles(math.asin(camDirection.X) * armFactorX * 0.25, 0, math.asin(camDirection.Y) * armFactorZ * 0.25)
+			else
+				targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(90), 0)
+				* Angles(math.asin(camDirection.X) * armFactorX * 0.5, 0, math.asin(camDirection.Y) * armFactorZ * 4.2)
+			end
 		else
-			local xFactor = weaponItem and 1 or 4
+			local xFactor = weaponItem and 0.4 or 4
+
 			targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(82.5), 0)
-			* Angles(math.asin(camDirection.X) * armFactorX * xFactor, 0, math.clamp(math.asin(camDirection.Y) * armFactorZ * 14, -0.95, 0.95))
+			* Angles(math.asin(camDirection.X) * armFactorX * xFactor, 0,
+			math.clamp(math.asin(camDirection.Y) * armFactorZ * 14, -0.95, 0.95) + math.rad(proneFactor))
 		end
 	else
 		targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(90), 0)
@@ -230,20 +226,45 @@ local function UpdateCharacter()
 			if additionals then break end
 		end
 
+		local proneFactor = allTheBlocks["Prone"] and weaponItem and -85 or 0
 		if weaponItem and not aiming and not additionals then
-			targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-			* Angles(math.asin(camDirection.X) * armFactorX * 0.5, 0, math.asin(camDirection.Y) * -armFactorZ * 4.2)
+			if proneFactor then
+				targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
+				* Angles(math.asin(camDirection.X) * armFactorX * 0.25, 0, math.asin(camDirection.Y) * -armFactorZ * 0.25)
+			else
+				targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
+				* Angles(math.asin(camDirection.X) * armFactorX * 0.5, 0, math.asin(camDirection.Y) * -armFactorZ * 4.2)
+			end
 		else
-			local xFactor = weaponItem and 1 or 4
+			local xFactor = weaponItem and 0.4 or 4
 			targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-			* Angles(math.asin(camDirection.X) * armFactorX * xFactor, 0, math.clamp(math.asin(camDirection.Y) * -armFactorZ * 14, -0.95, 0.95))
+			* Angles(math.asin(camDirection.X) * armFactorX * xFactor, 0,
+			math.clamp(math.asin(camDirection.Y) * -armFactorZ * 14, -0.95, 0.95) + math.rad(proneFactor))
 		end
 	else
 		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
 		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 0.4)
 	end
 
+	local C0 = lastC0
+	if _camera.AllowHeadRotation then
+		local proneFactor = allTheBlocks["Prone"] and weaponItem and aiming and allTheBlocks["ShoulderAimIntent"] and -90 or 0
+		C0 = CFrame.new(0, neck.C0.Y, 0) * Angles(3 * math.pi/2, 0, math.pi)
+			* Angles(0, 0, -math.asin(camDirection.X))
+			* Angles(math.clamp(-math.asin(camDirection.Y) + math.rad(proneFactor), math.rad(-vertRotLimit + proneFactor), math.rad(vertRotLimit)), 0, 0)
+	end
+
+	valuesData["C0"] = C0
+	neck.C0 = C0
+
 	local lerpAlpha = math.clamp(step * 5, 0, 1)
+
+	local attemptL = _binder.askSomethingBindable("AdditionalLShoulderC0", targetLeft)
+	if attemptL then targetLeft = attemptL end
+
+	local attemptR = _binder.askSomethingBindable("AdditionalRShoulderC0", targetRight)
+	if attemptR then targetRight = attemptR end
+
 	local changeValueL = lastLeftShoulderC0:Lerp(targetLeft, lerpAlpha)
 	local changeValueR = lastRightShoulderC0:Lerp(targetRight, lerpAlpha)
 
@@ -296,31 +317,67 @@ local function UpdateCharacter()
 	if _camera.AllowCharacterMovement then
 		local ikAlpha = 1 - math.exp(-LEG_LERP_SPEED * step)
 
-		local function solveLeg(origC0: CFrame, restDist: number, state)
-			local pivotWorld = hrp.CFrame * origC0
-			local origin = pivotWorld.Position
-
-			local result = workspace:Raycast(origin, Vector3.new(0, -LEG_RAY_LENGTH, 0), legRaycastParams)
-
-			local normal = result and result.Normal or Vector3.yAxis
-			local hitDist = result and (origin - result.Position).Magnitude or LEG_RAY_LENGTH
-
-			local localNormal = pivotWorld:VectorToObjectSpace(normal)
-
-			local pitch = math.clamp(math.atan2(-localNormal.Z, localNormal.Y), -MAX_LEG_TILT, MAX_LEG_TILT)
-			local roll  = math.clamp(math.atan2(localNormal.X, localNormal.Y), -MAX_LEG_TILT, MAX_LEG_TILT)
-
-			local targetOffset = math.clamp(hitDist - restDist, -MAX_LEG_OFFSET, MAX_LEG_OFFSET)
-
-			state.c0Offset = state.c0Offset + (targetOffset - state.c0Offset) * ikAlpha
-			state.pitch = state.pitch + (pitch - state.pitch) * ikAlpha
-			state.roll  = state.roll + (roll - state.roll) * ikAlpha
-
-			return state.c0Offset, state.pitch, state.roll
+		local function applyRot(c0: CFrame, rot: CFrame): CFrame
+			local p = c0.Position
+			return CFrame.new(p) * rot * CFrame.new(-p) * c0
 		end
 
-		local lOffset, lPitch, lRoll = solveLeg(origLHipC0, restLegDistance, legStateL)
-		local rOffset, rPitch, rRoll = solveLeg(origRHipC0, restLegDistance, legStateR)
+		local function solveLeg(origC0: CFrame, state): CFrame
+			local torsoCF = char.Torso.CFrame
+			local leg: BasePart = state.leg
+			local joint: Motor6D = state.joint
+			local c1Inv = joint.C1:Inverse()
+
+			local animCF = torsoCF * origC0 * joint.Transform * c1Inv
+			local legCF = torsoCF * applyRot(origC0, state.rot) * joint.Transform * c1Inv
+
+			local result = workspace:Raycast(
+				legCF.Position + Vector3.yAxis * 3,
+				Vector3.new(0, -(3 + MAX_LEG_OFFSET), 0),
+				legRaycastParams
+			)
+
+			local targetOffset = Vector3.zero
+			local targetRot = CFrame.identity
+
+			if result then
+				local normal = result.Normal
+				if normal.Y < 0.5 then normal = Vector3.yAxis end
+
+				local up = animCF.UpVector
+				local angle = math.min(math.acos(math.clamp(up:Dot(normal), -1, 1)), MAX_LEG_TILT)
+				local axis = up:Cross(normal)
+				if angle > 1e-4 and axis.Magnitude > 1e-4 then
+					targetRot = CFrame.fromAxisAngle(torsoCF:VectorToObjectSpace(axis.Unit), angle)
+				end
+
+				local hit = result.Position
+				local hs = leg.Size / 2
+				local dy = -math.huge
+				for _, sx in {-1, 1} do
+					for _, sy in {-1, 1} do
+						for _, sz in {-1, 1} do
+							local p = legCF:PointToWorldSpace(Vector3.new(sx * hs.X, sy * hs.Y, sz * hs.Z))
+							local planeY = hit.Y - ((p.X - hit.X) * normal.X + (p.Z - hit.Z) * normal.Z) / normal.Y
+							dy = math.max(dy, planeY - p.Y)
+						end
+					end
+				end
+
+				targetOffset = torsoCF:VectorToObjectSpace(Vector3.new(0, dy, 0))
+				if targetOffset.Magnitude > MAX_LEG_OFFSET then
+					targetOffset = targetOffset.Unit * MAX_LEG_OFFSET
+				end
+			end
+
+			state.offset = state.offset:Lerp(targetOffset, ikAlpha)
+			state.rot = state.rot:Lerp(targetRot, ikAlpha)
+
+			return CFrame.new(state.offset) * applyRot(origC0, state.rot)
+		end
+
+		local lOffset = solveLeg(origLHipC0, legStateL)
+		local rOffset = solveLeg(origRHipC0, legStateR)
 
 		if allTheBlocks["BodyAim"] then
 			local angleFactor = math.clamp(angle / math.rad(70), 0.5, 3)
@@ -342,8 +399,8 @@ local function UpdateCharacter()
 			local targetAngle = math.clamp(math.atan2(cross, camDot), -limit, limit)
 			currentAngle = currentAngle + (targetAngle - currentAngle) * lerpAlpha
 
-			lHip.C0 = origLHipC0 * Angles(-lPitch, 0, -lRoll) * CFrame.new(0, -lOffset, 0) * Angles(0, currentAngle, 0)
-			rHip.C0 = origRHipC0 * Angles(-rPitch, 0, -rRoll) * CFrame.new(0, -rOffset, 0) * Angles(0, currentAngle, 0)
+			lHip.C0 = lOffset * Angles(0, currentAngle, 0)
+			rHip.C0 = rOffset * Angles(0, currentAngle, 0)
 		elseif moveDirection.Magnitude > 0 then
 			local angleFactor = math.clamp(angle / math.rad(70), 0.5, 3)
 			local adjustedMovementSpeed = movementRotationSpeed * angleFactor
@@ -364,11 +421,11 @@ local function UpdateCharacter()
 			local targetAngle = math.clamp(math.atan2(cross, moveDirDot), -limit, limit)
 			currentAngle = currentAngle + (targetAngle - currentAngle) * lerpAlpha
 
-			lHip.C0 = origLHipC0 * Angles(-lPitch, 0, -lRoll) * CFrame.new(0, -lOffset, 0) * Angles(0, currentAngle, 0)
-			rHip.C0 = origRHipC0 * Angles(-rPitch, 0, -rRoll) * CFrame.new(0, -rOffset, 0) * Angles(0, currentAngle, 0)
+			lHip.C0 = lOffset * Angles(0, currentAngle, 0)
+			rHip.C0 = rOffset * Angles(0, currentAngle, 0)
 		else
-			lHip.C0 = origLHipC0 * Angles(-lPitch, 0, -lRoll) * CFrame.new(0, -lOffset, 0)
-			rHip.C0 = origRHipC0 * Angles(-rPitch, 0, -rRoll) * CFrame.new(0, -rOffset, 0)
+			lHip.C0 = lOffset
+			rHip.C0 = rOffset
 
 			if angle > _camera.TurningAngle or aimingRight or aimingLeft then
 				local angleFactor = math.clamp(math.min(angle, 0.4) / math.rad(45), 0.5, 3)
@@ -387,15 +444,18 @@ local function UpdateCharacter()
 			end
 		end
 
-		if angle > _camera.AnimationTurningAngle then
+		if angle > _camera.AnimationTurningAngle and not _checker.HasBlock(nil, "Prone") then
 			local cross = hrpLook:Cross(camLook)
 			local right = cross.Y < 0
 
 			if not latestTurnAnimTrack then
+				local prefix = ""
+				if _checker.HasBlock(nil, "Crouching") then prefix = "Crouched" end
+
 				local anim = Instance.new("Animation")
 				if right then
-					anim.AnimationId = _animations.GetAnimation("RightTurn")
-				else anim.AnimationId = _animations.GetAnimation("LeftTurn") end
+					anim.AnimationId = _animations.GetAnimation(prefix.. "RightTurn")
+				else anim.AnimationId = _animations.GetAnimation(prefix.. "LeftTurn") end
 
 				latestTurnAnimInst = anim
 
@@ -410,10 +470,13 @@ local function UpdateCharacter()
 				latestTurnAnimTrack:Destroy()
 				latestTurnAnimInst:Destroy()
 
+				local prefix = ""
+				if _checker.HasBlock(nil, "Crouching") then prefix = "Crouched" end
+
 				local anim = Instance.new("Animation")
 				if right then
-					anim.AnimationId = _animations.GetAnimation("RightTurn")
-				else anim.AnimationId = _animations.GetAnimation("LeftTurn") end
+					anim.AnimationId = _animations.GetAnimation(prefix.. "RightTurn")
+				else anim.AnimationId = _animations.GetAnimation(prefix.. "LeftTurn") end
 
 				latestTurnAnimInst = anim
 
@@ -423,17 +486,16 @@ local function UpdateCharacter()
 				latestTurnAnimTrack = track
 				track:Play()
 				track:AdjustSpeed(turnSpeed)
-				track:AdjustWeight(0.25)
-
+				track:AdjustWeight(0.65)
 			end
 		end
 
 		if latestTurnAnimTrack and latestTurnAnimTrack.IsPlaying then
-			latestTurnAnimTrack:AdjustSpeed(turnSpeed / 2)
+			latestTurnAnimTrack:AdjustSpeed(turnSpeed)
 		end
 
 		if angle <= 0.6 and latestTurnAnimTrack and latestTurnAnimTrack.IsPlaying then
-			latestTurnAnimTrack:Stop(0.2)
+			latestTurnAnimTrack:Stop(0.6)
 		end
 	end
 
@@ -458,12 +520,11 @@ end)
 rns.RenderStepped:Connect(function()
 	for rplayer: Player, latestCframe: CFrame in pairs(latestCframes) do
 		if not rplayer.Character or not rplayer.Character:FindFirstChildOfClass("Humanoid") then continue end
-		rplayer.Character.Humanoid:ChangeState(Enum.HumanoidStateType.Physics)
 		rplayer.Character.HumanoidRootPart.CFrame = latestCframe
 	end
 end)
 
-_binder.tellSomething("ClientListening", player, true)
+--_binder.tellSomething("ClientListening", player, true)
 
 local func5 = 0
 local func6 = 0

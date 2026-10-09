@@ -31,6 +31,8 @@ Simulation.DecayConstantsPerMaterial = {
 local params = RaycastParams.new()
 params.RespectCanCollide = true
 params.CollisionGroup = "Default"
+params.FilterDescendantsInstances = {workspace:WaitForChild("GorDebris")}
+params.FilterType = Enum.RaycastFilterType.Exclude
 
 local checkParams = RaycastParams.new()
 checkParams.RespectCanCollide = true
@@ -46,52 +48,60 @@ rns.Heartbeat:Connect(function(dt)
         local verticalDrag = workspace.Gravity * Vector3.new(0, -v.VerticalDrag, 0)
         local nextStep = v.CurrentPosition + vectorTravel + verticalDrag
 
-        local raycast = workspace:Raycast(v.CurrentPosition, nextStep - v.CurrentPosition, params)
-        if raycast then
-            local hitPart = raycast.Instance
-            local travelledBeforeHit = (v.CurrentPosition - raycast.Position).Magnitude
+        local remainingRange = travelAmount
+        repeat
+            local beforeTravel = v.CurrentPosition
 
-            v.Velocity = Simulation.velocityAfterFlight(v.Velocity, travelledBeforeHit, v.Drag)
-            v.CurrentPosition = raycast.Position
+            local raycast = workspace:Raycast(v.CurrentPosition, nextStep - v.CurrentPosition, params)
+            if raycast then
+                local hitPart = raycast.Instance
+                local travelledBeforeHit = (v.CurrentPosition - raycast.Position).Magnitude
 
-            local decayConstant = 0
-            if hitPart.Parent:FindFirstChildOfClass("Humanoid") then
-                decayConstant = Simulation.DecayConstantsPerMaterial["Humanoid"]
-            else decayConstant = Simulation.DecayConstantsPerMaterial[hitPart.Material.Name] or 0.5 end
+                v.Velocity = Simulation.velocityAfterFlight(v.Velocity, travelledBeforeHit, v.Drag)
+                v.CurrentPosition = raycast.Position
 
-            local maxPen = Simulation.maxPenetration(v.Velocity, 150, decayConstant)
-            local checkPos = raycast.Position + v.Direction * maxPen
+                local decayConstant = 0
+                if hitPart.Parent:FindFirstChildOfClass("Humanoid") then
+                    decayConstant = Simulation.DecayConstantsPerMaterial["Humanoid"]
+                else decayConstant = Simulation.DecayConstantsPerMaterial[hitPart.Material.Name] or 0.5 end
 
-            checkParams.FilterDescendantsInstances = {hitPart}
+                local maxPen = Simulation.maxPenetration(v.Velocity, 150, decayConstant)
+                local checkPos = raycast.Position + v.Direction * maxPen
 
-            local checkRaycast = workspace:Raycast(checkPos, -v.Direction * maxPen, checkParams)
-            if checkRaycast then
-                local penetrationDist = (v.CurrentPosition - checkRaycast.Position).Magnitude
-                v.Velocity = Simulation.velocityAtDepth(v.Velocity, penetrationDist, decayConstant)
-                v.CurrentPosition = v.CurrentPosition + v.Direction * penetrationDist
+                checkParams.FilterDescendantsInstances = {hitPart}
+
+                local checkRaycast = workspace:Raycast(checkPos, -v.Direction * maxPen, checkParams)
+                if checkRaycast then
+                    local penetrationDist = (v.CurrentPosition - checkRaycast.Position).Magnitude
+                    v.Velocity = Simulation.velocityAtDepth(v.Velocity, penetrationDist, decayConstant)
+                    v.CurrentPosition = v.CurrentPosition + v.Direction * penetrationDist
+                else
+                    v.CurrentPosition = v.CurrentPosition + v.Direction * maxPen
+                    if v.simulationEndedCallback then task.spawn(function() v.simulationEndedCallback(v, "NonPenetration", raycast) end) end
+
+                    table.remove(Simulation.CurrentSimulations, i)
+                    break
+                end
+
+                if v.stepCompletedCallback then task.spawn(function() v.stepCompletedCallback(v, raycast) end) end
             else
-                v.CurrentPosition = v.CurrentPosition + v.Direction * maxPen
-                if v.simulationEndedCallback then task.spawn(function() v.simulationEndedCallback(v, "NonPenetration", raycast) end) end
+                nextStep = v.CurrentPosition + v.Direction * (v.Velocity * dt) + verticalDrag
 
-                table.remove(Simulation.CurrentSimulations, i)
-                continue
+                v.Velocity = Simulation.velocityAfterFlight(v.Velocity, travelAmount, v.Drag)
+                v.CurrentPosition = nextStep
+
+                if v.stepCompletedCallback then task.spawn(function() v.stepCompletedCallback(v) end) end
             end
 
-            if v.stepCompletedCallback then task.spawn(function() v.stepCompletedCallback(v, raycast) end) end
-        else
-            v.Velocity = Simulation.velocityAfterFlight(v.Velocity, travelAmount, v.Drag)
-            v.CurrentPosition = nextStep
+            remainingRange -= (v.CurrentPosition - beforeTravel).Magnitude
+            v.steps += 1
 
-            if v.stepCompletedCallback then task.spawn(function() v.stepCompletedCallback(v) end) end
-        end
-
-        v.steps += 1
-
-        if v.Velocity < 50 then
-            if v.simulationEndedCallback then task.spawn(function() v.simulationEndedCallback(v, "VelocityLoss", raycast) end) end
-            table.remove(Simulation.CurrentSimulations, i)
-            continue
-        end
+            if v.Velocity < 100 then
+                if v.simulationEndedCallback then task.spawn(function() v.simulationEndedCallback(v, "VelocityLoss", raycast) end) end
+                table.remove(Simulation.CurrentSimulations, i)
+                break
+            end
+        until remainingRange <= 0.1
     end
 end)
 

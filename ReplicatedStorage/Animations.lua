@@ -2,6 +2,8 @@ local module = {}
 
 module["LeftTurn"] = "rbxassetid://99686775041694"
 module["RightTurn"] = "rbxassetid://134112151946157"
+module["CrouchedLeftTurn"] = "rbxassetid://118868456672616"
+module["CrouchedRightTurn"] = "rbxassetid://140347284920628"
 
 module["VaultOverRight"] = "rbxassetid://130562784901726"
 module["VaultOverLeft"] = "rbxassetid://127616922697578"
@@ -182,6 +184,14 @@ module["InventoryWalkieTalkieIdle"] = "rbxassetid://130695119718409"
 module["InventoryFlashlightInteract"] = "rbxassetid://112931153343276"
 module["InventoryFlashlightIdle"] = "rbxassetid://134921355131085"
 
+module["FlashlightVaultIdle"] = "rbxassetid://103807826137423"
+module["WalkieTalkieVaultIdle"] = "rbxassetid://106958575113413"
+
+module["LeanRight"] = "rbxassetid://99660249883437"
+module["LeanLeft"] = "rbxassetid://123211554356475"
+module["CrouchedLeanRight"] = "rbxassetid://74091530861097"
+module["CrouchedLeanLeft"] = "rbxassetid://112060105664758"
+
 module["VelesStandingIdle1"] = "rbxassetid://135800714089032"
 module["VelesStandingIdle2"] = "rbxassetid://97083389275928"
 module["VelesStandingIdle3"] = "rbxassetid://115287964452518"
@@ -190,18 +200,35 @@ module["VelesWalkingIdle1"] = "rbxassetid://78578773883896"
 module["VelesWalkingIdle2"] = "rbxassetid://90716738278177"
 module["VelesWalkingIdle3"] = "rbxassetid://83716631395469"
 
+module["VelesProneIdle1"] = "rbxassetid://115552928497555"
+module["VelesProneIdle2"] = "rbxassetid://97817720620714"
+
+module["VelesCrawlingIdle1"] = "rbxassetid://120300397829425"
+module["VelesCrawlingIdle2"] = "rbxassetid://76904194844722"
+
+module["VelesCrawlingSidewaysRight"] = "rbxassetid://77102934775546"
+module["VelesCrawlingSidewaysLeft"] = "rbxassetid://126190635177044"
+
+module["VelesCrawlingBackwards"] = "rbxassetid://94339043462587"
+
 module["VelesRunningIdle1"] = "rbxassetid://92803964376769"
 module["VelesRunningIdle2"] = "rbxassetid://117514945618072"
 module["VelesRunningIdle3"] = "rbxassetid://83657006054944"
 
+module["VelesShortstock"] = "rbxassetid://73378668359770"
+
 module["VelesPrecisionRifleAddItemIdle"] = "rbxassetid://89409417509972"
 module["VelesPrecisionRifleVaultIdle"] = "rbxassetid://140379501948369"
-module["VelesPrecisionRifleRunVaultIdle"] = "rbxassetid://"
-module["VelesPrecisionRiflePanicFallIdle"] = "rbxassetid://"
+module["VelesPrecisionRifleRunVaultIdle"] = "rbxassetid://109128376589630"
+module["VelesPrecisionRiflePanicFallIdle"] = "rbxassetid://92678946805948"
 
 module["VelesPrecisionRifleChamber"] = "rbxassetid://106558700871254"
 module["VelesPrecisionRifleDiscard"] = "rbxassetid://106225647726553"
 module["VelesPrecisionRifleGunbash"] = "rbxassetid://78994398708203"
+
+module["VelesPrecisionRifleFoolishActionStart"] = "rbxassetid://116946374630195"
+module["VelesPrecisionRifleFoolishActionIdle"] = "rbxassetid://131448528296586"
+module["VelesPrecisionRifleFoolishActionEnd"] = "rbxassetid://93964249444632"
 
 module["VelesPrecisionRifleSafetyForwards"] = "rbxassetid://105544826222095"
 module["VelesPrecisionRifleSafetyBackwards"] = "rbxassetid://116365554350343"

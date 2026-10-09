@@ -427,6 +427,37 @@ rs.RemoteEvents.Radio.ChangeWavelengthEvent.OnClientInvoke = function()
 	return lastCachedWavelength
 end
 
+local currentVaultIdle = nil
+_valueBinder.Subscribe("Vaulting", function()
+    if not _checker.HasBlock(nil, "RadioPulledOut") then return end
+    currentVaultIdle = _animation.new(_animList.GetAnimation("WalkieTalkieVaultIdle"), pl.Character.Humanoid.Animator, {
+        looped = true,
+        priority = Enum.AnimationPriority.Action3
+    })
+    currentVaultIdle:Play(0.8)
+end)
+
+_valueBinder.Subscribe("VaultOver", function()
+    task.wait(1.4)
+    if currentVaultIdle then currentVaultIdle:Stop(0.6) end
+end)
+
+_valueBinder.Subscribe("RunVaultConfirmed", function(animName)
+    if table.find(animName, "RollOver") then return end
+   	if not _checker.HasBlock(nil, "RadioPulledOut") then return end
+
+    currentVaultIdle = _animation.new(_animList.GetAnimation("WalkieTalkieVaultIdle"), pl.Character.Humanoid.Animator {
+        looped = true,
+        priority = Enum.AnimationPriority.Action3
+    })
+    currentVaultIdle:Play(0.4)
+end)
+
+_valueBinder.Subscribe("RunVaultOver", function()
+    task.wait(0.4)
+    if currentVaultIdle then currentVaultIdle:Stop(0.3) end
+end)
+
 local activeNearestMessages = {}
 local activeRadioMessages = {}
 local messages = {}

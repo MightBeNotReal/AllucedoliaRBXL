@@ -13,6 +13,7 @@ local _binder = require(rs.ValueBinder)
 local _animlist = require(rs.Animations)
 local _animation = require(rs.VisualEffects.AnimatingModule)
 local _sparkles = require(rs.VisualEffects.SparklesModule)
+local _overlay = require(rs.VisualEffects.OverlayModule)
 
 local _audio = require(sss.AudioEngine)
 local _walk = require(sss.MovementServer.WalkStateManager)
@@ -424,57 +425,57 @@ local function throwFlashlight(player, flashlight)
 
 					local baseCFrame = CFrame.lookAt(worldPos, worldPos + raycast.Normal)
 					local markCFrame = baseCFrame * CFrame.Angles(0, 0, math.random() * math.pi * 2)
-					if hit.Name == "Torso" then markCFrame = markCFrame + markCFrame.LookVector * -0.05 end
 
-					local bruiseMark = Instance.new("Part", hit)
-					bruiseMark.Size = Vector3.new(0.4, 0.4, 0.1)
-					bruiseMark.Transparency = 1
-					bruiseMark.Name = "BruiseMark"
-					bruiseMark.CFrame = markCFrame
-					bruiseMark.CanCollide = false
-					bruiseMark.CanQuery = false
-					bruiseMark.CanTouch = false
-					bruiseMark.AudioCanCollide = false
+					local overlay, bruiseOverlay = _overlay.new("Low")
 
-					local bruiseWeld = Instance.new("WeldConstraint", bruiseMark)
-					bruiseWeld.Part0 = bruiseMark
+					bruiseOverlay.CFrame = CFrame.lookAt(markCFrame.Position + raycast.Normal * 0.2, markCFrame.Position + raycast.Normal)
+						* CFrame.Angles(math.rad(-90), 0, 0)
+					bruiseOverlay.Size = Vector3.new(math.random(200, 500) / 1000, 0.001, math.random(200, 500) / 1000)
+					bruiseOverlay.Transparency = 1
+
+					bruiseOverlay.Parent = hit
+
+					task.spawn(function() overlay:Update(0.01, 2) end)
+
+					local bruiseWeld = Instance.new("WeldConstraint", bruiseOverlay)
+					bruiseWeld.Part0 = bruiseOverlay
 					bruiseWeld.Part1 = hit
 
-					local actualBruiseMark = Instance.new("Decal", bruiseMark)
-					actualBruiseMark.ColorMapContent = Content.fromUri(bruiseImagery[math.random(1, #bruiseImagery)])
-					actualBruiseMark.Face = Enum.NormalId.Front
+					local actualBruiseMark = Instance.new("Decal", bruiseOverlay)
+					actualBruiseMark.Texture = bruiseImagery[math.random(1, #bruiseImagery)]
+					actualBruiseMark.Face = Enum.NormalId.Top
 					actualBruiseMark.ZIndex = 2
 					actualBruiseMark.Transparency = 0.1
 
 					local createdBleedVFX = {}
 					for _ = 1, math.random(1, 2) do
-						local splatterCFrame = baseCFrame * CFrame.Angles(0, 0, math.random() * math.pi * 2)
+						local bloodOverlay, bloodSplatterOverlay = _overlay.new("Low")
 
-						local bloodSplatter = Instance.new("Part", bruiseMark)
-						bloodSplatter.Size = Vector3.new(0.4, 0.4, 0.1)
-						bloodSplatter.Transparency = 1
-						bloodSplatter.Name = "BloodSplatter"
-						bloodSplatter.CFrame = splatterCFrame
-						bloodSplatter.CanCollide = false
-						bloodSplatter.CanQuery = false
-						bloodSplatter.CanTouch = false
-						bloodSplatter.AudioCanCollide = false
-						local splatterWeld = Instance.new("WeldConstraint", bloodSplatter)
-						splatterWeld.Part0 = bruiseMark
-						splatterWeld.Part1 = bloodSplatter
+						bloodSplatterOverlay.CFrame = CFrame.lookAt(markCFrame.Position + raycast.Normal * 0.2, markCFrame.Position + raycast.Normal)
+						* CFrame.Angles(math.rad(-90), 0, 0)
+						bloodSplatterOverlay.Size = Vector3.new(math.random(300, 600) / 1000, 0.001, math.random(300, 600) / 1000)
+						bloodSplatterOverlay.Transparency = 1
 
-						local actualBloodSplatter = Instance.new("Decal", bloodSplatter)
-						actualBloodSplatter.ColorMapContent = Content.fromUri(bloodSplatters[math.random(1, #bloodSplatters)])
+						bloodSplatterOverlay.Parent = bruiseOverlay
+
+						task.spawn(function() bloodOverlay:Update(0.01, 2) end)
+
+						local actualBloodSplatter = Instance.new("Decal", bloodSplatterOverlay)
+						actualBloodSplatter.Texture = bloodSplatters[math.random(1, #bloodSplatters)]
 						actualBloodSplatter.Color3 =
 							actualBloodSplatter.ColorMap == bloodSplatters[1] and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(167, 0, 0)
 						actualBloodSplatter.Face = Enum.NormalId.Front
 						actualBloodSplatter.ZIndex = 1
 						actualBloodSplatter.Transparency = math.random(10, 40) / 100
 
-						createdBleedVFX[#createdBleedVFX+1] = bloodSplatter
+						local splatterWeld = Instance.new("WeldConstraint", bloodSplatterOverlay)
+						splatterWeld.Part0 = bruiseOverlay
+						splatterWeld.Part1 = bloodSplatterOverlay
+
+						createdBleedVFX[#createdBleedVFX+1] = bloodSplatterOverlay
 					end
 
-					injury.InjuryVFX[1] = bruiseMark
+					injury.InjuryVFX[1] = bruiseOverlay
 					injury.InjuryVFX[2] = createdBleedVFX
 				end
 
@@ -724,73 +725,72 @@ local function throwFlashlight(player, flashlight)
 
 							local raycastCheck = workspace:Raycast(lightPos, targetPos - lightPos, params)
 							if raycastCheck then
-								local plr = pls:GetPlayerFromCharacter(raycastCheck.Instance.Parent)
-								if plr then
-									local data = _injuries.GetLimbData(plr, raycastCheck.Instance)
-									if data then
-										target = data
-										local hitPart = target.LimbItself
+								local data = _injuries.GetLimbData(raycastCheck.Instance)
+								if data then
+									target = data
+									local hitPart = target.LimbItself
 
-										for _ = 1, math.random(3, 6) do
-											local localPos = hitPart.CFrame:PointToObjectSpace(raycastCheck.Position)
-											local localNormal = hitPart.CFrame:VectorToObjectSpace(raycastCheck.Normal)
-											local halfSize = hitPart.Size / 2
+									for _ = 1, math.random(3, 6) do
+										local localPos = hitPart.CFrame:PointToObjectSpace(raycastCheck.Position)
+										local localNormal = hitPart.CFrame:VectorToObjectSpace(raycastCheck.Normal)
+										local hitHalfSize = hitPart.Size / 2
 
-											local clampedLocalPos = clampToSurface(localPos, halfSize, localNormal, 0.2)
-											local worldPos = hitPart.CFrame:PointToWorldSpace(clampedLocalPos)
+										local clampedLocalPos = clampToSurface(localPos, hitHalfSize, localNormal, 0.2)
+										local worldPos = hitPart.CFrame:PointToWorldSpace(clampedLocalPos)
 
-											local baseCFrame = CFrame.lookAt(worldPos, worldPos + raycastCheck.Normal)
-											local markCFrame = baseCFrame * CFrame.Angles(0, 0, math.random() * math.pi * 2)
-											if hitPart.Name == "Torso" then markCFrame = markCFrame + markCFrame.LookVector * -0.05 end
+										local baseCFrame = CFrame.lookAt(worldPos, worldPos + raycastCheck.Normal)
+										local markCFrame = baseCFrame * CFrame.Angles(0, 0, math.random() * math.pi * 2)
 
-											local cutMark = Instance.new("Part", hitPart)
-											cutMark.Size = Vector3.new(0.4, 0.4, 0.1)
-											cutMark.Transparency = 1
-											cutMark.Name = "CutMark"
-											cutMark.CFrame = markCFrame
-											cutMark.CanCollide = false
-											cutMark.CanQuery = false
-											cutMark.CanTouch = false
-											cutMark.AudioCanCollide = false
+										local overlay, cutOverlay = _overlay.new("Low")
 
-											local cutWeld = Instance.new("WeldConstraint", cutMark)
-											cutWeld.Part0 = cutMark
-											cutWeld.Part1 = hitPart
+										cutOverlay.CFrame =
+										CFrame.lookAt(markCFrame.Position + raycastCheck.Normal * 0.2, markCFrame.Position + raycastCheck.Normal)
+											* CFrame.Angles(math.rad(-90), 0, 0)
+										cutOverlay.Size = Vector3.new(math.random(200, 500) / 1000, 0.001, math.random(200, 500) / 1000)
+										cutOverlay.Transparency = 1
 
-											local actualCutMark = Instance.new("Decal", cutMark)
-											actualCutMark.ColorMapContent = Content.fromUri(cutVfx[math.random(1, #cutVfx)])
-											actualCutMark.Face = Enum.NormalId.Front
-											actualCutMark.ZIndex = 2
+										cutOverlay.Parent = hit
 
-											createdCutVFX[#createdCutVFX+1] = cutMark
+										task.spawn(function() overlay:Update(0.01, 2) end)
 
-											for _ = 1, math.random(1, 2) do
-												local splatterCFrame = (baseCFrame + baseCFrame.LookVector * -0.1) * CFrame.Angles(0, 0, math.random() * math.pi * 2)
+										local cutWeld = Instance.new("WeldConstraint", cutOverlay)
+										cutWeld.Part0 = cutOverlay
+										cutWeld.Part1 = hit
 
-												local bloodSplatter = Instance.new("Part", cutMark)
-												bloodSplatter.Size = Vector3.new(0.4, 0.4, 0.1)
-												bloodSplatter.Transparency = 1
-												bloodSplatter.Name = "BloodSplatter"
-												bloodSplatter.CFrame = splatterCFrame
-												bloodSplatter.CanCollide = false
-												bloodSplatter.CanQuery = false
-												bloodSplatter.CanTouch = false
-												bloodSplatter.AudioCanCollide = false
+										local actualCutMark = Instance.new("Decal", cutOverlay)
+										actualCutMark.Texture = cutVfx[math.random(1, #cutVfx)]
+										actualCutMark.Face = Enum.NormalId.Top
+										actualCutMark.ZIndex = 2
+										actualCutMark.Transparency = 0.1
 
-												local splatterWeld = Instance.new("WeldConstraint", bloodSplatter)
-												splatterWeld.Part0 = cutMark
-												splatterWeld.Part1 = bloodSplatter
+										createdCutVFX[#createdCutVFX+1] = cutOverlay
 
-												local actualBloodSplatter = Instance.new("Decal", bloodSplatter)
-												actualBloodSplatter.ColorMapContent = Content.fromUri(bloodSplatters[math.random(1, #bloodSplatters)])
-												actualBloodSplatter.Color3 =
-													actualBloodSplatter.ColorMap == bloodSplatters[1] and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(167, 0, 0)
-												actualBloodSplatter.Face = Enum.NormalId.Front
-												actualBloodSplatter.ZIndex = 1
-												actualBloodSplatter.Transparency = math.random(10, 40) / 100
+										for _ = 1, math.random(1, 2) do
+											local bloodOverlay, bloodSplatterOverlay = _overlay.new("Low")
 
-												createdBleedVFX[#createdBleedVFX+1] = bloodSplatter
-											end
+											bloodSplatterOverlay.CFrame =
+											CFrame.lookAt(markCFrame.Position + raycastCheck.Normal * 0.2, markCFrame.Position + raycastCheck.Normal)
+											* CFrame.Angles(math.rad(-90), 0, 0)
+											bloodSplatterOverlay.Size = Vector3.new(math.random(300, 600) / 1000, 0.001, math.random(300, 600) / 1000)
+											bloodSplatterOverlay.Transparency = 1
+
+											bloodSplatterOverlay.Parent = cutOverlay
+
+											task.spawn(function() bloodOverlay:Update(0.01, 2) end)
+
+											local actualBloodSplatter = Instance.new("Decal", bloodSplatterOverlay)
+											actualBloodSplatter.Texture = bloodSplatters[math.random(1, #bloodSplatters)]
+											actualBloodSplatter.Color3 =
+												actualBloodSplatter.ColorMap == bloodSplatters[1] and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(167, 0, 0)
+											actualBloodSplatter.Face = Enum.NormalId.Front
+											actualBloodSplatter.ZIndex = 1
+											actualBloodSplatter.Transparency = math.random(10, 40) / 100
+
+											local splatterWeld = Instance.new("WeldConstraint", bloodSplatterOverlay)
+											splatterWeld.Part0 = cutOverlay
+											splatterWeld.Part1 = bloodSplatterOverlay
+
+											createdBleedVFX[#createdBleedVFX+1] = bloodSplatterOverlay
 										end
 									end
 								end
