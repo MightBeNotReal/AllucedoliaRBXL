@@ -1,10 +1,8 @@
-local pls = game:GetService("Players")
 local rns = game:GetService("RunService")
 local sss = game:GetService("ServerScriptService")
 local rs = game:GetService("ReplicatedStorage")
 
-local serverConfig = nil
-if rns:IsServer() then serverConfig = require(sss.ServerConfig) end
+local serverConfig = require(rs.ServerConfig)
 
 local module = {}
 module.__index = module
@@ -42,36 +40,22 @@ module.ClientDelays = {}
 
 task.spawn(function()
     if rns:IsServer() then
-        if rns:IsStudio() then
-            local pingCheck = Instance.new("RemoteFunction", rs)
-            pingCheck.Name = "DebugRemote"
+        local pingCheck = Instance.new("RemoteFunction", rs)
+        pingCheck.Name = "DebugRemote"
 
-            pingCheck.OnServerInvoke = function(player, time)
-                local travelTime = tick() - time
-                module.ClientDelays[player] = math.clamp(travelTime * 2000, 0, serverConfig.MaxPredictionBuffer)
-                return tick()
-            end
-        else
-            rns.Heartbeat:Connect(function()
-                for _, v: Player in ipairs(pls:GetPlayers()) do
-                    module.ClientDelays[v] = math.clamp(v:GetNetworkPing() * 1000, 0, serverConfig.MaxPredictionBuffer)
-                end
-            end)
+        pingCheck.OnServerInvoke = function(player, timeSent)
+            local travelTime = tick() - timeSent
+            module.ClientDelays[player] = math.clamp(travelTime, 0, serverConfig.MaxPredictionBuffer)
+            return tick()
         end
     else
-        if rns:IsStudio() then
-            local pingCheck = rs:WaitForChild("DebugRemote")
-            rns.Heartbeat:Connect(function()
-                local arrivalTime = pingCheck:InvokeServer(tick())
-                local travelTime = tick() - arrivalTime
-                module.ClientDelays = travelTime * 2000
-            end)
-        else
-            local player = game.Players.LocalPlayer
-            rns.Heartbeat:Connect(function()
-                module.ClientDelays = player:GetNetworkPing() * 1000
-            end)
-        end
+        local pingCheck = rs:WaitForChild("DebugRemote")
+        rns.Heartbeat:Connect(function()
+            local currentTime = tick()
+            local arrivalTime = pingCheck:InvokeServer(currentTime)
+            local travelTime = tick() - arrivalTime
+            module.ClientDelays = travelTime
+        end)
     end
 end)
 
@@ -116,7 +100,7 @@ function module.askSomethingBindable(identifier: string, ...): ()
 end
 
 function module.tellSomethingPredicted(identifier: string, player: Player, timeToWait, ...)
-    if rns:IsClient() then warn("no HECK you") return end
+    if rns:IsClient() then error("you can't do this on client") end
 
     -- this works rather easy
     -- let's say, we have time before an action occurs of 1.1 seconds
@@ -179,14 +163,17 @@ function module.answer(identifier: string, callback, bindable): RBXScriptConnect
 end
 
 function module:ChangeValue(value: any): ()
-    if rns:IsClient() then warn("no HECK you") return end
     if self.value == value then return end
 
-    self.value = value
-    if self.playerFilter then
-        for _, v in ipairs(self.playerFilter) do replicationEvent:FireClient(v, self.identifier, value) end
+    if rns:IsServer() then
+        self.value = value
+        if self.playerFilter then
+            for _, v in ipairs(self.playerFilter) do replicationEvent:FireClient(v, self.identifier, value) end
+        end
+        bindableEvent:Fire(self.identifier, value, self)
+    else
+        bindableEvent:Fire(self.identifier, value, self)
     end
-    bindableEvent:Fire(self.identifier, value, self)
 end
 
 return module

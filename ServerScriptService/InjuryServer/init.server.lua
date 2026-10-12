@@ -1,23 +1,18 @@
 local sss = game:GetService("ServerScriptService")
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
+local ds = game:GetService("Debris")
 
 local gorDebris = Instance.new("Folder", workspace)
 gorDebris.Name = "GorDebris"
 
 local _binder = require(rs.ValueBinder)
-local _checker = require(rs.ActionChecker)
+local _audio = require(rs.AudioHandler)
 
 local _overlay = require(rs.VisualEffects.OverlayModule)
 
-local _walkState = require(sss.MovementServer.WalkStateManager)
-
-local _audio = require(sss.AudioEngine)
-
 local _module = require(script.InjuryModule)
 local _blood = require(script.BleedingModule)
-
-local weapons = {"VelesPrecisionRifle"}
 
 _binder.Subscribe("PainChangedOnLimb", function(player, limb, painDelta)
     local hum = limb.Parent.Humanoid
@@ -264,6 +259,8 @@ local GorInteractions = {
                     v.Handle.CanCollide = true
                     v.Handle.Massless = false
                     v.Handle:ApplyImpulse(data.Direction * math.random(6, 17) * v.Handle.Mass)
+
+                    ds:AddItem(v, 60)
                 end
             end
         end
@@ -428,6 +425,8 @@ local GorInteractions = {
                     v.Handle.CanCollide = true
                     v.Handle.Massless = false
                     v.Handle:ApplyImpulse(data.Direction * math.random(6, 17) * v.Handle.Mass)
+
+                    ds:AddItem(v)
                 end
             end
         end
@@ -605,6 +604,7 @@ local GorInteractions = {
             local chunk = rs.Effects.Injuries.Debris["Chunk".. math.random(1, 5)]:Clone()
             chunk.Position = raycast.Position
             chunk.Parent = gorDebris
+            ds:AddItem(chunk, 60)
 
             local r, g, b = 86 + math.random(-10, 10), 36 + math.random(-10, 10), 36 + math.random(-10, 10)
             chunk.Color = Color3.fromRGB(r, g, b)
@@ -614,6 +614,8 @@ local GorInteractions = {
         headPiece.Position = raycast.Position
         headPiece.Parent = gorDebris
         headPiece.Color = color
+
+        ds:AddItem(headPiece, 60)
 
         _blood.throwBlood(math.random(11, 19), data.CurrentPosition + data.Direction * 0.5, data.CurrentPosition + data.Direction, 8, 12)
 
@@ -665,6 +667,8 @@ local GorInteractions = {
                     v.Handle.CanCollide = true
                     v.Handle.Massless = false
                     v.Handle:ApplyImpulse(data.Direction * math.random(6, 17) * v.Handle.Mass)
+
+                    ds:AddItem(v, 60)
                 elseif v.AccessoryType == Enum.AccessoryType.Neck then v:Destroy() end
             end
         end
@@ -675,6 +679,7 @@ local GorInteractions = {
 
         headGor:PivotTo(hit.CFrame)
         headGor.Parent = gorDebris
+        ds:AddItem(headGor, 60)
 
         _audio.playOnce(rs.Sounds.Injuries, "FleshExplosion", headGor.PrimaryPart, 0.55)
         _audio.playOnce(rs.Sounds.Injuries, "BloodSpray", headGor.PrimaryPart, 0.45)
@@ -786,6 +791,7 @@ local GorInteractions = {
             local chunk = rs.Effects.Injuries.Debris["Chunk".. math.random(1, 5)]:Clone()
             chunk.Position = raycast.Position
             chunk.Parent = gorDebris
+            ds:AddItem(chunk, 60)
 
             local r, g, b = 86 + math.random(-10, 10), 36 + math.random(-10, 10), 36 + math.random(-10, 10)
             chunk.Color = Color3.fromRGB(r, g, b)

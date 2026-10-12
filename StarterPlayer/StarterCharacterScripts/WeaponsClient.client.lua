@@ -250,6 +250,9 @@ shortstockShapecast.Transparency = 1
 shortstockShapecast.Size = Vector3.new(0.65, 0.29, 0.29)
 
 _binder.Subscribe("WeaponEquipped", function(weapon)
+    _checker.RemoveBlock(nil, "AimingAnimationRight")
+    _checker.RemoveBlock(nil, "AimingAnimationLeft")
+
     currentWeapon = weapon
     if table.find(guns, weapon) then
         currentWeaponType = "Gun"

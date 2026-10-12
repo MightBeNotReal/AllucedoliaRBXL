@@ -1,9 +1,8 @@
 local module = {}
 
-local sss = game:GetService("ServerScriptService")
 local rs = game:GetService("ReplicatedStorage")
 
-local _audio = require(sss.AudioEngine)
+local _audio = require(rs.AudioHandler)
 
 local _overlay = require(rs.VisualEffects.OverlayModule)
 
@@ -14,13 +13,6 @@ module.BloodSplatters = {
     "rbxassetid://11309086175",
     "rbxassetid://122045576261098",
     "rbxassetid://7717407171"
-}
-
-local sprayedBloodIds = {
-    "rbxassetid://6533576407",
-    "rbxassetid://508050994",
-    "rbxassetid://508050980",
-    "rbxassetid://195871375"
 }
 
 local function randomInCone(dir, maxAngleDeg)

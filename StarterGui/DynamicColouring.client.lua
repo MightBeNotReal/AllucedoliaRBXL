@@ -20,9 +20,10 @@ local colours = {
 local darkerUiTheme = Color3.fromRGB(50, 50, 50)
 local brighterUiTheme = Color3.fromRGB(255, 255, 255)
 
-local inLightEffect = Instance.new("ColorCorrectionEffect", ls)
+local inLightEffect = ls:FindFirstChild("InLightCCE") or Instance.new("ColorCorrectionEffect", ls)
 inLightEffect.TintColor = Color3.fromRGB(255, 255, 255)
 inLightEffect.Enabled = true
+inLightEffect.Name = "InLightCCE"
 
 rns.RenderStepped:Connect(function(dt)
     if _map.CurrentRoom == "NONE" then return end

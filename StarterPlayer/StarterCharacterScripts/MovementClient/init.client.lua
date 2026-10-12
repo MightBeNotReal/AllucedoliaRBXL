@@ -24,8 +24,6 @@ local _binder = require(rs.ValueBinder)
 local _checker = require(rs.ActionChecker)
 local _animList = require(rs.Animations)
 
-local movementReplicator = rs.RemoteEvents.Movement.MovementReplicator
-
 local Angles = CFrame.Angles
 local AnglesXYZ = CFrame.fromEulerAnglesXYZ
 
@@ -58,6 +56,9 @@ end, function()
 end)
 
 _controls.CreateConnection("FALL", "FALL", _controls.InputTypes.Began)
+
+local handler = require(rs.Handlers.MovementHandler)
+handler.Initialize()
 
 local shadowClonesliterally = {}
 local function UpdateVisibility(v)
@@ -133,9 +134,6 @@ local latestTurnAnimInst;
 local latestTurnAnimTrack;
 
 local lastCharacterUpdate = os.clock()
-
-local lastMovementReplication = os.clock()
-local replicationRate = 1/120
 
 local armFactorX = 0.3
 local armFactorZ = 0.07
@@ -502,29 +500,9 @@ local function UpdateCharacter()
 	valuesData["lhC0"] = lHip.C0
 	valuesData["rhC0"] = rHip.C0
 
-	if lastMovementReplication + replicationRate < os.clock() then
-		lastMovementReplication = os.clock()
-		movementReplicator:FireServer(hrp.CFrame)
-	end
-
 	for og, v: BasePart in pairs(shadowClonesliterally) do v.CFrame = og.CFrame end
 	rs.RemoteEvents.Movement.CharacterAnimationRequest:FireServer(valuesData)
 end
-
-local latestCframes = {}
-movementReplicator.OnClientEvent:Connect(function(playerReplicated: Player, cframe: CFrame)
-	if playerReplicated == player then return end
-	latestCframes[playerReplicated] = cframe
-end)
-
-rns.RenderStepped:Connect(function()
-	for rplayer: Player, latestCframe: CFrame in pairs(latestCframes) do
-		if not rplayer.Character or not rplayer.Character:FindFirstChildOfClass("Humanoid") then continue end
-		rplayer.Character.HumanoidRootPart.CFrame = latestCframe
-	end
-end)
-
---_binder.tellSomething("ClientListening", player, true)
 
 local func5 = 0
 local func6 = 0
@@ -1357,7 +1335,7 @@ local function UpdateCamera()
 end
 
 rns:BindToRenderStep("BaseCameraUpdate", Enum.RenderPriority.Camera.Value, UpdateCamera)
-rns:BindToRenderStep("BaseCharacterUpdate", Enum.RenderPriority.Character.Value, UpdateCharacter)
+rns:BindToRenderStep("BaseCharacterUpdate", Enum.RenderPriority.Character.Value + 1, UpdateCharacter)
 
 local nextCameraUpdate = 0
 local cameraUpdateDebounce = .4
@@ -1502,11 +1480,11 @@ end)
 
 local panicScreenGui = player.PlayerGui:WaitForChild("PanicEffect").ExhaustionPanic
 
-local exhaustionEffect = Instance.new("ColorCorrectionEffect", ls)
+local exhaustionEffect = ls:FindFirstChild("RelieveMeOfThisPain") or Instance.new("ColorCorrectionEffect", ls)
 exhaustionEffect.Enabled = true
 exhaustionEffect.Name = "RelieveMeOfThisPain"
 
-local exhaustionBlur = Instance.new("BlurEffect", ls)
+local exhaustionBlur = ls:FindFirstChild("LetMeSeeTheWorldWithoutAgony") or Instance.new("BlurEffect", ls)
 exhaustionBlur.Size = 0
 exhaustionBlur.Enabled = true
 exhaustionBlur.Name = "LetMeSeeTheWorldWithoutAgony"

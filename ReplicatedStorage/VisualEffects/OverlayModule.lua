@@ -1,4 +1,5 @@
 local rs = game:GetService("ReplicatedStorage")
+local ds = game:GetService("Debris")
 
 local module = {}
 module.__index = module
@@ -90,6 +91,7 @@ function module.new(quality)
         OverlayInstance = rs.Effects["Overlay_"..quality]:Clone()
     }, module)
 
+	ds:AddItem(self.OverlayInstance, 60)
 	return self, self.OverlayInstance
 end
 

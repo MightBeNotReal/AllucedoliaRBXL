@@ -21,8 +21,6 @@ local _actions = require(rs.ActionChecker)
 local _thoughtPusher = require(pl.PlayerGui:WaitForChild("ChatGUI").ChatManager.ThoughtsModule)
 local _thoughts = require(pl.PlayerGui:WaitForChild("ChatGUI").ChatManager.Thoughts)
 
-local _audio = require(pl.PlayerScripts.AudioClient.AudioHandler)
-
 local camera = workspace.CurrentCamera
 
 local hrp = pl.Character:WaitForChild("HumanoidRootPart")
@@ -523,8 +521,8 @@ _binder.Subscribe("RollingOntoTheBack", function(state)
 	end
 end)
 
-local flashlightEffect = Instance.new("ColorCorrectionEffect", ls)
-flashlightEffect.Name = "FlashlightCCEffect"
+local flashlightEffect = ls:FindFirstChild("FlashlightCCE") or Instance.new("ColorCorrectionEffect", ls)
+flashlightEffect.Name = "FlashlightCCE"
 flashlightEffect.Enabled = true
 
 local rightShoulderThis = pl.Character.Torso:WaitForChild("Right Shoulder")
@@ -916,314 +914,20 @@ local function isOnScreen(object)
 	return onScreen and isObfuscated
 end
 
-local heartbeatSound = _audio.new(rs.Sounds.Injuries.Heartbeat, 0.34)
-local soundsConnect = nil
-
-local affectedSounds = {}
-
-local function concussThisGuy()
-	local explosionBlur = Instance.new("BlurEffect", ls)
-	explosionBlur.Name = "ExplosionBlur"
-	explosionBlur.Size = 2
-	explosionBlur.Enabled = true
-
-	local explosionBloom = Instance.new("BloomEffect", ls)
-	explosionBloom.Name = "ExplosionBloom"
-	explosionBloom.Intensity = 1.2
-	explosionBloom.Size = 0.5
-	explosionBloom.Threshold = 1
-
-	ts:Create(explosionBlur, TweenInfo.new(0.8), { Size = 12 }):Play()
-	task.delay(1.8, function()
-		ts:Create(explosionBlur, TweenInfo.new(16), { Size = 0 }):Play()
-		ts:Create(explosionBloom, TweenInfo.new(16), { Intensity = 0, Size = 0 }):Play()
-		task.wait(16)
-		explosionBlur:Destroy()
-		explosionBloom:Destroy()
-	end)
-
-	local tinnitusSetIn = rs.Sounds.Ambient.TinnitusSetIn:Clone()
-	tinnitusSetIn.Parent = pl.Character.Head
-
-	tinnitusSetIn.Volume = 0
-	tinnitusSetIn:Play()
-
-	ts:Create(sns.Effects, TweenInfo.new(1.2), { Volume = 0.1 }):Play()
-	ts:Create(tinnitusSetIn, TweenInfo.new(0.6), { Volume = 0.4 }):Play()
-
-	task.delay(0.2, function()
-		for _, v in ipairs(workspace:GetDescendants()) do
-			if not v:IsA("Sound") then continue end
-			if v:FindFirstChild("ExhaustionCompression") then v.ExhaustionCompression:Destroy() end
-
-			local effect = Instance.new("CompressorSoundEffect", v)
-			effect.Name = "ExhaustionCompression"
-			effect.Attack = 0
-			effect.GainMakeup = 0
-			effect.Priority = 10
-			effect.Release = 0
-			effect.Threshold = 0
-
-			ts:Create(effect, TweenInfo.new(1.6), {
-				Attack = 0.24,
-				GainMakeup = -7,
-				Release = 0.2,
-				Threshold = -27
-			}):Play()
-
-			affectedSounds[v] = v.Destroying:Once(function() affectedSounds[v] = nil end)
-		end
-
-		soundsConnect = workspace.DescendantAdded:Connect(function(child: Sound)
-			if not child:IsA("Sound") then return end
-
-			local effect = Instance.new("CompressorSoundEffect", child)
-			effect.Name = "ExplosionCompression"
-			effect.Attack = 0.24
-			effect.GainMakeup = -7
-			effect.Priority = 10
-			effect.Release = 0.2
-			effect.Threshold = -27
-
-			affectedSounds[child] = child.Destroying:Once(function() affectedSounds[child] = nil end)
-		end)
-
-		heartbeatSound:Play(pl.Character.Head, 2.4)
-	end)
-
-	local sfx = rs.Sounds.Ambient.TinnitusShort:Clone()
-	sfx.Parent = pl.Character.Head
-
-	task.delay(7, function()
-		sfx.Volume = 0
-		sfx:Play()
-
-		ts:Create(sfx, TweenInfo.new(0.6), { Volume = 0.35 }):Play()
-		task.delay(2.5, function()
-			ts:Create(tinnitusSetIn, TweenInfo.new(1.5), { Volume = 0 }):Play()
-		end)
-		task.delay(9, function()
-			ts:Create(sfx, TweenInfo.new(1.5), { Volume = 0 }):Play()
-			ts:Create(sns.Effects, TweenInfo.new(2), { Volume = 0.5 }):Play()
-
-			soundsConnect:Disconnect()
-
-			for sound, connect in pairs(affectedSounds) do
-				if connect then connect:Disconnect() end
-
-				local effect = sound:FindFirstChild("ExplosionCompression")
-				if not effect then
-					affectedSounds[sound] = nil
-					continue
-				end
-
-				ts:Create(effect, TweenInfo.new(1.8), {
-					Attack = 0,
-					GainMakeup = 0,
-					Release = 0,
-					Threshold = 0
-				}):Play()
-
-				task.delay(1.8, function()
-					effect:Destroy()
-					affectedSounds[sound] = nil
-				end)
-			end
-
-			heartbeatSound:Pause(8)
-		end)
-	end)
-
-	tinnitusSetIn.Played:Once(function() tinnitusSetIn:Destroy() end)
-	sfx.Played:Once(function() sfx:Destroy() end)
-end
-
 _binder.Subscribe("FlashlightExplosion", function(theCulprit, severity)
 	if severity == "Major" then
-		local explosionBlur = Instance.new("BlurEffect", ls)
-		explosionBlur.Name = "ExplosionBlur"
-		explosionBlur.Size = 4
-		explosionBlur.Enabled = true
-
-		local explosionBloom = Instance.new("BloomEffect", ls)
-		explosionBloom.Name = "ExplosionBloom"
-		explosionBloom.Intensity = 1.2
-		explosionBloom.Size = 0.5
-		explosionBloom.Threshold = 1
-
-		ts:Create(explosionBlur, TweenInfo.new(0.8), { Size = 12 }):Play()
-		task.delay(2.7, function()
-			ts:Create(explosionBlur, TweenInfo.new(30), { Size = 0 }):Play()
-			ts:Create(explosionBloom, TweenInfo.new(30), { Intensity = 0, Size = 0 }):Play()
-			task.wait(30)
-			explosionBlur:Destroy()
-			explosionBloom:Destroy()
-		end)
-
-		local tinnitusSetIn = rs.Sounds.Ambient.TinnitusSetIn:Clone()
-		tinnitusSetIn.Parent = pl.Character.Head
-
-		tinnitusSetIn.Volume = 0
-		tinnitusSetIn:Play()
-
-		ts:Create(sns.Effects, TweenInfo.new(1.2), { Volume = 0.02 }):Play()
-		ts:Create(tinnitusSetIn, TweenInfo.new(0.6), { Volume = 0.4 }):Play()
-
-		task.delay(0.2, function()
-			for _, v in ipairs(workspace:GetDescendants()) do
-				if not v:IsA("Sound") then continue end
-				if v:FindFirstChild("ExhaustionCompression") then v.ExhaustionCompression:Destroy() end
-
-				local effect = Instance.new("CompressorSoundEffect", v)
-				effect.Name = "ExhaustionCompression"
-				effect.Attack = 0
-				effect.GainMakeup = 0
-				effect.Priority = 10
-				effect.Release = 0
-				effect.Threshold = 0
-
-				ts:Create(effect, TweenInfo.new(1.6), {
-					Attack = 0.24,
-					GainMakeup = -7,
-					Release = 0.2,
-					Threshold = -27
-				}):Play()
-
-				affectedSounds[v] = v.Destroying:Once(function() affectedSounds[v] = nil end)
-			end
-
-			soundsConnect = workspace.DescendantAdded:Connect(function(child: Sound)
-				if not child:IsA("Sound") then return end
-
-				local effect = Instance.new("CompressorSoundEffect", child)
-				effect.Name = "ExplosionCompression"
-				effect.Attack = 0.5
-				effect.GainMakeup = -7
-				effect.Priority = 10
-				effect.Release = 0.2
-				effect.Threshold = -12
-
-				affectedSounds[child] = child.Destroying:Once(function() affectedSounds[child] = nil end)
-			end)
-
-			heartbeatSound:Play(pl.Character.Head, 2.4)
-		end)
-
-		local sfx = rs.Sounds.Ambient.TinnitusShort:Clone()
-		sfx.Parent = pl.Character.Head
-
-		task.delay(7, function()
-			sfx.Volume = 0
-			sfx:Play()
-
-			ts:Create(sfx, TweenInfo.new(0.6), { Volume = 0.35 }):Play()
-			task.delay(2.5, function()
-				ts:Create(tinnitusSetIn, TweenInfo.new(1.5), { Volume = 0 }):Play()
-			end)
-
-			task.wait(2.5)
-
-			local anotherTinnitus = rs.Sounds.Ambient.Tinnitus:Clone()
-			anotherTinnitus.Parent = pl.Character.Head
-
-			anotherTinnitus.Volume = 0
-			ts:Create(anotherTinnitus, TweenInfo.new(2), { Volume = 0.4 }):Play()
-
-			anotherTinnitus:Play()
-
-			task.delay(16, function()
-				ts:Create(anotherTinnitus, TweenInfo.new(4), { Volume = 0 }):Play()
-				task.wait(4)
-				anotherTinnitus:Destroy()
-			end)
-
-			task.wait(2.8)
-			while anotherTinnitus.Playing do
-				if anotherTinnitus.TimePosition >= anotherTinnitus.TimeLength - 4 then break end
-				local curVolume = anotherTinnitus.Volume
-				local targetVolume = math.random(20, 60) / 100
-
-				local time = math.abs(targetVolume - curVolume) * 5
-
-				ts:Create(anotherTinnitus, TweenInfo.new(time), { Volume = targetVolume }):Play()
-				task.wait(math.random(500, 1200) / 1000)
-			end
-		end)
-
-		task.delay(25, function()
-			task.delay(4.5, function()
-				ts:Create(sfx, TweenInfo.new(1.5), { Volume = 0 }):Play()
-				ts:Create(sns.Effects, TweenInfo.new(2), { Volume = 0.5 }):Play()
-
-				soundsConnect:Disconnect()
-
-				for sound, connect in pairs(affectedSounds) do
-					if connect then connect:Disconnect() end
-
-					local effect = sound:FindFirstChild("ExplosionCompression")
-					if not effect then
-						affectedSounds[sound] = nil
-						continue
-					end
-
-					ts:Create(effect, TweenInfo.new(1.8), {
-						Attack = 0,
-						GainMakeup = 0,
-						Release = 0,
-						Threshold = 0
-					}):Play()
-
-					task.delay(1.8, function()
-						effect:Destroy()
-						affectedSounds[sound] = nil
-					end)
-				end
-
-				heartbeatSound:Pause(8)
-			end)
-		end)
-
-		tinnitusSetIn.Played:Once(function() tinnitusSetIn:Destroy() end)
-		sfx.Played:Once(function() sfx:Destroy() end)
-
-		_camera.AllowBaseCameraMovement = false
-		_camera.AllowCharacterMovement = false
-		_camera.AnimationTurningAngle = 500
-		_camera.TurningAngle = 500
-		_camera.TakeOwnership("ConcussionAnimation")
-		_camera.MaxRotationSpeed = math.rad(60)
-		camera.CameraType = Enum.CameraType.Scriptable
-
-		local relation = pl.Character.Head.CFrame:ToObjectSpace(camera.CFrame)
-		rns:BindToRenderStep("ConcussionCameraAnimation", Enum.RenderPriority.Camera.Value, function()
-			camera.CFrame = camera.CFrame:Lerp(pl.Character.Head.CFrame:ToWorldSpace(relation), 0.25)
-		end)
-
-		task.delay(4.2, function()
-			_camera.AnimationTurningAngle = 1.4
-			_camera.TurningAngle = 0.37
-			_camera.MaxRotationSpeed = math.rad(500)
-			_camera.GiveUpOwnership(camera.CFrame)
-
-			rns:UnbindFromRenderStep("ConcussionCameraAnimation")
-		end)
-
-		local anotherShakeInst = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-			camera.CFrame = camera.CFrame * cfShake
-		end)
-
-		anotherShakeInst:Start()
-		anotherShakeInst:ShakeOnce(5, 10, 0, 0.75, Vector3.new(0.25, 0.25, 0.25), Vector3.new(1, 1, 4))
+		_binder.tellSomethingBindable("UpdateConcussion", "Major", 50)
 	elseif severity == "Minor" then
-		if not isOnScreen(theCulprit) then return end
+		if not isOnScreen(theCulprit) then _binder.tellSomethingBindable("UpdateConcussion", "Minor", 8) return end
 
-		concussThisGuy()
+		_binder.tellSomethingBindable("UpdateConcussion", "Medium", 25)
+		local presentPrior = _actions.HasBlock(pl, "AimingAnimationLeft")
 
 		local blindedAnimation;
 		blindedAnimation = _animation.new(_animList.GetAnimation("Blinded"), pl.Character.Humanoid.Animator, {
 			eventCallback = _animation.AnimationEvents.Stopped,
 			responseCallback = function()
-				_actions.RemoveBlock(pl, "AimingAnimationLeft")
+				if not presentPrior then _actions.RemoveBlock(pl, "AimingAnimationLeft") end
 
 				task.wait(2)
 				blindedAnimation = nil

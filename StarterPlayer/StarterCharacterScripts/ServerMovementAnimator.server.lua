@@ -1,11 +1,10 @@
 local pls = game:GetService("Players")
-local sss = game:GetService("ServerScriptService")
 local rs = game:GetService("ReplicatedStorage")
 
-local _audio = require(sss.AudioEngine)
+local _audio = require(rs.AudioHandler)
 local _animations = require(rs.Animations)
 
-local _walkState = require(sss.MovementServer.WalkStateManager)
+local _walkState = require(rs.Handlers.WalkStateHandler)
 
 local hum = script.Parent.Humanoid
 
@@ -78,10 +77,16 @@ local proneMoveAnims = {
     _animations.GetAnimation("CrawlSidewaysRight"), _animations.GetAnimation("CrawlSidewaysLeft"),
     _animations.GetAnimation("CrawlBackwardsRight"), _animations.GetAnimation("CrawlBackwardsLeft")}
 
+local soundByItem = {
+    ["VelesPrecisionRifle"] = {"Weapons", "GunHandling"}
+}
+
 local lastAnimId = nil
 hum:GetPropertyChangedSignal("MoveDirection"):Connect(function()
     local anims = hum.Animator:GetPlayingAnimationTracks()
-    if _walkState.IsProne(pls:GetPlayerFromCharacter(script.Parent)) then
+
+    local player = pls:GetPlayerFromCharacter(script.Parent)
+    if _walkState.IsProne(player) then
         for _, v in ipairs(anims) do
             if v.Animation.AnimationId == lastAnimId then break end
             if table.find(proneMoveAnims, v.Animation.AnimationId) then
@@ -105,6 +110,10 @@ hum:GetPropertyChangedSignal("MoveDirection"):Connect(function()
 
                 connects[2] = v:GetMarkerReachedSignal("leftShrug"):Connect(function()
                     _audio.playOnce(rs.Sounds.Movement, "Crawling", script.Parent["Left Leg"], 0.14)
+                    if require(player.PlayerData).CurrentItem ~= "NONE" then
+                        local soundData = soundByItem[require(player.PlayerData).CurrentItem.Name]
+                        _audio.playOnce(rs.Sounds[soundData[1]], soundData[2], script.Parent.Torso, 0.35)
+                    end
                 end)
 
                 connects[3] = v:GetMarkerReachedSignal("rightDown"):Connect(function()
@@ -118,6 +127,10 @@ hum:GetPropertyChangedSignal("MoveDirection"):Connect(function()
 
                 connects[4] = v:GetMarkerReachedSignal("rightShrug"):Connect(function()
                     _audio.playOnce(rs.Sounds.Movement, "Crawling", script.Parent["Right Leg"], 0.14)
+                    if require(player.PlayerData).CurrentItem ~= "NONE" then
+                        local soundData = soundByItem[require(player.PlayerData).CurrentItem.Name]
+                        _audio.playOnce(rs.Sounds[soundData[1]], soundData[2], script.Parent.Torso, 0.35)
+                    end
                 end)
 
                 break

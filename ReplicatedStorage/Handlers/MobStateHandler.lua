@@ -9,9 +9,13 @@ Handler.MobState = {
     Alive = 2
 }
 
-Handler.Stamina = function(player): number return require(player.PlayerData).Stamina end
+Handler.Stamina = function(player): number
+    return require(player.PlayerData).Stamina
+end
 -- TODO: fix this
-Handler.Weight = function(player): number return 0 --[[require(player.InventoryData).Weight]] end
+Handler.Weight = function(player): number
+    return 0 --[[require(player.InventoryData).Weight]]
+end
 
 Handler.GetMobState = function(player): ()
     local char = player.Character
@@ -39,7 +43,7 @@ Handler.GetInjuriesMovementDebuff = function(player: Player): number
 
     --if _injury.GetAllDamageForLimb(char['Right Leg']) > 39 then value += 4 end
     --if _injury.GetAllDamageForLimb(char['Left Leg']) > 39 then value += 4 end
-    
+
     if rs.RemoteEvents.Injuries.CheckForAdrenalineRush:Invoke(player) then value /= 2 end
     if value > 8 then Handler.CritEmJohn(player) end
 

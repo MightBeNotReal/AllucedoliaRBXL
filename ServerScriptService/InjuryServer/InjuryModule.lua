@@ -4,9 +4,7 @@ local pls = game:GetService("Players")
 local rs = game:GetService("ReplicatedStorage")
 local ss = game:GetService("ServerStorage")
 
-local _config = require(sss.ServerConfig)
-
-local _walkState = require(sss.MovementServer.WalkStateManager)
+local _walkState = require(rs.Handlers.WalkStateHandler)
 
 local _binder = require(rs.ValueBinder)
 local _checker = require(rs.ActionChecker)
@@ -423,10 +421,8 @@ Manager.KillConsciousness = function(consData)
     _binder.tellSomethingBindable("Death", owner)
 
     if owner:IsA("Player") then
-        _binder.tellSomething("Death", owner)
-        for _, v in ipairs(_checker.CurrentBlocks[owner]) do
-            _checker.RemoveBlock(owner, v.identifier)
-        end
+        _binder.tellSomething("Death", owner, "There is no death cause tracking yet")
+        _checker.RemoveBlock(owner, "FoolishAction")
     end
 
     task.delay(3, function()
@@ -437,7 +433,6 @@ Manager.KillConsciousness = function(consData)
 
         if owner:IsA("Player") then owner.Character = nil end
         char.Parent = corpses
-        if owner:IsA("Player") then owner:LoadCharacterAsync() end
     end)
 end
 

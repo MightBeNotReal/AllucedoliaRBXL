@@ -12,10 +12,10 @@ local _binder = require(rs.ValueBinder)
 local _animlist = require(rs.Animations)
 local _animation = require(rs.VisualEffects.AnimatingModule)
 
-local _audio = require(sss.AudioEngine)
-local _walk = require(sss.MovementServer.WalkStateManager)
+local _audio = require(rs.AudioHandler)
+local _walk = require(rs.Handlers.WalkStateHandler)
 
-local serverConfig = require(sss.ServerConfig)
+local serverConfig = require(rs.ServerConfig)
 
 local playerRadioStrength = 2000
 
@@ -747,8 +747,6 @@ local actions = {
 		local anim = _animation.new(_animlist.GetAnimation("RadioPreparingThrow"), player.Character.Humanoid.Animator, {
 			eventCallback = _animation.AnimationEvents.Stopped,
 			responseCallback = function()
-				task.spawn(function() player.Character.WalkieTalkie:SetNetworkOwner(player) end)
-
 				local additionalThrowStrength = math.clamp(math.asin(player.Character.Head.CFrame.LookVector.Y), 0, 0.4)
 				if additionalThrowStrength < 0.03 then
 					additionalThrowStrength = math.abs(additionalThrowStrength)
@@ -765,7 +763,6 @@ local actions = {
 
 					local walkieTalkie = player.Character.WalkieTalkie
 					walkieTalkie.Parent = workspace.DroppedItems
-					task.spawn(function() walkieTalkie:SetNetworkOwner(player) end)
 
 					local throwStrength = 0.35 + additionalThrowStrength
 					_binder.tellSomethingPredicted("RadioThrownOut", player, 0.75, walkieTalkie, throwStrength)
@@ -775,7 +772,6 @@ local actions = {
 						throwRadio(player, walkieTalkie)
 
 						walkieTalkie.Velocity = (player.Character.HumanoidRootPart.CFrame.LookVector * 15 * throwStrength) + Vector3.new(0, 12, 0)
-						task.spawn(function() walkieTalkie:SetNetworkOwner(player) end)
 
 						walkieTalkie:ApplyImpulse(
 							((player.Character.HumanoidRootPart.CFrame.LookVector * 15 * throwStrength)
@@ -798,7 +794,6 @@ local actions = {
 
 					local walkieTalkie = player.Character.WalkieTalkie
 					walkieTalkie.Parent = workspace.DroppedItems
-					task.spawn(function() walkieTalkie:SetNetworkOwner(player) end)
 
 					local throwStrength = 0.44 + additionalThrowStrength
 					_binder.tellSomethingPredicted("RadioThrownOut", player, 0.75, walkieTalkie, throwStrength)
@@ -808,7 +803,6 @@ local actions = {
 						throwRadio(player, walkieTalkie)
 
 						walkieTalkie.Velocity = (player.Character.HumanoidRootPart.CFrame.LookVector * 17 * throwStrength) + Vector3.new(0, 16, 0)
-						task.spawn(function() walkieTalkie:SetNetworkOwner(player) end)
 
 						walkieTalkie:ApplyImpulse(
 							((player.Character.HumanoidRootPart.CFrame.LookVector * 17 * throwStrength)
@@ -908,7 +902,6 @@ local actions = {
 			connects[2] = walkieTalkie.Destroying:Once(function() touchConnect:Disconnect() end)
 			droppedItemConnects[walkieTalkie] = connects
 
-			task.spawn(function() walkieTalkie:SetNetworkOwner(player) end)
 			walkieTalkie.Velocity = char.HumanoidRootPart.CFrame.LookVector * -40 + Vector3.new(0, 10, 0)
 		end))
 

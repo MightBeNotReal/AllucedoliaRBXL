@@ -4,13 +4,13 @@ local sss = game:GetService("ServerScriptService")
 local rs = game:GetService("ReplicatedStorage")
 local ts = game:GetService("TweenService")
 
-local _mobState = require(script.Parent:WaitForChild("MobStateHandler"))
+local _mobState = require(script.Parent.MobStateHandler)
 
 local _checker = require(rs.ActionChecker)
-local _audio = require(sss.AudioEngine)
+local _audio = require(rs.AudioHandler)
 
 local valueBinder = require(rs.ValueBinder)
-local serverConfig = require(sss.ServerConfig)
+local serverConfig = require(rs.ServerConfig)
 
 export type WalkStateData = {
     Player: Player,
@@ -656,7 +656,7 @@ Manager.UpdateBodyState = function(player: Player, newState: string): ()
         valueBinder.tellSomething("IsStanding", player, false)
     elseif oldState == "Crouched" then
         _checker.AddBlock(player, "RecentlyCrouched", 3)
-        task.delay(0.6, function()
+        task.delay(0.4, function()
             _checker.RemoveBlock(player, "RecentlyCrouched")
         end)
 
@@ -690,7 +690,7 @@ Manager.UpdateBodyState = function(player: Player, newState: string): ()
             task.delay(1.2, function() _checker.RemoveBlock(player, "RecentlyProned") end)
         else
             _checker.AddBlock(player, "RecentlyCrouched", 3)
-            task.delay(0.6, function() _checker.RemoveBlock(player, "RecentlyCrouched") end)
+            task.delay(0.4, function() _checker.RemoveBlock(player, "RecentlyCrouched") end)
         end
 
         _checker.AddBlock(player, "Crouching", 2, "Movement")

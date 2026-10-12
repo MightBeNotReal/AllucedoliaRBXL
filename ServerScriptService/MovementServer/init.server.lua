@@ -4,70 +4,47 @@ local rs = game:GetService("ReplicatedStorage")
 local pl = game:GetService("Players")
 local ts = game:GetService("TweenService")
 local is = game:GetService("InsertService")
-local ps = game:GetService("PhysicsService")
 
-local _mobState = require(script.MobStateHandler)
-local _walkState = require(script.WalkStateManager)
+local _mobState = require(rs.Handlers.MobStateHandler)
+local _walkState = require(rs.Handlers.WalkStateHandler)
 
 local _animations = require(rs.VisualEffects.AnimatingModule)
 
 local _checker = require(rs.ActionChecker)
 local _binder = require(rs.ValueBinder)
 local _animList = require(rs.Animations)
+local _audio = require(rs.AudioHandler)
 
-local _audio = require(sss.AudioEngine)
-
-local serverConfig = require(sss.ServerConfig)
+local serverConfig = require(rs.ServerConfig)
 
 local fakePlayerParts = {}
-local playerForgivenessBuffer = {}
 
-local latestCframes = {}
-local latestWalkspeeds = {}
-local latestMoveDirs = {}
-local lastTimeReplicated = {}
+local smoothedPositions: {[Player]: Vector3} = setmetatable({}, {__mode = "k"})
+local lastSentCFrames: {[Player]: CFrame} = setmetatable({}, {__mode = "k"})
+local lastSentTimes: {[Player]: number} = setmetatable({}, {__mode = "k"})
 
 local peopleHoldingTheirSprintButton = {}
-
-local movementReplicator = rs.RemoteEvents.Movement.MovementReplicator
-
 local precachedJointsPerCharacter = {}
-local scuffTimeLimits = {}
 
-local scuffsByMaterial = {
-    ["Brick"] = "Metal",
-    ["Cobblestone"] = "Metal",
-    ["Concrete"] = "Metal",
-    ["Corroded Metal"] = "Metal",
-    ["Diamond"] = "Metal",
-    ["Fabric"] = "Metal",
-    ["Foil"] = "Metal",
-    ["Granite"] = "Metal",
-    ["Grass"] = "Metal",
-    ["Ice"] = "Metal",
-    ["Marble"] = "Metal",
-    ["Metal"] = "Metal",
-    ["Pebble"] = "Metal",
-    ["Sand"] = "Metal",
-    ["Splash"] = "Metal",
-    ["Tile"] = "Metal",
-    ["Wood"] = "Metal",
-    ["WoodPlanks"] = "Metal"
-}
+local handler = require(rs.Handlers.MovementHandler)
+handler.Initialize()
 
 local maxAccessSizes = serverConfig.AccessoriesMaxSize
 pl.PlayerAdded:Connect(function(player)
-	precachedJointsPerCharacter[player] = {}
-	scuffTimeLimits[player] = os.clock() + 0.2
-
 	peopleHoldingTheirSprintButton[player] = false
-	playerForgivenessBuffer[player] = 20
-
-	lastTimeReplicated[player] = tick()
-	latestWalkspeeds[player] = 16
-	latestMoveDirs[player] = Vector3.new()
+	precachedJointsPerCharacter[player] = {}
 
 	player.CharacterAppearanceLoaded:Connect(function(character)
+		task.spawn(function()
+			local thisCache = precachedJointsPerCharacter[player]
+			thisCache["C0"] = character:FindFirstChild("Neck", true)
+			thisCache["lhC0"] = character:FindFirstChild("Left Hip", true)
+			thisCache["rhC0"] = character:FindFirstChild("Right Hip", true)
+			thisCache["lC0"] = character:FindFirstChild("Left Shoulder", true)
+			thisCache["rC0"] = character:FindFirstChild("Right Shoulder", true)
+			thisCache["wtC0"] = character.Torso:WaitForChild("WalkieTalkie")
+		end)
+
 		for _, v in pairs(character:GetDescendants()) do
 			if v:IsA("BasePart") then v.EnableFluidForces = false v:AddTag("Character") end
 			if v:IsA("Accessory") then
@@ -93,435 +70,27 @@ pl.PlayerAdded:Connect(function(player)
 				end)
 			end
 		end
-
-		task.spawn(function()
-			local thisCache = precachedJointsPerCharacter[player]
-			thisCache["C0"] = character:FindFirstChild("Neck", true)
-			thisCache["lhC0"] = character:FindFirstChild("Left Hip", true)
-			thisCache["rhC0"] = character:FindFirstChild("Right Hip", true)
-			thisCache["lC0"] = character:FindFirstChild("Left Shoulder", true)
-			thisCache["rC0"] = character:FindFirstChild("Right Shoulder", true)
-			thisCache["wtC0"] = character.Torso:WaitForChild("WalkieTalkie")
-		end)
-
-		local hum: Humanoid = character.Humanoid
-		local hrp: BasePart = character.HumanoidRootPart
-
-		hrp.CanQuery = false
-		hrp.CanCollide = false
-		hrp.CanTouch = false
-
-		local playerToPlayerHitbox = Instance.new("Part")
-		playerToPlayerHitbox.CollisionGroup = "Character"
-		playerToPlayerHitbox.Size = Vector3.new(4.5, 4.5, 2)
-		playerToPlayerHitbox.CanQuery = false
-		playerToPlayerHitbox.CanTouch = false
-		playerToPlayerHitbox.AudioCanCollide = false
-		playerToPlayerHitbox.Transparency = 1
-		playerToPlayerHitbox.Anchored = true
-		playerToPlayerHitbox.Name = player.Name.. "CharacterBox"
-		playerToPlayerHitbox.Parent = character
-
-		fakePlayerParts[player] = playerToPlayerHitbox
-
-		local changeConnect;
-		local sideChangeConnect;
-		local backwardsChangeConnect;
-		local fellDownConnect;
-
-		local sideDebuffTweenValue = Instance.new("NumberValue")
-		sideDebuffTweenValue.Value = 0
-
-		local backwardsDebuffTween = Instance.new("NumberValue")
-		backwardsDebuffTween.Value = 0
-
-		local walkSpeedTweenValue = Instance.new("NumberValue")
-		walkSpeedTweenValue.Value = 0
-
-		local fellDownTweenValue = Instance.new("NumberValue")
-		fellDownTweenValue.Value = 0
-
-		local lastDir = 0
-		local movDirConnect;
-		movDirConnect = hum:GetPropertyChangedSignal("MoveDirection"):Connect(function()
-			local backDir = hrp.CFrame:VectorToObjectSpace(hum.MoveDirection)
-
-			local movingX = false
-			local backwards = false
-
-			local walkData = _walkState.GetWalkStateData(player)
-			if backDir.Z > 0.67 then
-				_walkState.RemoveAdditionalSpeed(player, "RecentlyRunVaulted")
-
-				movingX = true
-				backwards = true
-
-				local debuff = -5
-				if walkData.BodyState == "Crouched" then
-					debuff = -2.5
-				elseif walkData.BodyState == "Prone" then
-					debuff = -3
-				end
-
-				if backwardsChangeConnect then backwardsChangeConnect:Disconnect() end
-				ts:Create(backwardsDebuffTween, TweenInfo.new(1.2), { Value = debuff }):Play()
-
-				backwardsChangeConnect = backwardsDebuffTween:GetPropertyChangedSignal("Value"):Connect(function()
-					_walkState.ChangeAdditionalSpeed(player, "MovingBackwards", backwardsDebuffTween.Value)
-					if backwardsDebuffTween.Value == debuff then
-						backwardsChangeConnect:Disconnect()
-						_walkState.RemoveAdditionalSpeed(player, "MovingBackwards")
-					end
-				end)
-			else
-				if backDir.Z < -0.67 then movingX = true end
-
-				if backwardsChangeConnect then backwardsChangeConnect:Disconnect() end
-				ts:Create(backwardsDebuffTween, TweenInfo.new(2.4), { Value = 0 }):Play()
-
-				backwardsChangeConnect = backwardsDebuffTween:GetPropertyChangedSignal("Value"):Connect(function()
-					_walkState.ChangeAdditionalSpeed(player, "MovingBackwards", backwardsDebuffTween.Value)
-					if backwardsDebuffTween.Value == 0 then
-						backwardsChangeConnect:Disconnect()
-						_walkState.RemoveAdditionalSpeed(player, "MovingBackwards")
-					end
-				end)
-			end
-
-			local sideDebuff = -6
-			if walkData.bodyState == "Standing" then
-				if backwards then sideDebuff = -2 end
-			elseif walkData.bodyState == "Crouched" then
-				sideDebuff = -2.5
-			else
-				sideDebuff = -3
-			end
-
-			local sideDir = hum.MoveDirection:Dot(hrp.CFrame.RightVector)
-			if sideDir > 0.5 or sideDir < -0.5 then
-				if walkData.BodyState == "Prone" and movingX then
-					_walkState.ChangeAdditionalSpeed(player, "CantDiagonalProne", -10)
-				else _walkState.RemoveAdditionalSpeed(player, "CantDiagonalProne") end
-
-				_walkState.RemoveAdditionalSpeed(player, "RecentlyRunVaulted")
-
-				if sideChangeConnect then sideChangeConnect:Disconnect() end
-				ts:Create(sideDebuffTweenValue, TweenInfo.new(0.65), { Value = sideDebuff }):Play()
-
-				sideChangeConnect = sideDebuffTweenValue:GetPropertyChangedSignal("Value"):Connect(function()
-					_walkState.ChangeAdditionalSpeed(player, "SideMovement", sideDebuffTweenValue.Value)
-					if sideDebuffTweenValue.Value == sideDebuff then
-						sideChangeConnect:Disconnect()
-						_walkState.RemoveAdditionalSpeed(player, "SideMovement")
-					end
-				end)
-			else
-				_walkState.RemoveAdditionalSpeed(player, "CantDiagonalProne")
-
-				if sideChangeConnect then sideChangeConnect:Disconnect() end
-				ts:Create(sideDebuffTweenValue, TweenInfo.new(1.2), { Value = 0 }):Play()
-
-				sideChangeConnect = sideDebuffTweenValue:GetPropertyChangedSignal("Value"):Connect(function()
-					_walkState.ChangeAdditionalSpeed(player, "SideMovement", sideDebuffTweenValue.Value)
-					if sideDebuffTweenValue.Value == 0 then
-						sideChangeConnect:Disconnect()
-						_walkState.RemoveAdditionalSpeed(player, "SideMovement")
-					end
-				end)
-			end
-
-			local dir = hum.MoveDirection:Dot(hrp.CFrame.LookVector)
-			local diff = lastDir - dir
-
-			lastDir = dir
-			if math.abs(diff) > 0.06 then
-				_walkState.RemoveAdditionalSpeed(player, "RecentlyRunVaulted")
-
-				local change = math.clamp(60 / hum.WalkSpeed, 2, 4)
-
-				_walkState.ChangeAdditionalSpeed(player, "RapidTurn", -change)
-				walkSpeedTweenValue.Value = -change
-
-				if os.clock() >= scuffTimeLimits[player] then
-					local loudnessMultiplier = 1
-
-					local state = _walkState.GetWalkStateData(player)
-					if state.BodyState == "Crouched" then
-						loudnessMultiplier = 0.4
-					elseif state.BodyState == "Prone" then
-						loudnessMultiplier = 0.25
-					end
-
-					local material = scuffsByMaterial[hum.FloorMaterial.Name]
-					if material then
-						_audio.playOnce(rs.Sounds.Movement.FootstepScuffs, material.. "Scuff", character.HumanoidRootPart, 0.12 * loudnessMultiplier)
-					end
-					_audio.playOnce(rs.Sounds.Movement, "RapidTurn", character.HumanoidRootPart, 0.27 * loudnessMultiplier)
-
-					scuffTimeLimits[player] = os.clock() + 0.4
-				end
-
-				ts:Create(walkSpeedTweenValue, TweenInfo.new(change / 2), { Value = 0 }):Play()
-
-				changeConnect = walkSpeedTweenValue:GetPropertyChangedSignal("Value"):Connect(function()
-					_walkState.ChangeAdditionalSpeed(player, "RapidTurn", walkSpeedTweenValue.Value)
-					if walkSpeedTweenValue.Value == 0 then
-						changeConnect:Disconnect()
-						walkSpeedTweenValue:Destroy()
-
-						_walkState.RemoveAdditionalSpeed(player, "RapidTurn")
-					end
-				end)
-			end
-		end)
-
-		local stateChangedConnect;
-		local lastPosition = hrp.Position;
-
-		local ihatecheaters;
-		local ragdollConnect;
-		local lastFreeFallCF;
-		stateChangedConnect = hum.StateChanged:Connect(function(old, new)
-			if new == Enum.HumanoidStateType.Freefall then
-				lastFreeFallCF = hrp.CFrame
-				ragdollConnect = task.spawn(function()
-					task.wait(0.8)
-					print("Ragdolling ".. player.Name.. " for freefalling for 0.8 seconds")
-
-					_walkState.Ragdoll(player, character, 0, Vector3.new(math.random(-100, 100), -100, math.random(-100, 100)))
-
-					local floorConnect;
-					local checkStart;
-					floorConnect = rns.Heartbeat:Connect(function()
-						local params = RaycastParams.new()
-						params.RespectCanCollide = true
-						params.FilterDescendantsInstances = {character}
-						params.FilterType = Enum.RaycastFilterType.Exclude
-
-						local raycast = workspace:Raycast(character.Torso.Position, hrp.CFrame.UpVector * -5, params)
-						if not raycast then return end
-
-						if (raycast.Position - character.Torso.Position).Magnitude < 0.7 then
-							if not checkStart then checkStart = os.clock() end
-							if os.clock() > checkStart + 0.4 then
-								_walkState.Unragdoll(player, 0.2)
-								floorConnect:Disconnect()
-							end
-						else
-							checkStart = nil
-						end
-					end)
-				end)
-
-				ihatecheaters = task.spawn(function()
-					task.wait(serverConfig.FreeFallTimeLimit)
-					warn(player.Name.. " exceeded the time limit for freefalling. sorry bud")
-
-					hrp:SetNetworkOwner(nil)
-					character:PivotTo(lastFreeFallCF)
-				end)
-			end
-
-			if old == Enum.HumanoidStateType.Freefall then
-				task.cancel(ihatecheaters)
-				task.cancel(ragdollConnect)
-
-				if _checker.HasBlock(player, "RAGDOLLED") then _walkState.Unragdoll(player, 0.4) end
-
-				local curPosition = hrp.Position
-				local diff = (curPosition - lastPosition).Magnitude
-
-				if diff > 2.4 then
-					_audio.playOnce(rs.Sounds.Movement, "FallDown", hrp, 1.2)
-					task.delay(0.4, function()
-						_audio.playOnce(rs.Sounds.Movement, "Movement", hrp, 0.7)
-					end)
-
-					if _walkState.IsRunning(player) then
-						_walkState.UpdateRunningState(player)
-						_walkState.AddDebounce(player, 2)
-					end
-
-					_binder.tellSomething("FellDown", player)
-
-					_walkState.ChangeAdditionalSpeed(player, "FellDown", -6)
-					fellDownTweenValue.Value = -6
-
-					ts:Create(fellDownTweenValue, TweenInfo.new(2), { Value = 0 }):Play()
-
-					fellDownConnect = fellDownTweenValue:GetPropertyChangedSignal("Value"):Connect(function()
-						_walkState.ChangeAdditionalSpeed(player, "FellDown", fellDownTweenValue.Value)
-						if fellDownTweenValue.Value == 0 then
-							fellDownConnect:Disconnect()
-							fellDownTweenValue:Destroy()
-
-							_walkState.RemoveAdditionalSpeed(player, "FellDown")
-						end
-					end)
-				end
-			else
-				lastPosition = hrp.Position
-			end
-		end)
-
-		local theInevitable;
-		local charDestroyal;
-		charDestroyal = character.Destroying:Once(function()
-			fakePlayerParts[player]:Destroy()
-			fakePlayerParts[player] = nil
-
-			movDirConnect:Disconnect()
-			stateChangedConnect:Disconnect()
-			theInevitable:Disconnect()
-
-			sideDebuffTweenValue:Destroy()
-			walkSpeedTweenValue:Destroy()
-			backwardsDebuffTween:Destroy()
-			fellDownTweenValue:Destroy()
-
-			if changeConnect then changeConnect:Disconnect() end
-			if backwardsChangeConnect then backwardsChangeConnect:Disconnect() end
-			if sideChangeConnect then sideChangeConnect:Disconnect() end
-			if fellDownConnect then fellDownConnect:Disconnect() end
-		end)
-
-		theInevitable = hum.Died:Once(function()
-			fakePlayerParts[player]:Destroy()
-			fakePlayerParts[player] = nil
-
-			charDestroyal:Disconnect()
-			movDirConnect:Disconnect()
-			stateChangedConnect:Disconnect()
-
-			sideDebuffTweenValue:Destroy()
-			walkSpeedTweenValue:Destroy()
-			backwardsDebuffTween:Destroy()
-			fellDownTweenValue:Destroy()
-
-			if changeConnect then changeConnect:Disconnect() end
-			if backwardsChangeConnect then backwardsChangeConnect:Disconnect() end
-			if sideChangeConnect then sideChangeConnect:Disconnect() end
-			if fellDownConnect then fellDownConnect:Disconnect() end
-		end)
 	end)
 end)
 
-pl.PlayerRemoving:Connect(function(player)
-	precachedJointsPerCharacter[player] = nil
-	scuffTimeLimits[player] = nil
-
-	if fakePlayerParts[player] then fakePlayerParts[player]:Destroy() end
-	fakePlayerParts[player] = nil
-
-	playerForgivenessBuffer[player] = nil
-
-	latestCframes[player] = nil
-	lastTimeReplicated[player] = nil
-	latestWalkspeeds[player] = nil
-	latestMoveDirs[player] = nil
+pl.PlayerRemoving:Connect(function(p)
+	precachedJointsPerCharacter[p] = nil
 end)
 
-local playerForgivenessAmount = serverConfig.PlayerForgivenessAmount
-local walkSpeedForgiveness = serverConfig.WalkSpeedDiffForgiveness
-
-local clientsListening = {}
-_binder.Subscribe("ClientListening", function(player)
-	if not table.find(clientsListening, player) then table.insert(clientsListening, player) end
-end)
-_binder.Subscribe("Death", function(dead)
-	if dead:IsA("Player") then table.remove(clientsListening, table.find(clientsListening, dead)) end
-end, true)
-
-rns.Heartbeat:Connect(function(deltaTime)
-	for rplayer: Player, part: Part in pairs(fakePlayerParts) do
-		local latestCframe: CFrame = latestCframes[rplayer]
-		if not latestCframe then continue end
-
-		if not rplayer.Character then continue end
-		local scaler = math.clamp(deltaTime, 0, 1)
-
-		local curWalkspeed = rplayer.Character.Humanoid.WalkSpeed
-		local lastWalkspeed = latestWalkspeeds[rplayer]
-
-		local walkspeedDiff = math.abs(lastWalkspeed - curWalkspeed)
-		latestWalkspeeds[rplayer] = curWalkspeed
-
-		local moveDirection = rplayer.Character.Humanoid.MoveDirection
-		local lerpedPos = part.CFrame:Lerp(latestCframe, scaler).Position
-
-		local assumedMoveDir = latestMoveDirs[rplayer]:Lerp(moveDirection, scaler)
-		latestMoveDirs[rplayer] = assumedMoveDir
-
-		lerpedPos = lerpedPos + assumedMoveDir * (_binder.ClientDelays[rplayer] / 2000 * curWalkspeed)
-
-		local finalCFrame = CFrame.new(lerpedPos) * (latestCframe - latestCframe.Position)
-
-		local hrp = rplayer.Character.HumanoidRootPart
-		if tick() - lastTimeReplicated[rplayer] > 0.5 then
-			hrp.Anchored = false
-			hrp:SetNetworkOwner(nil)
-
-			playerForgivenessBuffer[rplayer] = 0.9
-		else
-			if not hrp.Anchored and hrp:GetNetworkOwner() ~= rplayer then
-				finalCFrame = latestCframe
-				hrp.CFrame = latestCframe
-
-				hrp:SetNetworkOwner(rplayer)
-			end
-
-			local diff = 0
-			if rplayer.Character.Humanoid:GetState() == Enum.HumanoidStateType.Freefall then
-				diff = (Vector3.new(latestCframe.Position.X, 0, latestCframe.Position.Z)
-				- Vector3.new(finalCFrame.Position.X, 0, finalCFrame.Position.Z)).Magnitude
-				/ rplayer.Character.Humanoid.WalkSpeed
-			else
-				diff = (latestCframe.Position - finalCFrame.Position).Magnitude / rplayer.Character.Humanoid.WalkSpeed
-			end
-
-			if diff > playerForgivenessAmount + walkspeedDiff * walkSpeedForgiveness then
-				playerForgivenessBuffer[rplayer] = math.clamp(playerForgivenessBuffer[rplayer] - diff - playerForgivenessAmount, -0.2, 0.9)
-			elseif diff >= 0.02 and diff <= playerForgivenessAmount then
-				playerForgivenessBuffer[rplayer] = math.clamp(playerForgivenessBuffer[rplayer] + playerForgivenessAmount - diff, -0.2, 0.9)
-			end
-
-			if playerForgivenessBuffer[rplayer] < 0 then
-				--warn(rplayer.Name.. " has exceeded the forgiveness buffer. No replication punishment authorised.")
-			end
-		end
-
-		part.CFrame = finalCFrame
-		for _, v in ipairs(clientsListening) do
-			movementReplicator:FireClient(v, rplayer, finalCFrame)
-		end
-	end
-end)
-
-movementReplicator.OnServerEvent:Connect(function(playerReplicated, data)
-	local cframe
-	if typeof(data) == "CFrame" then
-		cframe = data
-	else
-		local position = data.position
-		local yaw = data.yaw
-		cframe = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
-	end
-
-	if not latestCframes[playerReplicated] then
-		latestCframes[playerReplicated] = cframe
-		return
-	end
-
-	latestCframes[playerReplicated] = cframe
-	lastTimeReplicated[playerReplicated] = tick()
-end)
+local MAX_JOINT_OFFSET = 10
 
 rs.RemoteEvents.Movement.CharacterAnimationRequest.OnServerEvent:Connect(function(player, values)
 	if not player.Character then return end
+	if type(values) ~= "table" then return end
 
 	local playerCache = precachedJointsPerCharacter[player]
+	if not playerCache then return end
+
 	for i, v in pairs(values) do
-		ts:Create(playerCache[i], TweenInfo.new(0.13), { C0 = v }):Play()
+		local joint = playerCache[i]
+		if joint and typeof(v) == "CFrame" and v.Position.Magnitude < MAX_JOINT_OFFSET then
+			ts:Create(joint, TweenInfo.new(0.16), { C0 = v }):Play()
+		end
 	end
 end)
 
@@ -805,7 +374,6 @@ _binder.Subscribe("RunVaulting", function(player, hrpCframe)
 
 	local relatedPosPart = fakePlayerParts[player]
 
-	latestCframes[player] = hrpCframe
 	relatedPosPart.CFrame = hrpCframe
 
 	local result = GetVaultDistance(relatedPosPart, player.Character, 7)
@@ -814,7 +382,6 @@ _binder.Subscribe("RunVaulting", function(player, hrpCframe)
 	if result[1] == "NoReach" then return end
 
 	local side = GetVaultSide(relatedPosPart, char)
-	player.Character.HumanoidRootPart:SetNetworkOwner(player)
 
 	_walkState.UpdateRunningState(player)
 
@@ -965,8 +532,6 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 			local result = GetVaultDistance(relatedPosPart, player.Character, 6.4)
 			if result[1] ~= "FarTooFar" then
 				if result[1] == "TooHigh" or result[1] == "NoReach" then return end
-
-				hrp:SetNetworkOwner(player)
 
 				_binder.tellSomething("Vaulting", player, -result[2], result[4])
 				_binder.tellSomething("InputHandled", player, "VAULT", "VAULT")

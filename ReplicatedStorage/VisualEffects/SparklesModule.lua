@@ -229,10 +229,6 @@ local SparklesActions = {} do
             part.Parent = sparklesFolder
             part.Position = Vector3.new(0, -40, 0)
 
-            if self.client ~= nil then
-                part:SetNetworkOwner(self.client)
-            end
-
             part.Anchored = true
 
             if self.actualLight then

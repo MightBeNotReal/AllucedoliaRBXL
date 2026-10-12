@@ -15,11 +15,11 @@ local _animation = require(rs.VisualEffects.AnimatingModule)
 local _sparkles = require(rs.VisualEffects.SparklesModule)
 local _overlay = require(rs.VisualEffects.OverlayModule)
 
-local _audio = require(sss.AudioEngine)
-local _walk = require(sss.MovementServer.WalkStateManager)
+local _audio = require(rs.AudioHandler)
+local _walk = require(rs.Handlers.WalkStateHandler)
 local _injuries = require(sss.InjuryServer.InjuryModule)
 
-local _config = require(sss.ServerConfig)
+local _config = require(rs.ServerConfig)
 
 local droppedItemConnects = {}
 
@@ -277,8 +277,11 @@ end
 pls.PlayerAdded:Connect(function(player)
 	lastActionTasks[player] = {}
 
-    local inventoryData = script.InventoryData:Clone()
-    inventoryData.Parent = player
+	repeat
+		local inventoryData = script.InventoryData:Clone()
+		inventoryData.Parent = player
+		task.wait(0.2)
+	until player:FindFirstChild("InventoryData")
 end)
 
 local function scaleEffect(effect: Model, duration, finalSize)
@@ -1244,8 +1247,6 @@ local actions = {
 		local anim = _animation.new(_animlist.GetAnimation("FlashlightPreparingThrow"), player.Character.Humanoid.Animator, {
 			eventCallback = _animation.AnimationEvents.Stopped,
 			responseCallback = function()
-				task.spawn(function() player.Character.Flashlight:SetNetworkOwner(player) end)
-
 				local additionalThrowStrength = math.clamp(math.asin(player.Character.Head.CFrame.LookVector.Y), 0, 0.2)
 				if additionalThrowStrength < 0.03 then
 					additionalThrowStrength = math.abs(additionalThrowStrength)
@@ -1262,7 +1263,6 @@ local actions = {
 
 					local flashlight = player.Character.Flashlight
 					flashlight.Parent = workspace.DroppedItems
-					task.spawn(function() flashlight:SetNetworkOwner(player) end)
 
 					local throwStrength = 0.35 + additionalThrowStrength
 					_binder.tellSomethingPredicted("FlashlightThrownOut", player, 0.8, flashlight, throwStrength)
@@ -1272,7 +1272,6 @@ local actions = {
 						throwFlashlight(player, flashlight)
 
 						flashlight.Velocity = (player.Character.HumanoidRootPart.CFrame.LookVector * 75 * throwStrength) + Vector3.new(0, 7, 0)
-						task.spawn(function() flashlight:SetNetworkOwner(player) end)
 
 						flashlight:ApplyImpulse(
 							((player.Character.HumanoidRootPart.CFrame.LookVector * 90 * throwStrength)
@@ -1295,7 +1294,6 @@ local actions = {
 
 					local flashlight = player.Character.Flashlight
 					flashlight.Parent = workspace.DroppedItems
-					task.spawn(function() flashlight:SetNetworkOwner(player) end)
 
 					local throwStrength = 0.44 + additionalThrowStrength
 					_binder.tellSomethingPredicted("FlashlightThrownOut", player, 0.8, flashlight, throwStrength)
@@ -1305,7 +1303,6 @@ local actions = {
 						throwFlashlight(player, flashlight)
 
 						flashlight.Velocity = (player.Character.HumanoidRootPart.CFrame.LookVector * 135 * throwStrength) + Vector3.new(0, 20, 0)
-						task.spawn(function() flashlight:SetNetworkOwner(player) end)
 
 						flashlight:ApplyImpulse(
 							((player.Character.HumanoidRootPart.CFrame.LookVector * 150 * throwStrength)
@@ -1406,7 +1403,6 @@ local actions = {
 			connects[2] = flash.Destroying:Once(function() touchConnect:Disconnect() end)
 			droppedItemConnects[flash] = connects
 
-			task.spawn(function() flash:SetNetworkOwner(player) end)
 			flash.Velocity = char.HumanoidRootPart.CFrame.LookVector * -20 + Vector3.new(0, 10, 0)
 		end))
 

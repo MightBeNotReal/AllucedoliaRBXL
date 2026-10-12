@@ -5,10 +5,9 @@ local rs = game:GetService("ReplicatedStorage")
 local ss = game:GetService("ServerStorage")
 
 local _geometry = game:GetService("GeometryService")
-local ts = game:GetService("TweenService")
 
-local _audio = require(sss.AudioEngine)
-local _walk = require(sss.MovementServer.WalkStateManager)
+local _audio = require(rs.AudioHandler)
+local _walk = require(rs.Handlers.WalkStateHandler)
 local _injuries = require(sss.InjuryServer.InjuryModule)
 
 local _anims = require(rs.VisualEffects.AnimatingModule)
@@ -75,7 +74,7 @@ local function equipGun(gun: Model, player: Player, character: Model)
     _checker.AddBlock(player, gun.Name.. "Equipped", 3, "Weapon", false)
     _checker.AddBlock(player, "ShoulderAimIntent", 0, "Intents", false)
 
-    task.delay(2, function() _binder.tellSomething("WeaponEquipped", player, gun.Name) end)
+    _binder.tellSomething("WeaponEquipped", player, gun.Name)
 
     gun.Parent = activeWeapons
 end
@@ -139,6 +138,12 @@ local firingAnimations = {
         local innerVolume = 0.7 * (1 - alpha) + alpha * 0.4
         local outerVolume = 0.8 * (1 - alpha) + alpha * 0.6
 
+        for _, v in ipairs(pls:GetPlayers()) do
+            local distance = (v.Character.HumanoidRootPart.Position
+            - player.Character.HumanoidRootPart.Position).Magnitude
+            if distance <= 40 then _binder.tellSomething("GunConcussion", player, distance) end
+        end
+
         _audio.playOnce(rs.Sounds.Weapons.Veles, "VelesFireInner", gun.BulletExit, innerVolume)
         _audio.playOnce(rs.Sounds.Weapons.Veles, "VelesFireOuter", gun.BulletExit, outerVolume)
 
@@ -158,7 +163,6 @@ local firingAnimations = {
             local casing = rs.ItemInfo.Veles.Meshes.Casing:Clone()
             casing.Position = Vector3.new(0, 0, 0)
             casing.Parent = weaponEffects
-            casing:SetNetworkOwner(player)
 
             _binder.tellSomethingPredicted("CasingAnimation", player, 0.06, casing, "Right", gun.Casing.Bullet.Casing)
 
@@ -221,34 +225,6 @@ local FRAGMENT_OPTIONS = {
     FluidFidelity = Enum.FluidFidelity.UseCollisionGeometry,
     SplitApart = true,
 }
-
-local bloodSplatters = {
-    "rbxassetid://195871208",
-    "rbxassetid://195871375",
-    "rbxassetid://6533522632",
-    "rbxassetid://6533523200",
-    "rbxassetid://6533522408"
-}
-
-local function clampToSurface(localPos, halfSize, localNormal, margin)
-    local nx, ny, nz = math.abs(localNormal.X), math.abs(localNormal.Y), math.abs(localNormal.Z)
-    local x, y, z = localPos.X, localPos.Y, localPos.Z
-
-    if nx < 0.9 then
-        local limit = math.max(halfSize.X - margin, 0)
-        x = math.clamp(x, -limit, limit)
-    end
-    if ny < 0.9 then
-        local limit = math.max(halfSize.Y - margin, 0)
-        y = math.clamp(y, -limit, limit)
-    end
-    if nz < 0.9 then
-        local limit = math.max(halfSize.Z - margin, 0)
-        z = math.clamp(z, -limit, limit)
-    end
-
-    return Vector3.new(x, y, z)
-end
 
 local bloodSplatterParam = RaycastParams.new()
 bloodSplatterParam.CollisionGroup = "Default"
@@ -403,8 +379,6 @@ local function stepCompletedCallback(data, raycast)
                             instance.Parent = weaponEffects
                             instance.Anchored = false
 
-                            instance:SetNetworkOwner(data.Responsible)
-
                             instance.Color = hit.Color
                             instance.EnableFluidForces = false
 
@@ -544,8 +518,6 @@ local function simulationEndedCallback(data, reason, raycast)
                             instance.Parent = weaponEffects
                             instance.Anchored = false
 
-                            instance:SetNetworkOwner(data.Responsible)
-
                             instance.Color = hit.Color
                             instance.EnableFluidForces = false
 
@@ -567,7 +539,6 @@ rns.Heartbeat:Connect(function()
     for i, v in ipairs(activeDebris) do
         local velocity = v.AssemblyLinearVelocity.Magnitude
         if velocity <= 0.01 then
-            v:SetNetworkOwner(nil)
             v.Anchored = true
 
             v.CastShadow = false
@@ -597,7 +568,9 @@ rns.Heartbeat:Connect(function()
         local interacting = workspace:GetPartsInPart(v, meleeOverlapParams)
         if #interacting > 0 then
             _audio.playOnce(rs.Sounds.Injuries, "LightBlunt", interacting[1], 0.6)
-            -- whoops haha
+            _injuries.afflictInjury(_injuries.GetLimbData(interacting[1]),
+            _injuries.InjuryTypes.Blunt, _injuries.BleedingTypes.Normal, 10.5)
+
             activeMeleeHitboxes[i] = nil
         end
     end
@@ -1085,7 +1058,7 @@ local actions = {
         if _checker.IsBlockedExceptBatch(player, 3, {gunName.. "Equipped", "FoolishAction"}, false) then return end
 
         if _checker.HasBlock(player, "FoolishAction") then
-            idleGunAnimations[player][1]:Stop(0.2)
+            if idleGunAnimations[player][1] then idleGunAnimations[player][1]:Stop(0.2) end
             local anim = _anims.new(_animList.GetAnimation(gunName.. "FoolishActionEnd"), player.Character.Humanoid.Animator, {
                 eventCallback = _anims.AnimationEvents.Stopped,
                 responseCallback = function()
@@ -1197,28 +1170,50 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, st
 	actions[control.action](player, potentialGun, state)
 end)
 
-pls.PlayerAdded:Connect(function(player)
-    player.CharacterAppearanceLoaded:Connect(function(char)
-        if idleGunAnimations[player] then idleGunAnimations[player][1]:Stop(0.2) idleGunAnimations[player] = nil end
-        local newGun = rs.ItemInfo.Veles.Meshes.VelesPrecisionRifle:Clone()
+_binder.Subscribe("CharacterSetup", function(player)
+    repeat task.wait()
+    until #_checker.CurrentBlocks[player] == 0
 
-        local ironSights = newGun.IronSights
-        local chosenIronSight = newGun.IronSights[math.random(1, #ironSights:GetChildren())]
+    local char = player.Character
 
-        chosenIronSight.Name = "IronSights"
-        chosenIronSight.Parent = newGun
+    if idleGunAnimations[player] then idleGunAnimations[player][1]:Stop(0.2) idleGunAnimations[player] = nil end
+    local newGun = rs.ItemInfo.Veles.Meshes.VelesPrecisionRifle:Clone()
 
-        ironSights:Destroy()
+    local ironSights = newGun.IronSights
+    local chosenIronSight = newGun.IronSights[math.random(1, #ironSights:GetChildren())]
 
-        local ironsWeld = Instance.new("WeldConstraint", newGun.PrimaryPart)
-        ironsWeld.Part0 = chosenIronSight.PrimaryPart
-        ironsWeld.Part1 = newGun.PrimaryPart
-        ironsWeld.Name = "IronSights"
+    chosenIronSight.Name = "IronSights"
+    chosenIronSight.Parent = newGun
 
-        for _, v in ipairs(chosenIronSight:GetChildren()) do
-            v.Transparency = 0
+    ironSights:Destroy()
+
+    local ironsWeld = Instance.new("WeldConstraint", newGun.PrimaryPart)
+    ironsWeld.Part0 = chosenIronSight.PrimaryPart
+    ironsWeld.Part1 = newGun.PrimaryPart
+    ironsWeld.Name = "IronSights"
+
+    for _, v in ipairs(newGun:GetChildren()) do
+        if v:IsA("Folder") then
+            local folderChildren = v:GetChildren()
+            local chosenAcc = v[math.random(1, #folderChildren)]
+            chosenAcc.Parent = newGun
+
+            for _, vv in ipairs(chosenAcc:GetChildren()) do
+                vv.Transparency = 0
+            end
+
+            local accWeld = Instance.new("WeldConstraint")
+            accWeld.Part0 = chosenAcc.PrimaryPart
+            accWeld.Part1 = newGun.PrimaryPart
+            accWeld.Parent = chosenAcc
+
+            v:Destroy()
         end
+    end
 
-        equipGun(newGun, player, char)
-    end)
-end)
+    for _, v in ipairs(chosenIronSight:GetChildren()) do
+        v.Transparency = 0
+    end
+
+    equipGun(newGun, player, char)
+end, true)
