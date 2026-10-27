@@ -84,7 +84,9 @@ rns.Heartbeat:Connect(function()
         if not i:HasTag("DoNotDistort") then
             local volume = i:GetAttribute("BaseVolume") + math.random(-99, 99) / 1000
             i.Volume = volume
-            i.DistanceDistortion.Level = math.random(240, 260) / 1000
+
+            local distSfx = i:FindFirstChild("DistanceDistortion")
+            if distSfx then distSfx.Level = math.random(240, 260) / 1000 end
         end
     end
 end)

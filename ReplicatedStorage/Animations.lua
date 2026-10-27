@@ -1,3 +1,5 @@
+local rs = game:GetService("ReplicatedStorage")
+
 local module = {}
 
 module["LeftTurn"] = "rbxassetid://99686775041694"
@@ -252,6 +254,16 @@ module["VelesStateSemi"] = "rbxassetid://99016822249179"
 
 module.GetAnimation = function(name: string): string
     return module[name]
+end
+
+module.GetAnimationInstance = function(name: string): Animation
+    local potentialAnimation = rs.PreloadedAnimations:FindFirstChild(name)
+    if not potentialAnimation then
+        potentialAnimation = Instance.new("Animation", rs.PreloadedAnimations)
+        potentialAnimation.Name = name
+        potentialAnimation.AnimationId = module.GetAnimation(name)
+    end
+    return potentialAnimation
 end
 
 return module

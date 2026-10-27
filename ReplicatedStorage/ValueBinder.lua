@@ -76,7 +76,6 @@ function module.tellSomething(identifier: string, player: Player, ...): ()
         local args = table.pack(...)
         replicationEvent:FireServer(identifier, table.unpack(args, 1, args.n))
     end
-
 end
 
 function module.askSomething(identifier: string, player: Player, ...): ()
@@ -100,8 +99,6 @@ function module.askSomethingBindable(identifier: string, ...): ()
 end
 
 function module.tellSomethingPredicted(identifier: string, player: Player, timeToWait, ...)
-    if rns:IsClient() then error("you can't do this on client") end
-
     -- this works rather easy
     -- let's say, we have time before an action occurs of 1.1 seconds
     -- the max replication buffer is 0.4 seconds, so the waitTime is 0.7 seconds
@@ -110,16 +107,19 @@ function module.tellSomethingPredicted(identifier: string, player: Player, timeT
     -- as simple as it is, but so effective
 
     local args = table.pack(...)
+    if rns:IsClient() then
+        module.tellSomethingBindable(identifier, table.unpack(args, 1, args.n))
+    else
+        local waitTime = math.clamp(timeToWait - serverConfig.MaxPredictionBuffer / 1000, 0, timeToWait)
+        return task.delay(waitTime, function()
+            local remainingTime = timeToWait - waitTime
+            local clientPing = module.ClientDelays[player] / 1000
 
-    local waitTime = timeToWait - serverConfig.MaxPredictionBuffer / 1000
-    return task.delay(waitTime, function()
-        local remainingTime = timeToWait - waitTime
-        local clientPing = module.ClientDelays[player] / 1000
-
-        task.wait(math.clamp(remainingTime - clientPing, 0, serverConfig.MaxPredictionBuffer / 1000))
-        print("Sending predicted message ".. identifier.. ", predicted client tick: ".. tick() + clientPing)
-        replicationEvent:FireClient(player, identifier, table.unpack(args, 1, args.n))
-    end)
+            task.wait(math.clamp(remainingTime - clientPing, 0, serverConfig.MaxPredictionBuffer / 1000))
+            print("Sending predicted message ".. identifier.. ", predicted client tick: ".. tick() + clientPing)
+            replicationEvent:FireClient(player, identifier, table.unpack(args, 1, args.n))
+        end)
+    end
 end
 
 function module.Subscribe(identifier: string, callback, bindable): RBXScriptConnection
@@ -143,6 +143,31 @@ function module.Subscribe(identifier: string, callback, bindable): RBXScriptConn
             end)
         end
     end
+end
+
+function module.SubscribePredictable(identifier: string, callback): {RBXScriptConnection}
+    local bindableConnect;
+    bindableConnect = bindableEvent.Event:Connect(function(identifierv, ...)
+        if identifier ~= identifierv then return end
+        callback(true, ...)
+    end)
+
+    local replicationConnect;
+    if rns:IsServer() then
+        replicationConnect = replicationEvent.OnServerEvent:Connect(function(player, identifierv, ...)
+            if identifier ~= identifierv then return end
+            print("Received client message (".. player.Name.. "); ".. identifier.. ", server time: ".. time())
+            callback(player, false, ...)
+        end)
+    else
+        replicationConnect = replicationEvent.OnClientEvent:Connect(function(identifierv, ...)
+            if identifier ~= identifierv then return end
+            print("Received server message ".. identifier.. ", client time: ".. time())
+            callback(false, ...)
+        end)
+    end
+
+    return {bindableConnect, replicationConnect}
 end
 
 function module.answer(identifier: string, callback, bindable): RBXScriptConnection

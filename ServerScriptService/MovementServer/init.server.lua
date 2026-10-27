@@ -1,5 +1,4 @@
 local rns = game:GetService("RunService")
-local sss = game:GetService("ServerScriptService")
 local rs = game:GetService("ReplicatedStorage")
 local pl = game:GetService("Players")
 local ts = game:GetService("TweenService")
@@ -24,27 +23,17 @@ local lastSentCFrames: {[Player]: CFrame} = setmetatable({}, {__mode = "k"})
 local lastSentTimes: {[Player]: number} = setmetatable({}, {__mode = "k"})
 
 local peopleHoldingTheirSprintButton = {}
-local precachedJointsPerCharacter = {}
 
 local handler = require(rs.Handlers.MovementHandler)
 handler.Initialize()
 
+local theFree = {"Player1", "Player2", "EndTheTrueDemon"}
 local maxAccessSizes = serverConfig.AccessoriesMaxSize
 pl.PlayerAdded:Connect(function(player)
 	peopleHoldingTheirSprintButton[player] = false
-	precachedJointsPerCharacter[player] = {}
 
 	player.CharacterAppearanceLoaded:Connect(function(character)
-		task.spawn(function()
-			local thisCache = precachedJointsPerCharacter[player]
-			thisCache["C0"] = character:FindFirstChild("Neck", true)
-			thisCache["lhC0"] = character:FindFirstChild("Left Hip", true)
-			thisCache["rhC0"] = character:FindFirstChild("Right Hip", true)
-			thisCache["lC0"] = character:FindFirstChild("Left Shoulder", true)
-			thisCache["rC0"] = character:FindFirstChild("Right Shoulder", true)
-			thisCache["wtC0"] = character.Torso:WaitForChild("WalkieTalkie")
-		end)
-
+		if table.find(theFree, character.Name) then return end
 		for _, v in pairs(character:GetDescendants()) do
 			if v:IsA("BasePart") then v.EnableFluidForces = false v:AddTag("Character") end
 			if v:IsA("Accessory") then
@@ -73,27 +62,6 @@ pl.PlayerAdded:Connect(function(player)
 	end)
 end)
 
-pl.PlayerRemoving:Connect(function(p)
-	precachedJointsPerCharacter[p] = nil
-end)
-
-local MAX_JOINT_OFFSET = 10
-
-rs.RemoteEvents.Movement.CharacterAnimationRequest.OnServerEvent:Connect(function(player, values)
-	if not player.Character then return end
-	if type(values) ~= "table" then return end
-
-	local playerCache = precachedJointsPerCharacter[player]
-	if not playerCache then return end
-
-	for i, v in pairs(values) do
-		local joint = playerCache[i]
-		if joint and typeof(v) == "CFrame" and v.Position.Magnitude < MAX_JOINT_OFFSET then
-			ts:Create(joint, TweenInfo.new(0.16), { C0 = v }):Play()
-		end
-	end
-end)
-
 local peopleWhoDontWantToAutorun = {} -- TODO: support for disabling autorun
 _binder.Subscribe("IsRunning", function(value, self)
 	if not value then
@@ -118,9 +86,9 @@ _binder.Subscribe("IsRunning", function(value, self)
 	end
 end)
 
-local vaultParams = RaycastParams.new()
-vaultParams.RespectCanCollide = true
-vaultParams.FilterType = Enum.RaycastFilterType.Exclude
+local vaultParams = "lol no"
+local unragdoll = "still thinking?"
+local movementRagdoll = "nope"
 
 local function GetVaultDistance(char: Part, exclude: Model, distanceToVault: number)
 	vaultParams.FilterDescendantsInstances = {workspace.DroppedItems, workspace.WeaponEffects, workspace.ActiveWeapons}
@@ -241,68 +209,7 @@ local function RollOnTheBack(player, side)
 	end
 end
 
-local unragdollConnects = {}
-local function unragdoll(player)
-	if unragdollConnects[player] then return end
 
-	vaultParams.FilterDescendantsInstances = {workspace.DroppedItems, workspace.WeaponEffects, workspace.ActiveWeapons, player.Character}
-
-	local unragdollStart;
-	unragdollConnects[player] = rns.Heartbeat:Connect(function()
-		local raycast = workspace:Raycast(player.Character.Torso.Position, Vector3.new(0, -50, 0), vaultParams)
-		if not raycast then return end
-
-		local distance = (raycast.Position - player.Character.Torso.Position).Magnitude
-		if distance < 1 then
-			if not unragdollStart then unragdollStart = os.clock() end
-			if os.clock() > unragdollStart + 0.2 then
-				_walkState.Unragdoll(player, 0.2)
-				unragdollConnects[player]:Disconnect()
-				unragdollConnects[player] = nil
-
-				task.wait(0.25)
-
-				local upY = player.Character.Torso.CFrame.UpVector.Y
-				if upY > 0.5 then
-					local oldSide = "Left"
-					local cameraDirection = player.Character.HumanoidRootPart.CFrame.LookVector
-					local torsoRight = player.Character.Torso.CFrame.RightVector
-
-					local dotProduct = cameraDirection:Dot(torsoRight)
-
-					if dotProduct > 0 then
-						oldSide = "Right"
-					end
-					local side = math.random() >= 0.5 and "Right" or "Left"
-
-					_animations.new(_animList.GetAnimation("GetOffBack".. oldSide.. side), player.Character.Humanoid.Animator, {
-						eventCallback = _animations.AnimationEvents.Stopped,
-						responseCallback = function()
-							_checker.RemoveBlock(player, "RollingOntoTheBack")
-							_checker.RemoveBlock(player, "OnTheBack")
-
-							_walkState.RemoveAdditionalSpeed(player, "OnTheBack")
-
-							if idleAnims[player] then idleAnims[player]:Stop(0.2) idleAnims[player] = nil end
-						end,
-						speed = 0.75,
-						priority = Enum.AnimationPriority.Action2
-					}):Play(0.2)
-				else
-					if idleAnims[player] then idleAnims[player]:Stop(0.2) idleAnims[player] = nil end
-					print("Getting up while facing down")
-				end
-
-				_checker.AddBlock(player, "GettingUpFromRagdoll", 4, "Movement", true)
-				task.delay(1.4, function()
-					_checker.RemoveBlock(player, "GettingUpFromRagdoll")
-				end)
-			end
-		else
-			unragdollStart = nil
-		end
-	end)
-end
 
 local currentlyVulnerableToRagdoll = {}
 _binder.Subscribe("PainChangedOnLimb", function(player, limb, painDelta)
@@ -325,36 +232,6 @@ _binder.Subscribe("PainChangedOnLimb", function(player, limb, painDelta)
 	unragdoll(player)
 	currentlyVulnerableToRagdoll[player] = nil
 end, true)
-
-local function movementRagdoll(player, time, unragdollAfter, range)
-	local assumedPos = fakePlayerParts[player].Position
-	local hrp = player.Character.HumanoidRootPart
-	local pushForce = hrp.CFrame.LookVector * range * 50
-
-	local ragdolled = false
-
-	local fallPoint = assumedPos + hrp.CFrame.LookVector * range
-	currentlyVulnerableToRagdoll[player] = fallPoint
-
-	vaultParams.FilterDescendantsInstances = {workspace.DroppedItems, workspace.WeaponEffects, workspace.ActiveWeapons, player.Character}
-
-	local fallResult = workspace:Raycast(fallPoint, Vector3.new(0, -50, 0), vaultParams)
-	if fallResult then
-		local distance = (fallPoint - fallResult.Position).Magnitude
-		if distance > 4 then
-			ragdolled = true
-			_walkState.Ragdoll(player, player.Character, time, pushForce)
-		end
-	else
-		ragdolled = true
-		_walkState.Ragdoll(player, player.Character, time, pushForce)
-	end
-
-	if not ragdolled then currentlyVulnerableToRagdoll[player] = nil return end
-	task.delay(unragdollAfter, function()
-		unragdoll(player)
-	end)
-end
 
 _binder.Subscribe("RunVaulting", function(player, hrpCframe)
 	local additionalCheckToIgnore = ""
@@ -683,134 +560,6 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 				end
 			end
 		end
-	end
-
-	if control.owner == "FALL" then
-		if _checker.HasBlock(player, "Crouching") then return end
-
-		local playerData = require(player.PlayerData)
-		if _checker.HasBlock(player, "Prone") then
-			if _checker.IsBlockedExceptBatch(player, 3, {"Prone", additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional"}, false) then return end
-			local humanoid = player.Character.Humanoid
-
-			_binder.tellSomething("InputHandled", player, "FALL", "FALL")
-
-			if playerData.Stamina <= 800 then playerData.Stamina = 0 else
-				local available = playerData.MaxStamina - playerData.Stamina
-				local alpha = available / 1700
-				local amount = 200 * (1 - alpha) + alpha * 600
-
-				playerData.Stamina -= amount
-			end
-
-			_walkState.ChangeAdditionalSpeed(player, "GettingUp", -12)
-			_checker.AddBlock(player, "GettingUp", 4, "Movement", false)
-
-			_animations.new(_animList.GetAnimation("QuickGetUp".. math.random(1, 2)), humanoid.Animator, {
-				eventCallback = _animations.AnimationEvents.Stopped,
-				responseCallback = function()
-					_walkState.RemoveAdditionalSpeed(player, "GettingUp")
-					_checker.RemoveBlock(player, "GettingUp")
-
-					_checker.AddBlock(player, "RecentlyProned", 3, "Movement", false)
-					task.delay(1.2, function()
-						_checker.RemoveBlock(player, "RecentlyProned")
-					end)
-				end,
-				priority = Enum.AnimationPriority.Action2
-			}):Play(0.35)
-
-			_walkState.UpdateBodyState(player, "Standing")
-			_binder.tellSomething("GettingUp", player)
-		else
-			if _checker.IsBlockedExceptBatch(player, 3, {"Running", additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional"}, false) then return end
-			if playerData.Stamina <= 500 then playerData.Stamina = 0 else playerData.Stamina -= 200 end
-
-			local humanoid = player.Character.Humanoid
-
-			vaultParams.FilterDescendantsInstances = {workspace.DroppedItems, workspace.WeaponEffects, workspace.ActiveWeapons, player.Character}
-
-			local relatedPosPart = fakePlayerParts[player]
-
-			local shapecast: RaycastResult =
-				workspace:Blockcast(relatedPosPart.CFrame - relatedPosPart.CFrame.LookVector * 1.5,
-				Vector3.new(3.5, 2.9, 1), relatedPosPart.CFrame.LookVector * 6.5, vaultParams)
-
-			if shapecast and shapecast.Instance then return end
-
-			local speed = 1.64
-			if _checker.HasBlock(player, "Running") then
-				speed = 2.3
-				_walkState.UpdateRunningState(player)
-			end
-
-			_walkState.ChangeAdditionalSpeed(player, "PanicFalling", -500)
-			_checker.AddBlock(player, "PanicFalling", 4, "Movement", false)
-
-			_binder.tellSomething("InputHandled", player, "FALL", "FALL")
-
-			local anim = _animations.new(_animList.GetAnimation("PanicFall".. math.random(1, 2)), humanoid.Animator, {
-				eventCallback = _animations.AnimationEvents.Stopped,
-				responseCallback = function()
-					_walkState.RemoveAdditionalSpeed(player, "PanicFalling")
-					_checker.RemoveBlock(player, "PanicFalling")
-
-					_checker.AddBlock(player, "RecentlyProned", 3, "Movement", false)
-					task.delay(1.2, function()
-						_checker.RemoveBlock(player, "RecentlyProned")
-					end)
-				end,
-				priority = Enum.AnimationPriority.Action2,
-				speed = speed
-			})
-
-			if require(player.PlayerData).CurrentItem ~= "NONE" then
-				_animations.new(_animList.GetAnimation(require(player.PlayerData).CurrentItem.Name.. "PanicFallIdle"),
-				humanoid.Animator, { speed = speed, priority = Enum.AnimationPriority.Action3 }):Play(0.25)
-			end
-
-			movementRagdoll(player, (anim.animTrack.Length - 0.6) / speed, 0.7, 5.5)
-
-			anim:Play(0.25)
-
-			_binder.tellSomething("PanicFalling", player)
-			_walkState.UpdateBodyState(player, "Prone")
-		end
-	end
-
-	if control.owner == "SPRINT" then
-		peopleHoldingTheirSprintButton[player] = not peopleHoldingTheirSprintButton[player]
-		if peopleHoldingTheirSprintButton[player] then
-            if _checker.IsBlockedExceptBatch(player, 3, {additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional"}, false) then return end
-			local humanoid = player.Character.Humanoid
-
-			_binder.tellSomething("InputHandled", player, "SPRINT", "SPRINT")
-			if humanoid.MoveDirection.Magnitude <= 0 or
-				humanoid.MoveDirection:Dot(player.Character.HumanoidRootPart.CFrame.LookVector) < 0.6 then return end
-
-			_walkState.UpdateRunningState(player)
-		else
-			_binder.tellSomething("InputHandled", player, "SPRINT", "SPRINT")
-			if not _checker.HasBlock(player, "Running") then return end
-			_walkState.UpdateRunningState(player)
-		end
-	elseif control.owner == "CROUCH" then
-		if _walkState.IsProne(player) then
-			if _checker.IsBlockedExceptBatch(player, 3,
-				{additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional"}) then return end
-		else
-			if _checker.IsBlockedExceptBatch(player, 3,
-				{"Running", additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional", "AimingGun"}) then return end
-		end
-
-		_binder.tellSomething("InputHandled", player, "CROUCH", "CROUCH")
-		if _walkState.IsCrouching(player) then _walkState.UpdateBodyState(player, "Standing") else _walkState.UpdateBodyState(player, "Crouched") end
-	elseif control.owner == "PRONE" then
-		if _checker.HasBlock(player, "RecentlyCrouched") then return end
-		if _checker.IsBlockedExceptBatch(player, 3, {"Prone", additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional"}) then return end
-
-		_binder.tellSomething("InputHandled", player, "PRONE", "PRONE")
-		if _walkState.IsCrouching(player) then _walkState.UpdateBodyState(player, "Prone") else _walkState.UpdateBodyState(player, "Crouched") end
 	end
 end)
 

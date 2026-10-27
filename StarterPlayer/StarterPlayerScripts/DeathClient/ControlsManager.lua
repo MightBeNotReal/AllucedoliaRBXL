@@ -1,9 +1,10 @@
 local ManagerItself = {}
 ManagerItself.__index = ManagerItself
 
-local rs = game:GetService("ReplicatedStorage")
+local pls = game:GetService("Players")
 local uis = game:GetService("UserInputService")
 local rns = game:GetService("RunService")
+local rs = game:GetService("ReplicatedStorage")
 
 local _binder = require(rs.ValueBinder)
 
@@ -61,7 +62,7 @@ ManagerItself.Keyboard = "QWERTY"
 ManagerItself.DefaultKeys = {
 	["USE_ITEM"] = "LeftMouseButton",
 	["AIM"] = "RightMouseButton",
-	["FALL"] = "Space",
+	["PANIC"] = "Space",
 	["VAULT"] = "Space",
     ["INTERACT"] = "F",
     ["ALT_INTERACT"] = "Q",
@@ -301,7 +302,10 @@ function ManagerItself.CreateConnection(action, owner, inputType, holdDuration, 
 	repeat task.wait() until not ManagerItself.ConnectsScrapped
 	local control = ManagerItself.GetLocalControl(action)
 
-	if not control then warn("No control for this action: ".. action) return end
+	local actionFolder = pls.LocalPlayer.Inputs
+	local actionInstance = actionFolder:FindFirstChild(action, true)
+
+	if not control or not actionInstance then warn("No control for this action: ".. action) return end
 	local self = setmetatable({
 		action = action,
 		control = control,
@@ -316,6 +320,7 @@ function ManagerItself.CreateConnection(action, owner, inputType, holdDuration, 
 		handlingDeadline = os.clock(),
 
 		inputType = inputType or 1,
+		actionInstance = actionInstance,
 
 		sameKeyPresent = false,
 
@@ -349,6 +354,7 @@ function ManagerItself:TriggerConnect(msg: string)
 	self.awaitingHandling = true
 	self.handlingRequested = os.clock()
 	self.handlingDeadline = os.clock() + 0.5 + _binder.ClientDelays / 1000
+	self.actionInstance.InputBinding:Fire(not self.actionInstance:GetState())
 
 	self.lastMessage = msg
 	table.insert(ManagerItself.TriggerDebt, self)
@@ -414,7 +420,15 @@ function ManagerItself.ClearUpConnections()
 	for i, _ in pairs(ManagerItself.CurrentConnects) do ManagerItself.CurrentConnects[i] = nil end
 end
 
-_binder.Subscribe("InputHandled", function(action, owner)
+local latestHandles = {}
+_binder.SubscribePredictable("InputHandled", function(predicted, action, owner)
+	if not predicted then
+		if time() > time() + _binder.ClientDelays * 2.2 then return end
+	end
+
+	if not latestHandles[owner] then latestHandles[owner] = {} end
+	latestHandles[owner][action] = time()
+
 	local connect = ManagerItself.FindConnect(owner, action)
 	if not connect then
 		print("Connect ".. action.. " under owner ".. owner.. " handled, but no connect existed?")

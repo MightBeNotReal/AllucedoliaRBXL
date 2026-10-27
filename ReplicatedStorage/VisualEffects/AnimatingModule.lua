@@ -2,6 +2,9 @@ local rns = game:GetService("RunService")
 local rs = game:GetService("ReplicatedStorage")
 local sp = game:GetService("AnimationClipProvider")
 
+local _list = require(rs.Animations)
+local _audio = require(rs.AudioHandler)
+
 local AnimationInstance = {}
 AnimationInstance.__index = AnimationInstance
 
@@ -73,9 +76,8 @@ local animationEvents = {
 }
 
 AnimationInstance.CachedInstances = {}
-function AnimationInstance.new(animationId: string, animator: Animator, info: {}): AnimationProto
+function AnimationInstance.new(animationName: string, animator: Animator, info: {}): AnimationProto
     local self = setmetatable({
-        animationId = animationId,
         animator = animator,
 
         speed = info.speed or 1,
@@ -93,10 +95,10 @@ function AnimationInstance.new(animationId: string, animator: Animator, info: {}
         responseCallback = info.responseCallback,
         doNotTriggerSounds = info.doNotTriggerSounds or false,
 
-        animInstance = Instance.new("Animation"),
+        animInstance = _list.GetAnimationInstance(animationName),
 	}, AnimationInstance)
 
-    self.animInstance.AnimationId = self.animationId
+    self.animationId = self.animInstance.AnimationId
     self.animTrack = self.animator:LoadAnimation(self.animInstance)
     self.animTrack.Looped = self.looped
     self.animTrack.Priority = self.priority
@@ -136,27 +138,29 @@ function AnimationInstance:Play(transitionTime, timePosition, startFromTheEnd): 
     else self.animTrack:Play(transitionTime, 1, self.speed) end
 
     if rns:IsServer() and not self.doNotTriggerSounds then
-        for _, v in ipairs(self:GetNextSoundKeyframeMarkers()) do
-            if string.sub(v.Name, 1, 5) == "sound" then
-                local soundName = v.Name:sub(7)
-                self.keyframeSounds[#self.keyframeSounds+1] = self.animTrack:GetMarkerReachedSignal(v.Name):Once(function(params)
-                    print("Playing animation event ".. v.Name.. " with params ".. params)
-                    local args = {}
-                    for vv in params:gmatch("([^,]+)") do
-                        table.insert(args, vv:match("^%s*(.-)%s*$"))
-                    end
+        task.defer(function()
+            for _, v in ipairs(self:GetNextSoundKeyframeMarkers()) do
+                if string.sub(v.Name, 1, 5) == "sound" then
+                    local soundName = v.Name:sub(7)
+                    self.keyframeSounds[#self.keyframeSounds+1] = self.animTrack:GetMarkerReachedSignal(v.Name):Once(function(params)
+                        print("Playing animation event ".. v.Name.. " with params ".. params)
+                        local args = {}
+                        for vv in params:gmatch("([^,]+)") do
+                            table.insert(args, vv:match("^%s*(.-)%s*$"))
+                        end
 
-                    local playOn = self.animator:FindFirstAncestorOfClass("Model"):FindFirstChild(args[2])
-                    local folders = args[1]:split(".")
-                    local folder = nil
-                    for _, vv in ipairs(folders) do
-                        if not folder then folder = rs.Sounds[vv] else folder = folder[vv] end
-                    end
+                        local playOn = self.animator:FindFirstAncestorOfClass("Model"):FindFirstChild(args[2])
+                        local folders = args[1]:split(".")
+                        local folder = nil
+                        for _, vv in ipairs(folders) do
+                            if not folder then folder = rs.Sounds[vv] else folder = folder[vv] end
+                        end
 
-                    require(game.ServerScriptService.AudioEngine).playOnce(folder, soundName, playOn, args[3])
-                end)
+                        _audio.playOnce(folder, soundName, playOn, args[3])
+                    end)
+                end
             end
-        end
+        end)
     end
 
     if timePosition then self.animTrack.TimePosition = timePosition end

@@ -31,8 +31,6 @@ local fuckTheseAccessories = {Enum.AccessoryType.Hat, Enum.AccessoryType.Face, E
 
 local camera = workspace.CurrentCamera
 
-local mouse = player:GetMouse()
-
 char.Humanoid.AutoJumpEnabled = false
 char.Humanoid.AutoRotate = false
 
@@ -55,10 +53,7 @@ end, function()
 	end)
 end)
 
-_controls.CreateConnection("FALL", "FALL", _controls.InputTypes.Began)
-
-local handler = require(rs.Handlers.MovementHandler)
-handler.Initialize()
+_controls.CreateConnection("PANIC", "PANIC", _controls.InputTypes.Began)
 
 local shadowClonesliterally = {}
 local function UpdateVisibility(v)
@@ -106,402 +101,12 @@ cameraPartWeld.Parent = char.Torso
 cameraPartWeld.Part0 = char.Torso
 cameraPartWeld.Part1 = cameraPart
 
-local lShoulder = char:FindFirstChild("Left Shoulder", true)
-local rShoulder = char:FindFirstChild("Right Shoulder", true)
-
-local lx, ly, lz = lShoulder.C0.X, lShoulder.C0.Y, lShoulder.C0.Z
-local rx, ry, rz = rShoulder.C0.X, rShoulder.C0.Y, rShoulder.C0.Z
-
-local lHip = char:FindFirstChild("Left Hip", true)
-local rHip = char:FindFirstChild("Right Hip", true)
-local origLHipC0 = lHip.C0
-local origRHipC0 = rHip.C0
-
 local function Lerp(a, b, t)
 	return a + (b - a) * t
 end
 
-local movementRotationSpeed = 5.4
-local vertRotLimit = 30
-
-local exhaustionStage = 0
-
-local neck = char:FindFirstChild("Neck", true)
-
-local lastC0 = neck.C0
-
-local latestTurnAnimInst;
-local latestTurnAnimTrack;
-
-local lastCharacterUpdate = os.clock()
-
-local armFactorX = 0.3
-local armFactorZ = 0.07
-local lastLeftShoulderC0 = lShoulder.C0
-local lastRightShoulderC0 = rShoulder.C0
-
-local lastTargetAngle = 0
-local currentAngle = 0
-
-local BODY_AIM_ANGLE_VEL = 0
-
-local SPRING_FREQUENCY = 8
-local SPRING_DAMPING = 0.55
-
-local MAX_LEG_TILT   = math.rad(30)
-local MAX_LEG_OFFSET = 1.2
-local LEG_LERP_SPEED = 6
-
-local legRaycastParams = RaycastParams.new()
-legRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
-legRaycastParams.FilterDescendantsInstances = {char, workspace.WeaponEffects, workspace.ActiveWeapons, workspace.DroppedItems}
-
-local legStateL = { rot = CFrame.identity, offset = Vector3.zero, leg = char["Left Leg"], joint = char["Torso"]["Left Hip"] }
-local legStateR = { rot = CFrame.identity, offset = Vector3.zero, leg = char["Right Leg"], joint = char["Torso"]["Right Hip"] }
-
 local function UpdateCharacter()
-	local step = os.clock() - lastCharacterUpdate
-	lastCharacterUpdate = os.clock()
-
-	local hrpLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
-	local camLook = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z).Unit
-
-	local dot = hrpLook:Dot(camLook)
-	local angle = math.acos(math.clamp(dot, -1, 1))
-
-	local turnSpeed = math.clamp(angle / math.rad(45), 0.5, 2)
-
-	local camDirection = hrp.CFrame:ToObjectSpace(camera.CFrame).LookVector
-	local valuesData = {}
-
-	local targetLeft = CFrame.new()
-	local targetRight = CFrame.new()
-
-	local allTheBlocks = {}
-	for _, v in ipairs(_checker.CurrentBlocks) do allTheBlocks[v.identifier] = v.blockGroup end
-
-	local aimingRight = allTheBlocks["AimingAnimationRight"]
-	local additionals = false
-	local weaponItem = false
-	local aiming = false
-
-	if aimingRight then
-		allTheBlocks["AimingAnimationRight"] = nil
-
-		for i, v in pairs(allTheBlocks) do
-			if i == "AimingGun" then aiming = true end
-			if v == "Weapon" then weaponItem = true allTheBlocks[i] = nil end
-			if aiming and weaponItem then break end
-		end
-
-		local proneFactor = allTheBlocks["Prone"] and weaponItem and 90 or 0
-		if weaponItem and not aiming then
-			if proneFactor then
-				targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(90), 0)
-				* Angles(math.asin(camDirection.X) * armFactorX * 0.25, 0, math.asin(camDirection.Y) * armFactorZ * 0.25)
-			else
-				targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(90), 0)
-				* Angles(math.asin(camDirection.X) * armFactorX * 0.5, 0, math.asin(camDirection.Y) * armFactorZ * 4.2)
-			end
-		else
-			local xFactor = weaponItem and 0.4 or 4
-
-			targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(82.5), 0)
-			* Angles(math.asin(camDirection.X) * armFactorX * xFactor, 0,
-			math.clamp(math.asin(camDirection.Y) * armFactorZ * 14, -0.95, 0.95) + math.rad(proneFactor))
-		end
-	else
-		targetRight = CFrame.new(rx, ry, rz) * Angles(0, math.rad(90), 0)
-		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * armFactorZ * 0.4)
-	end
-
-	local aimingLeft = allTheBlocks["AimingAnimationLeft"]
-	if aimingLeft and not allTheBlocks["RadioAdditional"] then
-		allTheBlocks["AimingAnimationLeft"] = nil
-
-		for i, _ in pairs(allTheBlocks) do
-			if i == "AddFlashEnabled" then additionals = true allTheBlocks[i] = nil end
-			if additionals then break end
-		end
-
-		local proneFactor = allTheBlocks["Prone"] and weaponItem and -85 or 0
-		if weaponItem and not aiming and not additionals then
-			if proneFactor then
-				targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-				* Angles(math.asin(camDirection.X) * armFactorX * 0.25, 0, math.asin(camDirection.Y) * -armFactorZ * 0.25)
-			else
-				targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-				* Angles(math.asin(camDirection.X) * armFactorX * 0.5, 0, math.asin(camDirection.Y) * -armFactorZ * 4.2)
-			end
-		else
-			local xFactor = weaponItem and 0.4 or 4
-			targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-			* Angles(math.asin(camDirection.X) * armFactorX * xFactor, 0,
-			math.clamp(math.asin(camDirection.Y) * -armFactorZ * 14, -0.95, 0.95) + math.rad(proneFactor))
-		end
-	else
-		targetLeft = CFrame.new(lx, ly, lz) * Angles(0, math.rad(-90), 0)
-		* Angles(math.asin(camDirection.X) * armFactorX, 0, math.asin(camDirection.Y) * -armFactorZ * 0.4)
-	end
-
-	local C0 = lastC0
-	if _camera.AllowHeadRotation then
-		local proneFactor = allTheBlocks["Prone"] and weaponItem and aiming and allTheBlocks["ShoulderAimIntent"] and -90 or 0
-		C0 = CFrame.new(0, neck.C0.Y, 0) * Angles(3 * math.pi/2, 0, math.pi)
-			* Angles(0, 0, -math.asin(camDirection.X))
-			* Angles(math.clamp(-math.asin(camDirection.Y) + math.rad(proneFactor), math.rad(-vertRotLimit + proneFactor), math.rad(vertRotLimit)), 0, 0)
-	end
-
-	valuesData["C0"] = C0
-	neck.C0 = C0
-
-	local lerpAlpha = math.clamp(step * 5, 0, 1)
-
-	local attemptL = _binder.askSomethingBindable("AdditionalLShoulderC0", targetLeft)
-	if attemptL then targetLeft = attemptL end
-
-	local attemptR = _binder.askSomethingBindable("AdditionalRShoulderC0", targetRight)
-	if attemptR then targetRight = attemptR end
-
-	local changeValueL = lastLeftShoulderC0:Lerp(targetLeft, lerpAlpha)
-	local changeValueR = lastRightShoulderC0:Lerp(targetRight, lerpAlpha)
-
-	lShoulder.C0 = changeValueL
-	rShoulder.C0 = changeValueR
-
-	lastLeftShoulderC0 = changeValueL
-	lastRightShoulderC0 = changeValueR
-
-	valuesData["lC0"] = changeValueL
-	valuesData["rC0"] = changeValueR
-
-	local moveDirection = humanoid.MoveDirection
-
-	local targetCf = hrp.CFrame
-	if allTheBlocks["BodyAim"] then
-		local hrpForward = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
-		local angleF = math.atan2(camLook.X, camLook.Z) - math.atan2(hrpForward.X, hrpForward.Z)
-		angleF = (angleF + math.pi) % (2 * math.pi) - math.pi
-
-		local delta = angleF - lastTargetAngle
-		delta = (delta + math.pi) % (2 * math.pi) - math.pi
-		local springTarget = lastTargetAngle + delta
-
-		local f, z = SPRING_FREQUENCY, SPRING_DAMPING
-		local accel = (springTarget - lastTargetAngle) * f * f - BODY_AIM_ANGLE_VEL * 2 * f * z
-		BODY_AIM_ANGLE_VEL = BODY_AIM_ANGLE_VEL + accel * step
-		local smoothedAngle = lastTargetAngle + BODY_AIM_ANGLE_VEL * step
-
-		lastTargetAngle = smoothedAngle
-		targetCf = targetCf * CFrame.Angles(0, smoothedAngle, 0)
-	elseif moveDirection.Magnitude > 0 then
-		local desiredPos = Vector3.new(mouse.Hit.Position.X, hrp.Position.Y, mouse.Hit.Position.Z)
-		local direction = desiredPos - hrp.Position
-		if direction.Magnitude > 0.1 then
-			local desiredForward = direction.Unit
-			local currentForward = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
-			local angleF = math.atan2(desiredForward.X, desiredForward.Z) - math.atan2(currentForward.X, currentForward.Z)
-			targetCf = targetCf * CFrame.Angles(0, angleF, 0)
-		end
-	else
-		local hrpForward = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
-		local angleF = math.atan2(camLook.X, camLook.Z) - math.atan2(hrpForward.X, hrpForward.Z)
-		angleF = (angleF + math.pi) % (2 * math.pi) - math.pi
-		local smoothedAngle = Lerp(lastTargetAngle, angleF, math.clamp(step * 10, 0, 1))
-		lastTargetAngle = smoothedAngle
-		targetCf = targetCf * CFrame.Angles(0, smoothedAngle, 0)
-	end
-
-	if _camera.AllowCharacterMovement then
-		local ikAlpha = 1 - math.exp(-LEG_LERP_SPEED * step)
-
-		local function applyRot(c0: CFrame, rot: CFrame): CFrame
-			local p = c0.Position
-			return CFrame.new(p) * rot * CFrame.new(-p) * c0
-		end
-
-		local function solveLeg(origC0: CFrame, state): CFrame
-			local torsoCF = char.Torso.CFrame
-			local leg: BasePart = state.leg
-			local joint: Motor6D = state.joint
-			local c1Inv = joint.C1:Inverse()
-
-			local animCF = torsoCF * origC0 * joint.Transform * c1Inv
-			local legCF = torsoCF * applyRot(origC0, state.rot) * joint.Transform * c1Inv
-
-			local result = workspace:Raycast(
-				legCF.Position + Vector3.yAxis * 3,
-				Vector3.new(0, -(3 + MAX_LEG_OFFSET), 0),
-				legRaycastParams
-			)
-
-			local targetOffset = Vector3.zero
-			local targetRot = CFrame.identity
-
-			if result then
-				local normal = result.Normal
-				if normal.Y < 0.5 then normal = Vector3.yAxis end
-
-				local up = animCF.UpVector
-				local angle = math.min(math.acos(math.clamp(up:Dot(normal), -1, 1)), MAX_LEG_TILT)
-				local axis = up:Cross(normal)
-				if angle > 1e-4 and axis.Magnitude > 1e-4 then
-					targetRot = CFrame.fromAxisAngle(torsoCF:VectorToObjectSpace(axis.Unit), angle)
-				end
-
-				local hit = result.Position
-				local hs = leg.Size / 2
-				local dy = -math.huge
-				for _, sx in {-1, 1} do
-					for _, sy in {-1, 1} do
-						for _, sz in {-1, 1} do
-							local p = legCF:PointToWorldSpace(Vector3.new(sx * hs.X, sy * hs.Y, sz * hs.Z))
-							local planeY = hit.Y - ((p.X - hit.X) * normal.X + (p.Z - hit.Z) * normal.Z) / normal.Y
-							dy = math.max(dy, planeY - p.Y)
-						end
-					end
-				end
-
-				targetOffset = torsoCF:VectorToObjectSpace(Vector3.new(0, dy, 0))
-				if targetOffset.Magnitude > MAX_LEG_OFFSET then
-					targetOffset = targetOffset.Unit * MAX_LEG_OFFSET
-				end
-			end
-
-			state.offset = state.offset:Lerp(targetOffset, ikAlpha)
-			state.rot = state.rot:Lerp(targetRot, ikAlpha)
-
-			return CFrame.new(state.offset) * applyRot(origC0, state.rot)
-		end
-
-		local lOffset = solveLeg(origLHipC0, legStateL)
-		local rOffset = solveLeg(origRHipC0, legStateR)
-
-		if allTheBlocks["BodyAim"] then
-			local angleFactor = math.clamp(angle / math.rad(70), 0.5, 3)
-			local adjustedMovementSpeed = movementRotationSpeed * angleFactor
-			lerpAlpha = math.clamp(step * adjustedMovementSpeed, 0, 1)
-			hrp.CFrame = hrp.CFrame:Lerp(targetCf, lerpAlpha)
-
-			local camForwardFlat = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z).Unit
-			local hrpForwardFlat = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
-
-			local camDot = hrpForwardFlat:Dot(camForwardFlat)
-			local cross = hrpForwardFlat:Cross(camForwardFlat).Y
-
-			local limit = 0
-			if humanoid.WalkSpeed > 18 then limit = 0.27
-			elseif humanoid.WalkSpeed < 10 then limit = 0.08
-			else limit = 0.15 end
-
-			local targetAngle = math.clamp(math.atan2(cross, camDot), -limit, limit)
-			currentAngle = currentAngle + (targetAngle - currentAngle) * lerpAlpha
-
-			lHip.C0 = lOffset * Angles(0, currentAngle, 0)
-			rHip.C0 = rOffset * Angles(0, currentAngle, 0)
-		elseif moveDirection.Magnitude > 0 then
-			local angleFactor = math.clamp(angle / math.rad(70), 0.5, 3)
-			local adjustedMovementSpeed = movementRotationSpeed * angleFactor
-			lerpAlpha = math.clamp(step * adjustedMovementSpeed, 0, 1)
-			hrp.CFrame = hrp.CFrame:Lerp(targetCf, lerpAlpha)
-
-			local moveDirFlat = Vector3.new(moveDirection.X, 0, moveDirection.Z).Unit
-			local hrpForwardFlat = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
-
-			local moveDirDot = hrpForwardFlat:Dot(moveDirFlat)
-			local cross = hrpForwardFlat:Cross(moveDirFlat).Y
-
-			local limit = 0
-			if humanoid.WalkSpeed > 18 then limit = 0.27
-			elseif humanoid.WalkSpeed < 10 then limit = 0.08
-			else limit = 0.15 end
-
-			local targetAngle = math.clamp(math.atan2(cross, moveDirDot), -limit, limit)
-			currentAngle = currentAngle + (targetAngle - currentAngle) * lerpAlpha
-
-			lHip.C0 = lOffset * Angles(0, currentAngle, 0)
-			rHip.C0 = rOffset * Angles(0, currentAngle, 0)
-		else
-			lHip.C0 = lOffset
-			rHip.C0 = rOffset
-
-			if angle > _camera.TurningAngle or aimingRight or aimingLeft then
-				local angleFactor = math.clamp(math.min(angle, 0.4) / math.rad(45), 0.5, 3)
-				local adjustedMovementSpeed = movementRotationSpeed * angleFactor
-				lerpAlpha = math.clamp(step * adjustedMovementSpeed, 0, 1)
-				hrp.CFrame = hrp.CFrame:Lerp(targetCf, lerpAlpha)
-			end
-
-			if angle > _camera.TurningAngle + 0.63 then
-				local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-					camera.CFrame = camera.CFrame * cfShake
-				end)
-
-				cs:Start()
-				cs:ShakeOnce(1, 2, 0.15, 0.45, Vector3.new(0, 0, 0), Vector3.new(1, 1, 1))
-			end
-		end
-
-		if angle > _camera.AnimationTurningAngle and not _checker.HasBlock(nil, "Prone") then
-			local cross = hrpLook:Cross(camLook)
-			local right = cross.Y < 0
-
-			if not latestTurnAnimTrack then
-				local prefix = ""
-				if _checker.HasBlock(nil, "Crouching") then prefix = "Crouched" end
-
-				local anim = Instance.new("Animation")
-				if right then
-					anim.AnimationId = _animations.GetAnimation(prefix.. "RightTurn")
-				else anim.AnimationId = _animations.GetAnimation(prefix.. "LeftTurn") end
-
-				latestTurnAnimInst = anim
-
-				local track = humanoid.Animator:LoadAnimation(anim) :: AnimationTrack
-				track.Priority = Enum.AnimationPriority.Idle
-
-				latestTurnAnimTrack = track
-				track:Play()
-				track:AdjustSpeed(turnSpeed)
-
-			elseif latestTurnAnimTrack and not latestTurnAnimTrack.IsPlaying then
-				latestTurnAnimTrack:Destroy()
-				latestTurnAnimInst:Destroy()
-
-				local prefix = ""
-				if _checker.HasBlock(nil, "Crouching") then prefix = "Crouched" end
-
-				local anim = Instance.new("Animation")
-				if right then
-					anim.AnimationId = _animations.GetAnimation(prefix.. "RightTurn")
-				else anim.AnimationId = _animations.GetAnimation(prefix.. "LeftTurn") end
-
-				latestTurnAnimInst = anim
-
-				local track = humanoid.Animator:LoadAnimation(anim) :: AnimationTrack
-				track.Priority = Enum.AnimationPriority.Idle
-
-				latestTurnAnimTrack = track
-				track:Play()
-				track:AdjustSpeed(turnSpeed)
-				track:AdjustWeight(0.65)
-			end
-		end
-
-		if latestTurnAnimTrack and latestTurnAnimTrack.IsPlaying then
-			latestTurnAnimTrack:AdjustSpeed(turnSpeed)
-		end
-
-		if angle <= 0.6 and latestTurnAnimTrack and latestTurnAnimTrack.IsPlaying then
-			latestTurnAnimTrack:Stop(0.6)
-		end
-	end
-
-	valuesData["lhC0"] = lHip.C0
-	valuesData["rhC0"] = rHip.C0
-
 	for og, v: BasePart in pairs(shadowClonesliterally) do v.CFrame = og.CFrame end
-	rs.RemoteEvents.Movement.CharacterAnimationRequest:FireServer(valuesData)
 end
 
 local func5 = 0
@@ -523,6 +128,26 @@ local MAX_OFFSET_ANGLE = 7.4
 local SMOOTHING = 0.25
 
 local headOffset = Vector3.new(0, 1.5, 0)
+
+local MAX_PITCH = math.rad(90)
+local function clampPitchToHrp(camCFrame, hrpCFrame)
+    local hrpLook = hrpCFrame.LookVector
+    local flatForward = Vector3.new(hrpLook.X, 0, hrpLook.Z)
+    flatForward = flatForward.Magnitude > 1e-4 and flatForward.Unit or Vector3.new(0, 0, -1)
+
+    local look = camCFrame.LookVector
+    local horizontalLook = Vector3.new(look.X, 0, look.Z)
+    local horizontalMag = horizontalLook.Magnitude
+
+    local pitch = math.atan2(look.Y, horizontalMag)
+    local clampedPitch = math.clamp(pitch, -MAX_PITCH, MAX_PITCH)
+
+    local horizontalDir = horizontalMag > 1e-4 and horizontalLook.Unit or flatForward
+
+    local newLook = (horizontalDir * math.cos(clampedPitch) + Vector3.new(0, 1, 0) * math.sin(clampedPitch)).Unit
+
+    return CFrame.lookAt(camCFrame.Position, camCFrame.Position + newLook)
+end
 
 _binder.Subscribe("IsStanding", function(value)
 	if value then
@@ -552,35 +177,13 @@ _binder.Subscribe("IsStanding", function(value)
 			_camera.AnimationTurningAngle = 1.4
 		end
 	end
-end)
-
-local MAX_PITCH = math.rad(90)
-local function clampPitchToHrp(camCFrame, hrpCFrame)
-    local hrpLook = hrpCFrame.LookVector
-    local flatForward = Vector3.new(hrpLook.X, 0, hrpLook.Z)
-    flatForward = flatForward.Magnitude > 1e-4 and flatForward.Unit or Vector3.new(0, 0, -1)
-
-    local look = camCFrame.LookVector
-    local horizontalLook = Vector3.new(look.X, 0, look.Z)
-    local horizontalMag = horizontalLook.Magnitude
-
-    local pitch = math.atan2(look.Y, horizontalMag)
-    local clampedPitch = math.clamp(pitch, -MAX_PITCH, MAX_PITCH)
-
-    local horizontalDir = horizontalMag > 1e-4 and horizontalLook.Unit or flatForward
-
-    local newLook = (horizontalDir * math.cos(clampedPitch) + Vector3.new(0, 1, 0) * math.sin(clampedPitch)).Unit
-
-    return CFrame.lookAt(camCFrame.Position, camCFrame.Position + newLook)
-end
+end, true)
 
 _binder.Subscribe("IsCrouched", function(value)
 	crouched = value
 
 	if crouched then
-		local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-			camera.CFrame = camera.CFrame * cfShake
-		end)
+		local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 		cs:Start()
 		cs:ShakeOnce(2.5, 2, 0.15, 0.55, Vector3.new(0.15, 0.15, 0.15), Vector3.new(1, 1, 1))
@@ -637,9 +240,7 @@ _binder.Subscribe("IsCrouched", function(value)
 				camera.CFrame = CFrame.new(targetCFrame.Position:Lerp(assumedCameraCF.Position, (os.clock() - start) / 1)) * lerpedRotation
 			end)
 
-			local anothercs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-				camera.CFrame = camera.CFrame * cfShake
-			end)
+			local anothercs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 			task.wait(0.75)
 
@@ -672,7 +273,7 @@ _binder.Subscribe("IsCrouched", function(value)
 			end
 		end)
 	end
-end)
+end, true)
 
 _binder.Subscribe("IsProne", function(value)
 	if value then
@@ -733,9 +334,7 @@ _binder.Subscribe("IsProne", function(value)
 			end)
 		end
 
-		local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-			camera.CFrame = camera.CFrame * cfShake
-		end)
+		local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 		task.wait(0.75)
 
@@ -755,7 +354,7 @@ _binder.Subscribe("IsProne", function(value)
 		_camera.TurningAngle = 0.37
 		_camera.AnimationTurningAngle = 1.4
 	end
-end)
+end, true)
 
 local vaultParams = RaycastParams.new()
 vaultParams.RespectCanCollide = true
@@ -811,9 +410,7 @@ local function runVault(start, heightDiff, anim)
 
 	ts:Create(hrp, TweenInfo.new(0.2), { CFrame = hrp.CFrame + hrp.CFrame.LookVector * start + hrp.CFrame.UpVector * heightDiff }):Play()
 
-	local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-		camera.CFrame = camera.CFrame * cfShake
-	end)
+	local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 	cs:Start()
 	cs:ShakeOnce(2, 2, 0, 0.4, Vector3.new(0.25, 0.25, 0.25), Vector3.new(1.7, 1.7, 1.7))
@@ -984,9 +581,7 @@ local accumulated = 0
 
 _binder.Subscribe("IsRunning", function(value)
 	if not value then
-		local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-			camera.CFrame = camera.CFrame * cfShake
-		end)
+		local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 		cs:Start()
 		cs:ShakeOnce(1, 2, 0.1, 0.6, Vector3.new(0.25, 0.25, 0.25), Vector3.new(3, 1.7, 1.7))
@@ -1178,9 +773,7 @@ _binder.Subscribe("RollingOntoTheBack", function(state)
 	until track
 
 	task.delay(0.4, function()
-		local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-			camera.CFrame = camera.CFrame * cfShake
-		end)
+		local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 		cs:Start()
 		cs:ShakeOnce(1.5, 1.5, 0.1, 0.4, Vector3.new(0.12, 0.12, 0.12), Vector3.new(1.5, 1.5, 1.5))
@@ -1211,6 +804,8 @@ local RESET_DURATION = 0.3
 
 local turn = 0
 local lastAngle = 0
+
+local exhaustionStage = 0
 
 local rolling = false
 local function UpdateCamera()
@@ -1334,8 +929,11 @@ local function UpdateCamera()
     vect3 = Lerp(vect3, camera.CFrame.LookVector, 0.125 * step)
 end
 
+rns:BindToRenderStep("BaseCharacterUpdate", Enum.RenderPriority.Character.Value, UpdateCharacter)
 rns:BindToRenderStep("BaseCameraUpdate", Enum.RenderPriority.Camera.Value, UpdateCamera)
-rns:BindToRenderStep("BaseCharacterUpdate", Enum.RenderPriority.Character.Value + 1, UpdateCharacter)
+
+local handler = require(rs.Handlers.MovementHandler)
+handler.Initialize()
 
 local nextCameraUpdate = 0
 local cameraUpdateDebounce = .4
@@ -1348,9 +946,7 @@ rns.PreRender:Connect(function(deltaTime)
 		if humanoid.WalkSpeed <= 0 then return end
 		if humanoid.MoveDirection.Magnitude > 0 or exhaustionStage ~= 0 then
 			if camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0)) <= -.53 then return end
-			local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-				camera.CFrame = camera.CFrame * cfShake
-			end)
+			local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 			cs:Start()
 			if humanoid.WalkSpeed > 18 then
@@ -1366,7 +962,7 @@ local activeGetupBlends = {}
 
 local GETUP_BLEND_DURATION = 0.25
 
-rs.RemoteEvents.Movement.RagdollRequest.OnClientEvent:Connect(function(state, targetChar, motors, pushForce)
+--[[rs.RemoteEvents.Movement.RagdollRequest.OnClientEvent:Connect(function(state, targetChar, motors, pushForce)
 	local startTransforms = {}
 	if not state then
         for _, motor in ipairs(motors) do
@@ -1476,7 +1072,7 @@ rs.RemoteEvents.Movement.RagdollRequest.OnClientEvent:Connect(function(state, ta
 			rns:UnbindFromRenderStep("RagdollCameraAnimation")
 		end
 	end
-end)
+end)--]]
 
 local panicScreenGui = player.PlayerGui:WaitForChild("PanicEffect").ExhaustionPanic
 
@@ -1650,9 +1246,7 @@ _binder.Subscribe("FellDown", function(pong)
 
 	track.Ended:Once(function() track:Destroy() end)
 
-	local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-		camera.CFrame = camera.CFrame * cfShake
-	end)
+	local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 	cs:Start()
 	cs:ShakeOnce(4, 4, 0, 0.7, Vector3.new(0.25, 0.25, 0.25), Vector3.new(3, 1.7, 1.7))
@@ -1692,9 +1286,7 @@ _binder.Subscribe("PanicFalling", function()
 		end
 	end
 
-	local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-		camera.CFrame = camera.CFrame * cfShake
-	end)
+	local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 	cs:Start()
 	cs:ShakeOnce(1.5, 1.5, 0.1, 0.4, Vector3.new(0.12, 0.12, 0.12), Vector3.new(1.5, 1.5, 1.5))
@@ -1777,9 +1369,7 @@ _binder.Subscribe("Vaulting", function(start, heightDiff)
 	ts:Create(hrp, TweenInfo.new(0.4), { CFrame = hrp.CFrame + hrp.CFrame.LookVector * start + hrp.CFrame.UpVector * heightDiff }):Play()
 
 	task.delay(0.15, function()
-		local cs = _shake.new(Enum.RenderPriority.Camera.Value, function(cfShake)
-			camera.CFrame = camera.CFrame * cfShake
-		end)
+		local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 		cs:Start()
 		cs:ShakeOnce(1.5, 1.5, 0, 0.7, Vector3.new(0.25, 0.25, 0.25), Vector3.new(1.7, 1.7, 1.7))

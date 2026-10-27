@@ -23,12 +23,6 @@ Manager.STANDARD_FOV = 70
 Manager.AllowBaseCameraMovement = true
 Manager.MaxRotationSpeed = math.rad(500)
 
-Manager.AllowHeadRotation = true
-Manager.AllowCharacterMovement = true
-
-Manager.TurningAngle = 0.37
-Manager.AnimationTurningAngle = 1.4
-
 Manager.LastCFrameBeforeReset = CFrame.new()
 
 Manager.CURRENT_OWNER = "NONE"

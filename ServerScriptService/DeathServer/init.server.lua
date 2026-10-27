@@ -21,7 +21,8 @@ pl.PlayerAdded:Connect(function(player)
 	playerIndex += 1
 	require(data).PlayerIndex = playerIndex
 
-	_walkState.newStateData(player)
+	local inputs = rs.Inputs:Clone()
+	inputs.Parent = player
 end)
 
 local R6_PARTS = { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }
@@ -143,6 +144,8 @@ local function prepareCharacter(player, data)
 	local character = player.Character
 
 	require(player.PlayerData).CharacterGender = sex
+
+	if true then return end
 
 	applyBody(character, sex.. "Rig")
 

@@ -1,4 +1,7 @@
 local ts = game:GetService("TweenService")
+local rs = game:GetService("ReplicatedStorage")
+
+local netHelpers = require(rs.NetworkingHelpers)
 
 local module = {}
 module.__index = module
@@ -46,12 +49,12 @@ function module.playOnce(directory: Folder, audio: string, playOn: BasePart, vol
         if v:IsA("Folder") then continue end
         if string.find(v.Name, audio) and v.Name ~= lastPlayed then audios[#audios+1] = v end
     end
-    if #audios == 1 and lastPlayed then audios[#audios+1] = directory[lastPlayed] end 
+    if #audios == 1 and lastPlayed then audios[#audios+1] = directory[lastPlayed] end
 
-    local toPlay = audios[math.random(1, #audios)]:Clone()
+    local toPlay = audios[netHelpers.networkSafeRange(1, #audios, script:GetAttribute("RandomSeed"))]:Clone()
     if #audios ~= 1 then directory:SetAttribute("LastPlayed".. audio, toPlay.Name) end
 
-    local pitchAddition = math.random(-5, 5) / 100
+    local pitchAddition = netHelpers.networkSafeRange(-5, 5, script:GetAttribute("RandomSeed")) / 100
     toPlay.Pitch = toPlay.Pitch + pitchAddition
 
     toPlay.Parent = playOn
@@ -81,7 +84,7 @@ function module:addAudio(): Sound
     if #self.possibleAudios == 1 then
         sound = self.possibleAudios[1]
     else
-        sound = self.possibleAudios[math.random(1, #self.possibleAudios)]
+        sound = self.possibleAudios[netHelpers.networkSafeRange(1, #self.possibleAudios, script:GetAttribute("RandomSeed"))]
     end
 
     local clone = sound:Clone()
@@ -113,9 +116,10 @@ function module:play(playOn: BasePart, volume: number)
     local p = self.pitchDifference
     if p ~= 0 then
         local effect = Instance.new("PitchShiftSoundEffect")
-        effect.Octave = (100 + math.random(-self.pitchDifference, self.pitchDifference)) / 100
+        effect.Octave = (100 + netHelpers.networkSafeRange(-self.pitchDifference, self.pitchDifference, script:GetAttribute("RandomSeed"))) / 100
 
-        ts:Create(effect, TweenInfo.new(math.random(300, 600) / 1000), { Octave = 1 }):Play()
+        ts:Create(effect,
+            TweenInfo.new(netHelpers.networkSafeRange(300, 600, script:GetAttribute("RandomSeed")) / 1000), { Octave = 1 }):Play()
     end
 
     local ended;

@@ -1171,6 +1171,8 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, st
 end)
 
 _binder.Subscribe("CharacterSetup", function(player)
+    if true then return end
+
     repeat task.wait()
     until #_checker.CurrentBlocks[player] == 0
 
