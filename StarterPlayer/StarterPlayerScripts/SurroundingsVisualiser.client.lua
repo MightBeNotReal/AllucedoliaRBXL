@@ -205,6 +205,7 @@ rayParams.FilterDescendantsInstances = {}
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 
 rns.RenderStepped:Connect(function(deltaTime)
+    part.CFrame = camera.CFrame * CFrame.new(0, 0, -0.105)
     updatePartSize()
 
     dustSpawner.Position = camera.CFrame.Position
@@ -213,7 +214,6 @@ rns.RenderStepped:Connect(function(deltaTime)
     local raycast = workspace:Raycast(camera.CFrame.Position, Vector3.new(0, -10, 0), colParams)
     if raycast then fogSpawner.Position = raycast.Position end
 
-    part.CFrame = camera.CFrame * CFrame.new(0, 0, -0.101)
     colorCorrection.Brightness = math.random(798, 802) / -1000
     randomBlur.Size = math.random(-4, 4)
 

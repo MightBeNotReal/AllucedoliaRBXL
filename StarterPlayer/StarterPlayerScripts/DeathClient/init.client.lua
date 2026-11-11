@@ -62,7 +62,7 @@ local deathMessages = {
 	"I want some apple juice",
 	"aw mane",
 	"gold is fa",
-	"ayo blowing yo sh out wasn't needed",
+	"ayo blowing yo sh off wasn't required",
 	"ran out of ammo eh?",
 	"You stained my suit with your insides!"
 }

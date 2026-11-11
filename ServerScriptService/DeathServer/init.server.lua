@@ -103,7 +103,7 @@ local function applyBody(character: Model, rigName: string): boolean
 		end
 	end
 	for _, joint in joints do
-		local j = joint :: any
+		local j = joint
 		if swaps[j.Part0] then j.Part0 = swaps[j.Part0] end
 		if swaps[j.Part1] then j.Part1 = swaps[j.Part1] end
 
@@ -145,27 +145,15 @@ local function prepareCharacter(player, data)
 
 	require(player.PlayerData).CharacterGender = sex
 
-	if true then return end
-
-	applyBody(character, sex.. "Rig")
+	--applyBody(character, sex.. "Rig")
 
 	local humanoid = character.Humanoid
-	humanoid.WalkSpeed = 15
-
-	if _walkState.SpeedDebuffs[player] then
-		for i, _ in pairs(_walkState.SpeedDebuffs[player]) do
-			_walkState.RemoveAdditionalSpeed(player, i)
-		end
-	end
-
-	task.spawn(function()
-		_walkState.PrepareRagdoll(player)
-		print("Constructed ragdoll joints for ".. character.Name)
-	end)
 
 	task.spawn(function()
 		--_injuries.newConsciousnessData(player, _config.DefaultMaxConsciousness, _config.ConsciousnessCritThreshold)
 	end)
+
+	if true then return end
 
 	local rig = ss.Rigs[require(player.PlayerData).CharacterGender.. "Rig"]:Clone()
 	for _, v in ipairs(rig.Welds:GetChildren()) do

@@ -60,9 +60,6 @@ function Manager.GiveUpOwnership(lastCframe)
 
     Manager.AllowBaseCameraMovement = true
 
-    Manager.AllowHeadRotation = true
-    Manager.AllowCharacterMovement = true
-
     workspace.Camera.CameraType = Enum.CameraType.Custom
 end
 

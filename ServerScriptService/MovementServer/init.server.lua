@@ -149,68 +149,6 @@ local function breakRunVault(player, reason)
 	_binder.tellSomething("RunVaultBroken", player, reason)
 end
 
-local idleAnims = {}
-local lastBackSides = {}
-
-local function RollOnTheBack(player, side)
-	if _checker.IsBlockedExceptBatch(player, 2, {"Prone", "OnTheBack"}, false) then return end
-	if not _checker.HasBlock(player, "Prone") then return end
-
-	if _checker.HasBlock(player, "OnTheBack") then
-		_checker.AddBlock(player, "RollingOntoTheBack", 3, "Movement", true)
-
-		local char = player.Character
-		local hum = char.Humanoid
-
-		_binder.tellSomething("RollingOntoTheBack", player, false)
-
-		local oldSide = lastBackSides[player]
-		_animations.new(_animList.GetAnimation("GetOffBack".. oldSide.. side), hum.Animator, {
-			eventCallback = _animations.AnimationEvents.Stopped,
-			responseCallback = function()
-				_checker.RemoveBlock(player, "RollingOntoTheBack")
-				_checker.RemoveBlock(player, "OnTheBack")
-
-				_walkState.RemoveAdditionalSpeed(player, "OnTheBack")
-
-				if idleAnims[player] then idleAnims[player]:Stop(0.1) idleAnims[player] = nil end
-			end,
-			speed = 0.75,
-			priority = Enum.AnimationPriority.Action2
-		}):Play(0.2)
-	else
-		_walkState.ChangeAdditionalSpeed(player, "OnTheBack", -500)
-
-		_checker.AddBlock(player, "RollingOntoTheBack", 3, "Movement", true)
-		_checker.AddBlock(player, "OnTheBack", 2, "Movement", true)
-
-		local char = player.Character
-		local hum = char.Humanoid
-
-		_binder.tellSomething("RollingOntoTheBack", player, true)
-
-		if idleAnims[player] then idleAnims[player]:Stop(0) idleAnims[player] = nil end
-		_animations.new(_animList.GetAnimation("GetOnBack".. side), hum.Animator, {
-			eventCallback = _animations.AnimationEvents.Stopped,
-			responseCallback = function()
-				_checker.RemoveBlock(player, "RollingOntoTheBack")
-
-				local idle = _animations.new(_animList.GetAnimation("OnBackIdle".. side), hum.Animator, {
-					priority = Enum.AnimationPriority.Action,
-					looped = true
-				})
-
-				idleAnims[player] = idle
-				idle:Play(0)
-			end,
-			priority = Enum.AnimationPriority.Action2
-		}):Play(0.2)
-		lastBackSides[player] = side
-	end
-end
-
-
-
 local currentlyVulnerableToRagdoll = {}
 _binder.Subscribe("PainChangedOnLimb", function(player, limb, painDelta)
 	if painDelta < 12 then return end
@@ -380,6 +318,8 @@ _binder.Subscribe("RunVaulting", function(player, hrpCframe)
 end)
 
 rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, message, control)
+	if true then return end
+
 	local additionalCheckToIgnore = ""
 	if require(player.PlayerData).CurrentItem ~= "NONE" then
 		additionalCheckToIgnore = require(player.PlayerData).CurrentItem.Name.. "Equipped"
@@ -562,5 +502,3 @@ rs.RemoteEvents.Controls.ControlsRelay.OnServerEvent:Connect(function(player, me
 		end
 	end
 end)
-
-_binder.Subscribe("RollOnTheBack", function(player, side) RollOnTheBack(player, side) end)

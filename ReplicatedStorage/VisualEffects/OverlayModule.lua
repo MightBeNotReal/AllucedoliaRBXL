@@ -1,3 +1,4 @@
+--!native
 local rs = game:GetService("ReplicatedStorage")
 local ds = game:GetService("Debris")
 
@@ -58,7 +59,6 @@ local function update(plane, offset, rayRange, rayParams)
 
 	if #successes > 0 then
 		for _, fail in ipairs(failures) do
-			-- Nearest successful bone, measured in the plane's local space.
 			local nearest, nearestDistSq = nil, math.huge
 			for _, s in ipairs(successes) do
 				local d = fail.localPos - s.localPos

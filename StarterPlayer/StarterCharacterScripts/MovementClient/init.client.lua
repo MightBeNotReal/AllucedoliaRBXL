@@ -42,17 +42,9 @@ uis.MouseIconEnabled = false
 
 _controls.CreateConnection("SPRINT", "SPRINT", _controls.InputTypes.RealHold).deadlineThreshold = 0.34
 _controls.CreateConnection("CROUCH", "CROUCH", _controls.InputTypes.Hold).deadlineThreshold = 0.2
+_controls.CreateConnection("PRONE", "PRONE", _controls.InputTypes.Hold).deadlineThreshold = 0.2
 
-_controls.CreateConnection("PRONE", "PRONE", _controls.InputTypes.Hold)
-_controls.CreateConnection("VAULT", "VAULT", _controls.InputTypes.Began, 0, function()
-	_camera.AllowCharacterMovement = false
-end, function()
-	task.delay(_binder.ClientDelays * 2.1, function()
-		if _checker.HasBlock(nil, "Vaulting") then return end
-		_camera.AllowCharacterMovement = true
-	end)
-end)
-
+_controls.CreateConnection("VAULT", "VAULT", _controls.InputTypes.Began)
 _controls.CreateConnection("PANIC", "PANIC", _controls.InputTypes.Began)
 
 local shadowClonesliterally = {}
@@ -91,15 +83,6 @@ end
 
 for _, v in pairs(char:GetDescendants()) do UpdateVisibility(v) end
 char.DescendantAdded:Connect(UpdateVisibility)
-
-local cameraPartRig = rs.CameraPartRig
-local cameraPart = cameraPartRig.CameraPart:Clone()
-cameraPart.Parent = char
-
-local cameraPartWeld = cameraPartRig.Torso.CameraPart:Clone()
-cameraPartWeld.Parent = char.Torso
-cameraPartWeld.Part0 = char.Torso
-cameraPartWeld.Part1 = cameraPart
 
 local function Lerp(a, b, t)
 	return a + (b - a) * t
@@ -149,8 +132,8 @@ local function clampPitchToHrp(camCFrame, hrpCFrame)
     return CFrame.lookAt(camCFrame.Position, camCFrame.Position + newLook)
 end
 
-_binder.Subscribe("IsStanding", function(value)
-	if value then
+_binder.SubscribePredictable("IsStanding", function(value)
+	if value and bodyState ~= "Standing" then
 		oldBodyState = bodyState
 		bodyState = "Standing"
 
@@ -159,9 +142,9 @@ _binder.Subscribe("IsStanding", function(value)
 			if coverWalkspeedConnect then coverWalkspeedConnect:Disconnect() end
 
 			if humanoid.WalkSpeed < 10 then func5 = -0.8 end
-			task.delay(0.2, function()
+			task.delay(0.16, function()
 				crouchingFuncValue.Value = func5
-				ts:Create(crouchingFuncValue, TweenInfo.new(0.6), { Value = 0 }):Play()
+				ts:Create(crouchingFuncValue, TweenInfo.new(0.52), { Value = 0 }):Play()
 			end)
 
 			func5Connect = crouchingFuncValue:GetPropertyChangedSignal("Value"):Connect(function()
@@ -173,89 +156,89 @@ _binder.Subscribe("IsStanding", function(value)
 			func7 = 0
 
 			_camera.MaxRotationSpeed = math.rad(500)
-			_camera.TurningAngle = 0.37
-			_camera.AnimationTurningAngle = 1.4
 		end
 	end
-end, true)
+end)
 
-_binder.Subscribe("IsCrouched", function(value)
+_binder.SubscribePredictable("IsCrouched", function(value)
 	crouched = value
-
-	if crouched then
-		local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
-
-		cs:Start()
-		cs:ShakeOnce(2.5, 2, 0.15, 0.55, Vector3.new(0.15, 0.15, 0.15), Vector3.new(1, 1, 1))
+	if crouched and bodyState ~= "Crouched" then
+		task.delay(0.15, function()
+			local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
+			cs:Start()
+			cs:ShakeOnce(2.5, 2, 0.15, 0.55, Vector3.new(0.15, 0.15, 0.15), Vector3.new(1, 1, 1))
+		end)
 
 		oldBodyState = bodyState
 		bodyState = "Crouched"
 
 		if oldBodyState == "Prone" then
 			func5 = -0.8
+			func7 = 0
 
-			_camera.AllowCharacterMovement = false
-			_camera.AllowBaseCameraMovement = false
-			_camera.TakeOwnership("BodyStateAnimation")
-			camera.CameraType = Enum.CameraType.Scriptable
+			if _camera.CURRENT_OWNER ~= "BodyStateAnimation" then
+				_camera.AllowBaseCameraMovement = false
+				_camera.TakeOwnership("BodyStateAnimation")
+				camera.CameraType = Enum.CameraType.Scriptable
 
-			local relation = player.Character.Head.CFrame:ToObjectSpace(camera.CFrame)
+				local relation = player.Character.Head.CFrame:ToObjectSpace(camera.CFrame)
 
-			local getUpMouseConnect;
+				local getUpMouseConnect;
 
-			local currentYaw = 0
-			local currentPitch = 0
+				local currentYaw = 0
+				local currentPitch = 0
 
-			local lastMousePos = uis:GetMouseLocation()
-			getUpMouseConnect = uis.InputChanged:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseMovement then
-					local currentPos = uis:GetMouseLocation()
-					local delta = currentPos - lastMousePos
-					lastMousePos = currentPos
+				local lastMousePos = uis:GetMouseLocation()
+				getUpMouseConnect = uis.InputChanged:Connect(function(input)
+					if input.UserInputType == Enum.UserInputType.MouseMovement then
+						local currentPos = uis:GetMouseLocation()
+						local delta = currentPos - lastMousePos
+						lastMousePos = currentPos
 
-					currentYaw -= delta.X * MOUSE_SENSITIVITY
-					currentPitch -= delta.Y * MOUSE_SENSITIVITY
+						currentYaw -= delta.X * MOUSE_SENSITIVITY
+						currentPitch -= delta.Y * MOUSE_SENSITIVITY
 
-					local maxRad = math.rad(MAX_OFFSET_ANGLE)
-					currentYaw = math.clamp(currentYaw, -maxRad, maxRad)
-					currentPitch = math.clamp(currentPitch, -maxRad, maxRad)
-				end
-			end)
+						local maxRad = math.rad(MAX_OFFSET_ANGLE)
+						currentYaw = math.clamp(currentYaw, -maxRad, maxRad)
+						currentPitch = math.clamp(currentPitch, -maxRad, maxRad)
+					end
+				end)
 
-			local start = os.clock()
-			rns:BindToRenderStep("ProneStateAnimation", Enum.RenderPriority.Camera.Value, function()
-				local head = player.Character.Head
-				local mouseOffset = CFrame.Angles(currentPitch, currentYaw, 0)
-				local targetCFrame = head.CFrame:ToWorldSpace(relation * mouseOffset)
+				local start = os.clock()
+				rns:BindToRenderStep("ProneStateAnimation", Enum.RenderPriority.Camera.Value, function()
+					local head = player.Character.Head
+					local mouseOffset = CFrame.Angles(currentPitch, currentYaw, 0)
+					local targetCFrame = head.CFrame:ToWorldSpace(relation * mouseOffset)
 
-				local lerpedRotation = camera.CFrame.Rotation:Lerp(targetCFrame.Rotation, SMOOTHING)
-				lerpedRotation = clampPitchToHrp(camera.CFrame, hrp.CFrame).Rotation
+					local lerpedRotation = camera.CFrame.Rotation:Lerp(targetCFrame.Rotation, SMOOTHING)
+					lerpedRotation = clampPitchToHrp(camera.CFrame, hrp.CFrame).Rotation
 
-				local difference = camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0))
-    			local assumedOffset = Vector3.new(0, 0.4 + 0.5 * difference + func5, -0.7 + 0.3 * difference + func6 + func7)
+					local difference = camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0))
+					local assumedOffset = Vector3.new(0, 0.4 + 0.5 * difference + func5, -0.7 + 0.3 * difference + func6 + func7)
 
-				local assumedCameraCF = CFrame.new((hrp.CFrame * CFrame.new(headOffset + assumedOffset)).Position)
-				assumedCameraCF = assumedCameraCF * (assumedCameraCF - assumedCameraCF.Position)
+					local assumedCameraCF = CFrame.new((hrp.CFrame * CFrame.new(headOffset + assumedOffset)).Position)
+					assumedCameraCF = assumedCameraCF * (assumedCameraCF - assumedCameraCF.Position)
 
-				camera.CFrame = CFrame.new(targetCFrame.Position:Lerp(assumedCameraCF.Position, (os.clock() - start) / 1)) * lerpedRotation
-			end)
+					camera.CFrame = CFrame.new(targetCFrame.Position:Lerp(assumedCameraCF.Position, (os.clock() - start) / 1)) * lerpedRotation
+				end)
 
-			local anothercs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
+				local anothercs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
-			task.wait(0.75)
+				task.wait(0.75)
 
-			anothercs:Start()
-			anothercs:ShakeOnce(2.5, 4, 0.15, 0.55, Vector3.new(0.15, 0.15, 0.15), Vector3.new(1, 1, 1))
+				anothercs:Start()
+				anothercs:ShakeOnce(2.5, 4, 0.15, 0.55, Vector3.new(0.15, 0.15, 0.15), Vector3.new(1, 1, 1))
 
-			task.wait(0.25)
+				task.wait(0.25)
 
-			_camera.GiveUpOwnership(camera.CFrame)
-			rns:UnbindFromRenderStep("ProneStateAnimation")
+				_camera.GiveUpOwnership(camera.CFrame)
+				rns:UnbindFromRenderStep("ProneStateAnimation")
 
-			getUpMouseConnect:Disconnect()
+				getUpMouseConnect:Disconnect()
+			end
 		else
 			crouchingFuncValue.Value = func5
-			ts:Create(crouchingFuncValue, TweenInfo.new(0.6), { Value = -0.8 }):Play()
+			ts:Create(crouchingFuncValue, TweenInfo.new(0.5), { Value = -0.8 }):Play()
 
 			if func5Connect then func5Connect:Disconnect() end
 			func5Connect = crouchingFuncValue:GetPropertyChangedSignal("Value"):Connect(function()
@@ -273,88 +256,81 @@ _binder.Subscribe("IsCrouched", function(value)
 			end
 		end)
 	end
-end, true)
+end)
 
-_binder.Subscribe("IsProne", function(value)
-	if value then
+_binder.SubscribePredictable("IsProne", function(value)
+	if value and bodyState ~= "Prone" then
 		oldBodyState = bodyState
 		bodyState = "Prone"
 
 		func5 = -2.7
 		func7 = -0.6
 
-		_camera.AllowCharacterMovement = false
-		_camera.AllowBaseCameraMovement = false
-		_camera.TakeOwnership("BodyStateAnimation")
-		camera.CameraType = Enum.CameraType.Scriptable
+		if _camera.CURRENT_OWNER ~= "BodyStateAnimation" then
+			_camera.AllowBaseCameraMovement = false
+			_camera.TakeOwnership("BodyStateAnimation")
+			camera.CameraType = Enum.CameraType.Scriptable
 
-		_camera.MaxRotationSpeed = math.rad(200)
-		_camera.TurningAngle = 0.25
-		_camera.AnimationTurningAngle = 999
+			_camera.MaxRotationSpeed = math.rad(200)
 
-		local goProneMouseConnect;
-		if not _checker.HasBlock(nil, "PanicFalling") then
-			local relation = player.Character.Head.CFrame:ToObjectSpace(camera.CFrame)
+			local goProneMouseConnect;
+			if not _checker.HasBlock(player, "PanicFalling") then
+				local relation = player.Character.Head.CFrame:ToObjectSpace(camera.CFrame)
 
-			local currentYaw = 0
-			local currentPitch = 0
+				local currentYaw = 0
+				local currentPitch = 0
 
-			local lastMousePos = uis:GetMouseLocation()
-			goProneMouseConnect = uis.InputChanged:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseMovement then
-					local currentPos = uis:GetMouseLocation()
-					local delta = currentPos - lastMousePos
-					lastMousePos = currentPos
+				local lastMousePos = uis:GetMouseLocation()
+				goProneMouseConnect = uis.InputChanged:Connect(function(input)
+					if input.UserInputType == Enum.UserInputType.MouseMovement then
+						local currentPos = uis:GetMouseLocation()
+						local delta = currentPos - lastMousePos
+						lastMousePos = currentPos
 
-					currentYaw -= delta.X * MOUSE_SENSITIVITY
-					currentPitch -= delta.Y * MOUSE_SENSITIVITY
+						currentYaw -= delta.X * MOUSE_SENSITIVITY
+						currentPitch -= delta.Y * MOUSE_SENSITIVITY
 
-					local maxRad = math.rad(MAX_OFFSET_ANGLE)
-					currentYaw = math.clamp(currentYaw, -maxRad, maxRad)
-					currentPitch = math.clamp(currentPitch, -maxRad, maxRad)
-				end
-			end)
+						local maxRad = math.rad(MAX_OFFSET_ANGLE)
+						currentYaw = math.clamp(currentYaw, -maxRad, maxRad)
+						currentPitch = math.clamp(currentPitch, -maxRad, maxRad)
+					end
+				end)
 
-			local start = os.clock()
-			rns:BindToRenderStep("ProneStateAnimation", Enum.RenderPriority.Camera.Value, function()
-				local head = player.Character.Head
-				local mouseOffset = CFrame.Angles(currentPitch, currentYaw, 0)
-				local targetCFrame = head.CFrame:ToWorldSpace(relation * mouseOffset)
+				local start = os.clock()
+				rns:BindToRenderStep("ProneStateAnimation", Enum.RenderPriority.Camera.Value, function()
+					local head = player.Character.Head
+					local mouseOffset = CFrame.Angles(currentPitch, currentYaw, 0)
+					local targetCFrame = head.CFrame:ToWorldSpace(relation * mouseOffset)
 
-				local lerpedRotation = camera.CFrame.Rotation:Lerp(targetCFrame.Rotation, SMOOTHING)
-				lerpedRotation = clampPitchToHrp(camera.CFrame, hrp.CFrame).Rotation
+					local lerpedRotation = camera.CFrame.Rotation:Lerp(targetCFrame.Rotation, SMOOTHING)
+					lerpedRotation = clampPitchToHrp(camera.CFrame, hrp.CFrame).Rotation
 
-				local difference = camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0))
-				local assumedOffset = Vector3.new(0, 0.4 + 0.5 * difference + func5, -0.7 + 0.3 * difference + func6 + func7)
+					local difference = camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0))
+					local assumedOffset = Vector3.new(0, 0.4 + 0.5 * difference + func5, -0.7 + 0.3 * difference + func6 + func7)
 
-				local assumedCameraCF = CFrame.new((hrp.CFrame * CFrame.new(headOffset + assumedOffset)).Position)
-				assumedCameraCF = assumedCameraCF * (assumedCameraCF - assumedCameraCF.Position)
+					local assumedCameraCF = CFrame.new((hrp.CFrame * CFrame.new(headOffset + assumedOffset)).Position)
+					assumedCameraCF = assumedCameraCF * (assumedCameraCF - assumedCameraCF.Position)
 
-				camera.CFrame = CFrame.new(targetCFrame.Position:Lerp(assumedCameraCF.Position, (os.clock() - start) / 1)) * lerpedRotation
-			end)
+					camera.CFrame = CFrame.new(targetCFrame.Position:Lerp(assumedCameraCF.Position, (os.clock() - start) / 1)) * lerpedRotation
+				end)
+
+				task.wait(0.85)
+
+				_camera.GiveUpOwnership(camera.CFrame)
+				rns:UnbindFromRenderStep("ProneStateAnimation")
+
+				if goProneMouseConnect then goProneMouseConnect:Disconnect() end
+			end
+
+			task.wait(0.75)
+
+			local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
+
+			cs:Start()
+			cs:ShakeOnce(2.5, 4, 0.15, 0.75, Vector3.new(0.15, 0.15, 0.15), Vector3.new(1, 1, 1))
 		end
-
-		local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
-
-		task.wait(0.75)
-
-		cs:Start()
-		cs:ShakeOnce(2.5, 4, 0.15, 0.75, Vector3.new(0.15, 0.15, 0.15), Vector3.new(1, 1, 1))
-
-		task.wait(0.25)
-
-		_camera.GiveUpOwnership(camera.CFrame)
-		rns:UnbindFromRenderStep("ProneStateAnimation")
-
-		if goProneMouseConnect then goProneMouseConnect:Disconnect() end
-	else
-		func7 = 0
-
-		_camera.MaxRotationSpeed = math.rad(500)
-		_camera.TurningAngle = 0.37
-		_camera.AnimationTurningAngle = 1.4
 	end
-end, true)
+end)
 
 local vaultParams = RaycastParams.new()
 vaultParams.RespectCanCollide = true
@@ -650,13 +626,6 @@ end)
 
 local backRollMouseConnect;
 _binder.Subscribe("RollingOntoTheBack", function(state)
-	rolling = true
-
-	task.spawn(function()
-		if state then task.wait(0.75) end
-		hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position - hrp.CFrame.LookVector)
-	end)
-
 	local mouseYaw = 0
 	local mousePitch = 0
 
@@ -664,7 +633,6 @@ _binder.Subscribe("RollingOntoTheBack", function(state)
 		func5 = -2.45
 		func7 = 1.1
 
-		_camera.AllowCharacterMovement = false
 		_camera.AllowBaseCameraMovement = false
 		_camera.TakeOwnership("BackRollAnimation")
 		camera.CameraType = Enum.CameraType.Scriptable
@@ -690,7 +658,6 @@ _binder.Subscribe("RollingOntoTheBack", function(state)
 		backRollMouseConnect:Disconnect()
 		rns:UnbindFromRenderStep("BackRollIdleCamera")
 
-		_camera.AllowCharacterMovement = false
 		_camera.AllowBaseCameraMovement = false
 		_camera.TakeOwnership("BackRollAnimation")
 		camera.CameraType = Enum.CameraType.Scriptable
@@ -719,12 +686,8 @@ _binder.Subscribe("RollingOntoTheBack", function(state)
 
 	task.delay(1.2, function()
 		_camera.GiveUpOwnership(camera.CFrame)
-
-		if state then _camera.AllowCharacterMovement = false end
-
 		rns:UnbindFromRenderStep("BackRollCameraAnimation")
 
-		task.delay(1.2, function() rolling = false end)
 		if state then
 			local maxAngle = math.rad(72)
 			local maxAngleVert = math.rad(60)
@@ -747,43 +710,12 @@ _binder.Subscribe("RollingOntoTheBack", function(state)
 		end
 	end)
 
-	local torsoPos = char.Torso.Position
-	local startingCframe = CFrame.new(Vector3.new(torsoPos.X, hrp.Position.Y, torsoPos.Z)) * CFrame.Angles(hrp.CFrame:ToEulerAnglesXYZ())
-
-	local anims = {_animations.GetAnimation("GetOnBackLeft"), _animations.GetAnimation("GetOnBackRight")}
-	if not state then
-		anims = {_animations.GetAnimation("GetOffBackLeftLeft"), _animations.GetAnimation("GetOffBackLeftRight"),
-				_animations.GetAnimation("GetOffBackRightLeft"), _animations.GetAnimation("GetOffBackRightRight")} end
-
-	local track = nil;
-	repeat
-		for _, v in ipairs(humanoid.Animator:GetPlayingAnimationTracks()) do
-			if table.find(anims, v.Animation.AnimationId) then
-				local curWeight = v.WeightCurrent
-				track = v
-				repeat
-				    torsoPos = char.Torso.Position
-					startingCframe = CFrame.new(Vector3.new(torsoPos.X, hrp.Position.Y, torsoPos.Z)) * CFrame.Angles(hrp.CFrame:ToEulerAnglesXYZ())
-					task.wait()
-				until v.WeightCurrent ~= curWeight
-				break
-			end
-		end
-		task.wait()
-	until track
-
-	task.delay(0.4, function()
+	task.delay(0.75, function()
 		local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 		cs:Start()
 		cs:ShakeOnce(1.5, 1.5, 0.1, 0.4, Vector3.new(0.12, 0.12, 0.12), Vector3.new(1.5, 1.5, 1.5))
 	end)
-
-	local startingHrp = hrp.CFrame
-	repeat
-		hrp.CFrame = startingHrp:Lerp(startingCframe, 1 - track.WeightCurrent)
-		task.wait()
-	until not track or track.WeightCurrent <= 0
 end)
 
 local func1 = 0
@@ -803,14 +735,31 @@ local lastCameraUpdate = os.clock()
 local RESET_DURATION = 0.3
 
 local turn = 0
-local lastAngle = 0
 
 local exhaustionStage = 0
 
-local rolling = false
+local nextCameraUpdate = 0
+local cameraUpdateDebounce = .4
+
 local function UpdateCamera()
     local step = os.clock() - lastCameraUpdate
     lastCameraUpdate = os.clock()
+
+	nextCameraUpdate += step
+	if nextCameraUpdate >= cameraUpdateDebounce  then
+		nextCameraUpdate -= cameraUpdateDebounce
+
+		if humanoid.WalkSpeed > 0 and (humanoid.MoveDirection.Magnitude > 0 or exhaustionStage ~= 0) then
+			if camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0)) > -.53 then
+				local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
+
+				cs:Start()
+				cs:ShakeOnce(humanoid.WalkSpeed / 14, humanoid.WalkSpeed / 7, 0.14, 0.37,
+				Vector3.new(humanoid.WalkSpeed / 20, 0, humanoid.WalkSpeed / 20),
+				Vector3.new(humanoid.WalkSpeed / 10, 0, humanoid.WalkSpeed / 10))
+			end
+		end
+	end
 
     if _camera.CURRENT_OWNER ~= lastOwner then
         lastOwner = _camera.CURRENT_OWNER
@@ -821,9 +770,6 @@ local function UpdateCamera()
 	local hrpLook = hrp.CFrame.LookVector
 
 	local angle = math.deg(math.atan2(hrpLook:Cross(camLook).Y, hrpLook:Dot(camLook)))
-
-	local angleDiff = lastAngle - angle
-	lastAngle = angle
 
     if not _camera.AllowBaseCameraMovement then return end
     local isResetting = _camera.CURRENT_OWNER == "NONE" and os.clock() <= _camera.LAST_OWNER_RESET + RESET_DURATION
@@ -859,13 +805,6 @@ local function UpdateCamera()
 
 	turn = Lerp(turn, math.clamp(angle, -90, 90), 6 * step)
 	ls.TurnBlur.Size = (math.abs(turn) / 90) * 1.2
-
-	if _checker.HasBlock(nil, "Prone") and (angleDiff > 10 or angleDiff < -10) then
-		if not rolling and not _checker.IsBlockedExceptBatch(player, 2, {"Prone", "OnTheBack"}, false) then
-			local side = angleDiff < 0 and "Left" or "Right"
-			_binder.tellSomething("RollOnTheBack", nil, side)
-		end
-	end
 
     step = step * 60
 
@@ -935,144 +874,27 @@ rns:BindToRenderStep("BaseCameraUpdate", Enum.RenderPriority.Camera.Value, Updat
 local handler = require(rs.Handlers.MovementHandler)
 handler.Initialize()
 
-local nextCameraUpdate = 0
-local cameraUpdateDebounce = .4
+_binder.SubscribePredictable("Ragdolled", function(state)
+	if _camera.CURRENT_OWNER ~= "RAGDOLL" then return end
+	if state then
+		_camera.AllowBaseCameraMovement = false
+		_camera.TakeOwnership("RAGDOLL")
+		camera.CameraType = Enum.CameraType.Scriptable
 
-rns.PreRender:Connect(function(deltaTime)
-	nextCameraUpdate += deltaTime
-	if nextCameraUpdate >= cameraUpdateDebounce  then
-		nextCameraUpdate -= cameraUpdateDebounce
+		local relation = player.Character.Head.CFrame:ToObjectSpace(camera.CFrame)
 
-		if humanoid.WalkSpeed <= 0 then return end
-		if humanoid.MoveDirection.Magnitude > 0 or exhaustionStage ~= 0 then
-			if camera.CFrame.LookVector.Unit:Dot(Vector3.new(0, 1, 0)) <= -.53 then return end
-			local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
+		rns:BindToRenderStep("RagdollCameraAnimation", Enum.RenderPriority.Camera.Value, function()
+			local head = player.Character.Head
+			local targetCFrame = head.CFrame:ToWorldSpace(relation)
 
-			cs:Start()
-			if humanoid.WalkSpeed > 18 then
-				cs:ShakeOnce(1.7, 3, 0.14, 0.37, Vector3.new(0.5, 0, 0.5), Vector3.new(1.7, 0, 1.7))
-			else
-				cs:ShakeOnce(1, 2, 0.14, 0.37, Vector3.new(0.4, 0, 0.4), Vector3.new(1, 0, 1))
-			end
-		end
+			local lerpedRotation = camera.CFrame.Rotation:Lerp(targetCFrame.Rotation, SMOOTHING)
+			camera.CFrame = CFrame.new(targetCFrame.Position) * lerpedRotation
+		end)
+	else
+		_camera.GiveUpOwnership(camera.CFrame)
+		rns:UnbindFromRenderStep("RagdollCameraAnimation")
 	end
 end)
-
-local activeGetupBlends = {}
-
-local GETUP_BLEND_DURATION = 0.25
-
---[[rs.RemoteEvents.Movement.RagdollRequest.OnClientEvent:Connect(function(state, targetChar, motors, pushForce)
-	local startTransforms = {}
-	if not state then
-        for _, motor in ipairs(motors) do
-            local part0, part1 = motor.Part0, motor.Part1
-            if part0 and part1 then
-                startTransforms[motor] = motor.C0:Inverse() * part0.CFrame:Inverse() * part1.CFrame * motor.C1
-            end
-        end
-	end
-
-	for _, motor in ipairs(motors) do
-		if state then
-            local part0, part1 = motor.Part0, motor.Part1
-            if part0 and part1 then
-                local a1 = part1:FindFirstChild("RagdollA1")
-                if a1 then
-                    a1.CFrame = part1.CFrame:ToObjectSpace(part0.CFrame * motor.C0)
-                end
-            end
-		end
-
-		motor.Enabled = not state
-		local socket = motor:FindFirstChild("RagdollConstraint")
-		if socket then socket.Enabled = state end
-
-		if not state then
-			local startTransform = startTransforms[motor]
-            if startTransform then
-                motor.Transform = startTransform
-            end
-		end
-	end
-
-	if not state then
-		if activeGetupBlends[char] then
-            activeGetupBlends[char]:Disconnect()
-            activeGetupBlends[char] = nil
-        end
-
-        local elapsed = 0
-        activeGetupBlends[char] = rns.Heartbeat:Connect(function(dt)
-            elapsed += dt
-            local alpha = math.clamp(elapsed / GETUP_BLEND_DURATION, 0, 1)
-
-            for _, motor in ipairs(motors) do
-                local startTransform = startTransforms[motor]
-                if not startTransform then continue end
-                local liveTarget = motor.Transform
-                motor.Transform = startTransform:Lerp(liveTarget, alpha)
-            end
-
-            if alpha >= 1 and activeGetupBlends[char] then
-                activeGetupBlends[char]:Disconnect()
-                activeGetupBlends[char] = nil
-            end
-        end)
-	end
-
-	if state and pushForce then
-		targetChar.Torso:ApplyImpulse(pushForce)
-	end
-
-	local hum = targetChar:FindFirstChildOfClass("Humanoid")
-	targetChar.HumanoidRootPart.Massless = state
-	hum.PlatformStand = state
-
-	if state then
-		hum:ChangeState(Enum.HumanoidStateType.Ragdoll)
-		hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
-	else
-		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-	end
-
-	if not state then
-		local torso = char.Torso
-        local rootPart = char.HumanoidRootPart
-        local flatLook = Vector3.new(torso.CFrame.LookVector.X, 0, torso.CFrame.LookVector.Z)
-        if flatLook.Magnitude < 0.05 then
-            flatLook = Vector3.new(torso.CFrame.UpVector.X, 0, torso.CFrame.UpVector.Z)
-        end
-        if flatLook.Magnitude > 0.05 then
-            flatLook = flatLook.Unit
-            rootPart.CFrame = CFrame.lookAt(torso.Position, torso.Position + flatLook)
-            rootPart.AssemblyLinearVelocity = Vector3.zero
-            rootPart.AssemblyAngularVelocity = Vector3.zero
-        end
-	end
-
-	if targetChar == player.Character then
-		if state then
-			_camera.AllowCharacterMovement = false
-			_camera.AllowBaseCameraMovement = false
-			_camera.TakeOwnership("Ragdolled")
-			camera.CameraType = Enum.CameraType.Scriptable
-
-			local relation = player.Character.Head.CFrame:ToObjectSpace(camera.CFrame)
-
-			rns:BindToRenderStep("RagdollCameraAnimation", Enum.RenderPriority.Camera.Value, function()
-				local head = player.Character.Head
-				local targetCFrame = head.CFrame:ToWorldSpace(relation)
-
-				local lerpedRotation = camera.CFrame.Rotation:Lerp(targetCFrame.Rotation, SMOOTHING)
-				camera.CFrame = CFrame.new(targetCFrame.Position) * lerpedRotation
-			end)
-		else
-			_camera.GiveUpOwnership(camera.CFrame)
-			rns:UnbindFromRenderStep("RagdollCameraAnimation")
-		end
-	end
-end)--]]
 
 local panicScreenGui = player.PlayerGui:WaitForChild("PanicEffect").ExhaustionPanic
 
@@ -1231,7 +1053,7 @@ _binder.Subscribe("ExhaustionStage", function(stage)
 end)
 
 local fellOverlayAnim;
-_binder.Subscribe("FellDown", function(pong)
+_binder.SubscribePredictable("FellDown", function(pong)
 	if not fellOverlayAnim then
 		local animId = _animations.GetAnimation("FellDownOverlay")
 		fellOverlayAnim = Instance.new("Animation")
@@ -1252,8 +1074,9 @@ _binder.Subscribe("FellDown", function(pong)
 	cs:ShakeOnce(4, 4, 0, 0.7, Vector3.new(0.25, 0.25, 0.25), Vector3.new(3, 1.7, 1.7))
 end)
 
-_binder.Subscribe("PanicFalling", function()
-	_camera.AllowCharacterMovement = false
+_binder.SubscribePredictable("PanicFalling", function()
+	if _camera.CURRENT_OWNER == "BodyStateAnimation" then return end
+
 	_camera.AllowBaseCameraMovement = false
 	_camera.TakeOwnership("BodyStateAnimation")
 	camera.CameraType = Enum.CameraType.Scriptable
@@ -1268,46 +1091,26 @@ _binder.Subscribe("PanicFalling", function()
 		camera.CFrame = CFrame.new(targetCFrame.Position) * lerpedRotation
 	end)
 
-	local torsoPos = char.Torso.Position
-	local startingCframe = CFrame.new(Vector3.new(torsoPos.X, hrp.Position.Y, torsoPos.Z)) * CFrame.Angles(hrp.CFrame:ToEulerAnglesXYZ())
-
-	local anims = {_animations.GetAnimation("PanicFall1"), _animations.GetAnimation("PanicFall2")}
-
-	local track = nil;
-	for _, v in ipairs(humanoid.Animator:GetPlayingAnimationTracks()) do
-		if table.find(anims, v.Animation.AnimationId) then
-			track = v
-			repeat
-				torsoPos = char.Torso.Position
-				startingCframe = CFrame.new(Vector3.new(torsoPos.X, hrp.Position.Y, torsoPos.Z)) * CFrame.Angles(hrp.CFrame:ToEulerAnglesXYZ())
-				task.wait()
-			until v.WeightTarget ~= 1
-			break
-		end
-	end
+	repeat
+		task.wait()
+	until not _checker.HasBlock(player, "PanicFalling")
+	task.wait(0.125)
 
 	local cs = _shake.new(function(cfShake) camera.CFrame = camera.CFrame * cfShake end)
 
 	cs:Start()
 	cs:ShakeOnce(1.5, 1.5, 0.1, 0.4, Vector3.new(0.12, 0.12, 0.12), Vector3.new(1.5, 1.5, 1.5))
 
-	local startingHrp = hrp.CFrame
-	repeat
-		hrp.CFrame = startingHrp:Lerp(startingCframe, 1 - track.WeightCurrent)
-		task.wait()
-	until track.WeightCurrent <= 0
-
+	_camera.GiveUpOwnership(camera.CFrame)
 	rns:UnbindFromRenderStep("PanicFallCameraAnimation")
 end)
 
-_binder.Subscribe("GettingUp", function()
-	_camera.AllowCharacterMovement = false
+_binder.SubscribePredictable("GettingUp", function()
+	if _camera.CURRENT_OWNER == "BodyStateAnimation" then return end
+
 	_camera.AllowBaseCameraMovement = false
 	_camera.TakeOwnership("BodyStateAnimation")
 	camera.CameraType = Enum.CameraType.Scriptable
-
-	func5 = 0
-	func7 = 0
 
 	local relation = player.Character.Head.CFrame:ToObjectSpace(camera.CFrame)
 
@@ -1361,7 +1164,6 @@ end)
 _binder.Subscribe("Vaulting", function(start, heightDiff)
 	if not heightDiff then heightDiff = 0 end
 
-	_camera.AllowCharacterMovement = false
 	_camera.AllowBaseCameraMovement = false
 	_camera.TakeOwnership("VaultAnimation")
 	camera.CameraType = Enum.CameraType.Scriptable
