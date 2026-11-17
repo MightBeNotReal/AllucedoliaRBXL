@@ -134,6 +134,8 @@ for i, room in ipairs(workspace.Rooms:GetChildren()) do
 	roomData.Reflections = {}
 	roomData.LightSurfaces = {}
 	roomData.Index = i
+	roomData.InverseCFrame = room.CFrame:Inverse()
+	roomData.HalfSize = room.Size / 2
 
 	roomOverlapChecks.FilterDescendantsInstances = {room}
 	local allParts = workspace:GetPartsInPart(room, roomOverlapChecks)
@@ -172,143 +174,144 @@ for _, room in ipairs(workspace.Rooms:GetChildren()) do
 	end
 end
 
-local lastPositions = {}
-local timeLimit = {}
+local CHECK_INTERVAL = 0.05
+local MOVE_THRESHOLD = 0.01
+local ROOM_COOLDOWN = 0.2
 
-pls.PlayerAdded:Connect(function(plr)
-	lastPositions[plr] = Vector3.new(0, 0, 0)
+local lastPositions: { [Player]: Vector3 } = {}
+local timeLimit: { [Player]: number } = {}
+local playerDataCache = {}
+
+local function getPlayerData(plr: Player)
+	local data = playerDataCache[plr]
+	if not data then
+			local module = plr:FindFirstChild("PlayerData")
+			if not module then return nil end
+			data = require(module)
+			playerDataCache[plr] = data
+	end
+	return data
+end
+
+local function registerPlayer(plr: Player)
+	lastPositions[plr] = Vector3.zero
 	timeLimit[plr] = 0
-end)
+end
+
+pls.PlayerAdded:Connect(registerPlayer)
+for _, plr in pls:GetPlayers() do registerPlayer(plr) end
 
 pls.PlayerRemoving:Connect(function(plr)
 	lastPositions[plr] = nil
+	timeLimit[plr] = nil
+	playerDataCache[plr] = nil
 end)
 
-roomOverlapChecks.FilterType = Enum.RaycastFilterType.Include
-rns.Heartbeat:Connect(function(dt)
-	local players = pls:GetPlayers()
-	for i, v in ipairs(players) do
-		if timeLimit[v] > 0 then
-			timeLimit[v] -= dt
-			table.remove(players, i)
-		continue end
+local function isInRoom(roomData, position: Vector3): boolean
+	local p = roomData.InverseCFrame * position
+	local h = roomData.HalfSize
+	return math.abs(p.X) <= h.X and math.abs(p.Y) <= h.Y and math.abs(p.Z) <= h.Z
+end
 
-		if not v.Character or not v.Character:FindFirstChild(v.Name.. "CharacterBox") then table.remove(players, i) continue end
-
-		local curPos = v.Character.Torso.Position
-		local diff = (lastPositions[v] - curPos).Magnitude
-
-		lastPositions[v] = curPos
-		if diff < 0.01 then table.remove(players, i) end
+local function findRoom(position: Vector3, current)
+	if current then
+		if isInRoom(current, position) then return current end
+		for _, idx in current.ConnectedRooms do
+				local r = rooms[idx]
+				if isInRoom(r, position) then return r end
+		end
+	else
+		for _, r in rooms do
+				if isInRoom(r, position) then return r end
+		end
 	end
+	return nil
+end
 
-    for i, v in ipairs(itemList.MovingLightSurfaces) do
-        local item = v[1]
-        local lastPos = v[2]
-        local lastRoom = v[3]
+local function broadcastLightSurfaces(room)
+	for _, player in pls:GetPlayers() do
+		local data = getPlayerData(player)
+		local cur = data and data.CurrentRoom
+		if cur and (cur.Index == room.Index or table.find(cur.ConnectedRooms, room.Index)) then
+				_binder.tellSomething("RoomLightSurfacesChanged", player, room.Index, room.LightSurfaces)
+		end
+	end
+end
 
-		if not item.Parent then table.remove(itemList.MovingLightSurfaces, i) continue end
-
-        local partToCheckFor = v[1].Parent
-        if (lastPos - partToCheckFor.Position).Magnitude < 0.01 then continue end
-
-        if lastRoom then
-			local roomsToCheck = {}
-			table.insert(roomsToCheck, lastRoom)
-
-			for _, connectedRoom in ipairs(lastRoom.ConnectedRooms) do
-				table.insert(roomsToCheck, rooms[connectedRoom])
-			end
-
-			for _, vv in ipairs(roomsToCheck) do
-				roomOverlapChecks.FilterDescendantsInstances = {partToCheckFor}
-
-				local parts = workspace:GetPartsInPart(vv.RoomBox, roomOverlapChecks)
-				if parts[1] == partToCheckFor then
-                    itemList.MovingLightSurfaces[i][3] = vv
-
-                    if lastRoom.Index == vv.Index then break end
-
-                    table.remove(lastRoom.LightSurfaces, table.find(lastRoom.LightSurfaces, item))
-                    table.insert(vv.LightSurfaces, item)
-
-                    for _, player in ipairs(pls:GetPlayers()) do
-                        local curRoom = require(player.PlayerData).CurrentRoom
-                        if not curRoom then continue end
-
-                        if curRoom.Index == vv.Index or table.find(curRoom.ConnectedRooms, vv.Index) then
-                            _binder.tellSomething("RoomLightSurfacesChanged", player, vv.Index, vv.LightSurfaces)
-                        end
-                    end
-                    break
-                end
-			end
-        else
-            for _, vv in ipairs(rooms) do
-                roomOverlapChecks.FilterDescendantsInstances = {partToCheckFor}
-
-                local parts = workspace:GetPartsInPart(vv.RoomBox, roomOverlapChecks)
-                if parts[1] == partToCheckFor then
-                    itemList.MovingLightSurfaces[i][3] = vv
-
-                    for _, player in ipairs(pls:GetPlayers()) do
-                        local curRoom = require(player.PlayerData).CurrentRoom
-                        if not curRoom then continue end
-
-                        if curRoom.Index == vv.Index or table.find(curRoom.ConnectedRooms, vv.Index) then
-                            _binder.tellSomething("RoomLightSurfacesChanged", player, vv.Index, vv.LightSurfaces)
-                        end
-                    end
-                    break
-                end
-            end
-        end
-        itemList.MovingLightSurfaces[i][2] = partToCheckFor.Position
-    end
-
-	for playerIndex, vv in ipairs(players) do
-		if not vv.Character:FindFirstChild("Torso") then continue end
-
-		local oldRoom = require(vv.PlayerData).CurrentRoom and require(vv.PlayerData).CurrentRoom.Index or 0
-		if require(vv.PlayerData).CurrentRoom then
-			local roomsToCheck = {}
-			table.insert(roomsToCheck, require(vv.PlayerData).CurrentRoom)
-
-			for _, connectedRoom in ipairs(require(vv.PlayerData).CurrentRoom.ConnectedRooms) do
-				table.insert(roomsToCheck, rooms[connectedRoom])
-			end
-
-			for _, v in ipairs(roomsToCheck) do
-				roomOverlapChecks.FilterDescendantsInstances = {vv.Character.Torso}
-
-				local parts = workspace:GetPartsInPart(v.RoomBox, roomOverlapChecks)
-				if parts[1] == vv.Character.Torso then
-					require(vv.PlayerData).CurrentRoom = v
-					table.remove(players, playerIndex)
-                    break
-				end
-			end
-		else
-			for _, v in ipairs(rooms) do
-				roomOverlapChecks.FilterDescendantsInstances = {vv.Character.Torso}
-
-				local parts = workspace:GetPartsInPart(v.RoomBox, roomOverlapChecks)
-				if parts[1] == vv.Character.Torso then
-					require(vv.PlayerData).CurrentRoom = v
-					table.remove(players, playerIndex)
-                    break
-				end
-			end
+local function updateMovingLightSurfaces()
+	local moving = itemList.MovingLightSurfaces
+	for i = #moving, 1, -1 do
+		local entry = moving[i]
+		local item = entry[1]
+		local part = item.Parent
+		if not part then
+			table.remove(moving, i)
+			continue
 		end
 
-		if oldRoom ~= require(vv.PlayerData).CurrentRoom.Index then
+		local pos = part.Position
+		if (entry[2] - pos).Magnitude < MOVE_THRESHOLD then continue end
+		entry[2] = pos
+
+		local lastRoom = entry[3]
+		local newRoom = findRoom(pos, lastRoom)
+		if newRoom and newRoom ~= lastRoom then
+			entry[3] = newRoom
+			if lastRoom then
+					local idx = table.find(lastRoom.LightSurfaces, item)
+					if idx then table.remove(lastRoom.LightSurfaces, idx) end
+					table.insert(newRoom.LightSurfaces, item)
+			end
+			broadcastLightSurfaces(newRoom)
+		end
+	end
+end
+
+local function updatePlayerRooms(step: number)
+	for _, plr in pls:GetPlayers() do
+		local cooldown = timeLimit[plr]
+		if not cooldown then continue end
+		if cooldown > 0 then
+			timeLimit[plr] = cooldown - step
+			continue
+		end
+
+		local char = plr.Character
+		if not char or not char:FindFirstChild(plr.Name .. "CharacterBox") then continue end
+		local torso = char:FindFirstChild("Torso")
+		if not torso then continue end
+
+		local pos = torso.Position
+		local moved = (lastPositions[plr] - pos).Magnitude >= MOVE_THRESHOLD
+		lastPositions[plr] = pos
+		if not moved then continue end
+
+		local data = getPlayerData(plr)
+		if not data then continue end
+
+		local oldRoom = data.CurrentRoom
+		local newRoom = findRoom(pos, oldRoom)
+		if newRoom and newRoom ~= oldRoom then
+			data.CurrentRoom = newRoom
+
 			local allConnected = {}
-			for _, v in ipairs(require(vv.PlayerData).CurrentRoom.ConnectedRooms) do
-				table.insert(allConnected, rooms[v])
+			for _, idx in newRoom.ConnectedRooms do
+					table.insert(allConnected, rooms[idx])
 			end
 
-			_binder.tellSomething("UpdateRoom", vv, require(vv.PlayerData).CurrentRoom, allConnected)
-			timeLimit[vv] = 0.2
+			_binder.tellSomething("UpdateRoom", plr, newRoom, allConnected)
+			timeLimit[plr] = ROOM_COOLDOWN
 		end
 	end
+end
+
+local accumulator = 0
+rns.Heartbeat:Connect(function(dt)
+	accumulator += dt
+	if accumulator < CHECK_INTERVAL then return end
+	local step = accumulator
+	accumulator = 0
+
+	updateMovingLightSurfaces()
+	updatePlayerRooms(step)
 end)

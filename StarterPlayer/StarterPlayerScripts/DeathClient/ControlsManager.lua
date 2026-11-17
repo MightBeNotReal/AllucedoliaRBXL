@@ -276,8 +276,8 @@ local function tryResolveDebt()
 	end
 end
 
-rs.RemoteEvents.ActionCheckerBlockRemoved.OnClientEvent:Connect(function(block) tryResolveDebt() end)
-rs.RemoteEvents.ActionCheckerBlockAdded.OnClientEvent:Connect(function(block) tryResolveDebt() end)
+_binder.Subscribe("BlockRemoved", function(identifier) tryResolveDebt() end)
+_binder.Subscribe("BlockAdded", function(identifier) tryResolveDebt() end)
 
 rns.Heartbeat:Connect(function(deltaTime)
 	for _, v in pairs(ManagerItself.CurrentConnects) do

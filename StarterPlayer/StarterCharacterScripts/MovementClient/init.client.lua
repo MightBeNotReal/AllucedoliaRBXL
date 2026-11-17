@@ -734,6 +734,25 @@ local lastOwner = "NONE"
 local lastCameraUpdate = os.clock()
 local RESET_DURATION = 0.3
 
+local DRAG_POS_STRENGTH = 1
+local DRAG_ROT_STRENGTH = 1
+local DRAG_RETURN_SPEED = 10
+local DRAG_MAX_POS = 0.12
+local DRAG_MAX_ROT = 0.05
+local DRAG_RESET_DISTANCE = 3
+
+local VEL_DRAG = 0.012
+local VEL_DRAG_Y = 0.006
+local VEL_DRAG_RESPONSE = 8
+local VEL_DRAG_MAX = 0.45
+local VEL_CAP = 40
+
+local lastRelTorso: CFrame? = nil
+local lastDragHrp = nil
+local dragPos = Vector3.zero
+local dragRot = Vector3.zero
+local velDrag = Vector3.zero
+
 local turn = 0
 
 local exhaustionStage = 0
@@ -744,6 +763,50 @@ local cameraUpdateDebounce = .4
 local function UpdateCamera()
     local step = os.clock() - lastCameraUpdate
     lastCameraUpdate = os.clock()
+
+    if hrp ~= lastDragHrp then
+        lastDragHrp = hrp
+        lastRelTorso = nil
+        dragPos, dragRot, velDrag = Vector3.zero, Vector3.zero, Vector3.zero
+    end
+
+    local torso = char:FindFirstChild("Torso")
+    if torso then
+        local rel = hrp.CFrame:ToObjectSpace(torso.CFrame)
+
+        if lastRelTorso then
+            local deltaLocal = rel.Position - lastRelTorso.Position
+
+            if deltaLocal.Magnitude > DRAG_RESET_DISTANCE then
+                dragPos = Vector3.zero
+                dragRot = Vector3.zero
+            else
+                local axis, angle = (rel.Rotation * lastRelTorso.Rotation:Inverse()):ToAxisAngle()
+
+                dragPos -= hrp.CFrame:VectorToWorldSpace(deltaLocal) * DRAG_POS_STRENGTH
+                dragRot -= hrp.CFrame:VectorToWorldSpace(axis) * angle * DRAG_ROT_STRENGTH
+            end
+        end
+        lastRelTorso = rel
+    else
+        lastRelTorso = nil
+    end
+
+    local ease = 1 - math.exp(-DRAG_RETURN_SPEED * math.min(step, 0.1))
+    dragPos = dragPos:Lerp(Vector3.zero, ease)
+    dragRot = dragRot:Lerp(Vector3.zero, ease)
+
+    if dragPos.Magnitude > DRAG_MAX_POS then dragPos = dragPos.Unit * DRAG_MAX_POS end
+    if dragRot.Magnitude > DRAG_MAX_ROT then dragRot = dragRot.Unit * DRAG_MAX_ROT end
+
+    local vel = hrp.AssemblyLinearVelocity
+    local horiz = Vector3.new(vel.X, 0, vel.Z)
+    if horiz.Magnitude > VEL_CAP then horiz = horiz.Unit * VEL_CAP end
+    local vy = math.clamp(vel.Y, -VEL_CAP, VEL_CAP)
+
+    local velTarget = -(horiz * VEL_DRAG + Vector3.new(0, vy * VEL_DRAG_Y, 0))
+    velDrag = velDrag:Lerp(velTarget, 1 - math.exp(-VEL_DRAG_RESPONSE * math.min(step, 0.1)))
+    if velDrag.Magnitude > VEL_DRAG_MAX then velDrag = velDrag.Unit * VEL_DRAG_MAX end
 
 	nextCameraUpdate += step
 	if nextCameraUpdate >= cameraUpdateDebounce  then
@@ -820,8 +883,11 @@ local function UpdateCamera()
         func2 = Lerp(func2, math.cos(os.clock() * 0.5 * math.random(5, 10)) * (math.random(2, 10) / 200) * step, 0.05 * step)
     end
 
-    camera.CFrame = camera.CFrame *
-        (AnglesXYZ(0, 0, math.rad(func3))
+    local dragLocal = camera.CFrame:VectorToObjectSpace(dragRot)
+
+    camera.CFrame = (camera.CFrame + dragPos + velDrag)
+        * CFrame.Angles(dragLocal.X, dragLocal.Y, dragLocal.Z)
+        * (AnglesXYZ(0, 0, math.rad(func3))
         * AnglesXYZ(math.rad(func4 * step), math.rad(val * step), val2)
         * Angles(0, 0, math.rad(func4 * step * (calcRootMagnitude / 5)))
         * AnglesXYZ(math.rad(func1), math.rad(func2), math.rad(func2 * 10)))

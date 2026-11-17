@@ -3,7 +3,6 @@ local Simulation = {}
 
 local rns = game:GetService("RunService")
 local pls = game:GetService("Players")
-local ts = game:GetService("TweenService")
 local rs = game:GetService("ReplicatedStorage")
 
 local _walkState = require(rs.Handlers.WalkStateHandler)
@@ -14,8 +13,9 @@ local _binder = require(rs.ValueBinder)
 local _animList = require(rs.Animations)
 local _animations = require(rs.VisualEffects.AnimatingModule)
 
-local serverConfig = require(rs.ServerConfig)
 local netHelpers = require(rs.NetworkingHelpers)
+local simState = require(rs.SimState)
+local scheduler = require(rs.ActionScheduler)
 
 local _shake = require(rs.VisualEffects.CameraShake)
 
@@ -29,14 +29,14 @@ local ANIM_SPEED_SMOOTH_RATE = 10
 
 local FORWARD = Vector3.new(0, 0, -1)
 
+local playerSim: { [Player]: any } = {}
+
 local activeCharacters: { [Player]: { hitbox: Part, logic: any, anim: any } } = {}
 
 local characterTurnAnimData = {}
-local lastBackSides = {}
 local activeIdleAnims = {}
 
 local playerInputs: { [Player]: { RBXScriptConnection } } = {}
-local playersHoldingSprint: { [Player]: boolean } = {}
 local roots: { [Player]: BasePart } = {}
 
 local movementRayParams = RaycastParams.new()
@@ -282,14 +282,6 @@ local CROUCH_LOCO = {
 }
 
 local Angles = CFrame.Angles
-
-local function flatYaw(v: Vector3): number
-	return math.atan2(-v.X, -v.Z)
-end
-
-local function wrapPi(a: number): number
-	return (a + math.pi) % (2 * math.pi) - math.pi
-end
 
 local function safeAsin(x: number): number
 	return math.asin(math.clamp(x, -1, 1))
@@ -557,6 +549,9 @@ local function recordHistory(rplayer: Player, t: number, cf: CFrame)
 		h = {}
 		positionHistory[rplayer] = h
 	end
+
+	while #h > 0 and h[#h].t >= t do table.remove(h) end
+
 	table.insert(h, { t = t, cf = cf })
 	while #h > 0 and t - h[1].t > HISTORY_SECONDS do
 		table.remove(h, 1)
@@ -698,7 +693,8 @@ local function startTurnAnim(humanoid: Humanoid, turnAnimData, right: boolean, c
 end
 
 local function backRoll(player, side)
-	if _checker.IsBlockedExceptBatch(player, 2, {"Prone", "OnTheBack"}, false) then return end
+	local exceptions = _checker.Exceptions("Prone", "OnTheBack")
+	if _checker.IsBlockedExceptBatch(player, 2, exceptions, false) then return end
 	if not _checker.HasBlock(player, "Prone") then return end
 
 	if _checker.HasBlock(player, "OnTheBack") then
@@ -709,22 +705,16 @@ local function backRoll(player, side)
 
 		if rns:IsServer() then task.defer(function() _binder.tellSomething("RollingOntoTheBack", player, false) end) end
 
-		local oldSide = lastBackSides[player]
+		local oldSide = playerSim[player].lastBackSide
 		task.defer(function()
 			_animations.new("GetOffBack".. oldSide.. side, hum.Animator, {
 				eventCallback = _animations.AnimationEvents.Stopped,
 				responseCallback = function()
-					task.delay(0.8, function() _checker.RemoveBlock(player, "RollingOntoTheBack") end)
+					_checker.ScheduleBlockRemoval(player, "RollingOntoTheBack", 0.8)
 					_checker.RemoveBlock(player, "OnTheBack")
-
 					_walkState.RemoveAdditionalSpeed(player, "OnTheBack")
-
 					if activeIdleAnims[player] then activeIdleAnims[player]:Stop(0.2) activeIdleAnims[player] = nil end
-					task.delay(0.5, function()
-						player.Character.HumanoidRootPart.Anchored = false
-						Simulation.CharacterOpts[player.Character]["AllowCharacterMovement"] = true
-						Simulation.CharacterOpts[player.Character]["TurningAngle"] = 0.25
-					end)
+					scheduler.schedule(player, "BackRollReenable", 0.5)
 				end,
 				speed = 0.75,
 				priority = Enum.AnimationPriority.Action2,
@@ -752,7 +742,7 @@ local function backRoll(player, side)
 			_animations.new("GetOnBack".. side, hum.Animator, {
 				eventCallback = _animations.AnimationEvents.Stopped,
 				responseCallback = function()
-					task.delay(0.8, function() _checker.RemoveBlock(player, "RollingOntoTheBack") end)
+					_checker.ScheduleBlockRemoval(player, "RollingOntoTheBack", 0.8)
 
 					local idle = _animations.new("OnBackIdle".. side, hum.Animator, {
 						priority = Enum.AnimationPriority.Action,
@@ -766,7 +756,7 @@ local function backRoll(player, side)
 				preserveCFrame = true,
 			}):Play(0.2)
 		end)
-		lastBackSides[player] = side
+		playerSim[player].lastBackSide = side
 	end
 end
 
@@ -781,6 +771,8 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 	local turnAnimData = characterTurnAnimData[character]
 	local torso = character:FindFirstChild("Torso")
 	if not (limbData and animations and opts and legStates and turnAnimData and torso) then return end
+
+	local walkState = _walkState.GetWalkStateData(rplayer)
 
 	local cameraData = rplayer:GetCameraState()
 	local cameraCFrame = cameraData.CFrame
@@ -799,23 +791,16 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 	local targetRight = CFrame.new()
 
 	local yaw = math.atan2(camDirection.X, -camDirection.Z)
-	if _walkState.IsProne(character) and math.abs(yaw) > 0.8 then
+	if walkState.BodyState == "Prone" and math.abs(yaw) > 0.8 then
 		if not _checker.IsBlockedExceptBatch(rplayer, 2, {"Prone", "OnTheBack"}, false) then
 			local side = yaw < 0 and "Left" or "Right"
 			backRoll(rplayer, side)
 		end
 	end
 
-	local blocks = rns:IsClient() and _checker.CurrentBlocks or _checker.CurrentBlocks[rplayer]
-	local allTheBlocks = {}
-	if blocks then
-		for _, v in ipairs(blocks) do allTheBlocks[v.identifier] = v.blockGroup end
-	end
-
-	local aimingRight = allTheBlocks["AimingAnimationRight"]
-	local additionals = false
-	local weaponItem = false
-	local aiming = false
+	local additionals = _checker.HasBlock(rplayer, "AddFlashEnabled")
+	local weaponItem = _checker.HasBlockOfGroup(rplayer, "Weapon")
+	local aiming = _checker.HasBlock(rplayer, "AimingGun")
 
 	local lastLimbCFrames = animations["LastLimbCFrames"]
 	local sampleTime = time()
@@ -837,21 +822,9 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 	end
 
 	local originalTransformR = limbData["RShoulder"].origC0
+	local aimingRight = _checker.HasBlock(rplayer, "AimingAnimationRight")
 	if aimingRight then
-		allTheBlocks["AimingAnimationRight"] = nil
-
-		for i, v in pairs(allTheBlocks) do
-			if i == "AimingGun" then aiming = true end
-
-			if v == "Weapon" then
-				weaponItem = true
-				allTheBlocks[i] = nil
-			end
-
-			if aiming and weaponItem then break end
-		end
-
-		local proneFactor = allTheBlocks["Prone"] and weaponItem and 90 or 0
+		local proneFactor = walkState.BodyState == "Prone" and weaponItem and 90 or 0
 		local rotation
 		if weaponItem and not aiming then
 			if proneFactor ~= 0 then
@@ -872,19 +845,9 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 
 	local originalTransformL = limbData["LShoulder"].origC0
 
-	local aimingLeft = allTheBlocks["AimingAnimationLeft"]
-	if aimingLeft and not allTheBlocks["RadioAdditional"] then
-		allTheBlocks["AimingAnimationLeft"] = nil
-
-		for i, _ in pairs(allTheBlocks) do
-			if i == "AddFlashEnabled" then
-				additionals = true
-				allTheBlocks[i] = nil
-			end
-			if additionals then break end
-		end
-
-		local proneFactor = allTheBlocks["Prone"] and weaponItem and -85 or 0
+	local aimingLeft = _checker.HasBlock(rplayer, "AimingAnimationLeft")
+	if aimingLeft and not _checker.HasBlock(rplayer, "RadioAdditional") then
+		local proneFactor = walkState.BodyState == "Prone" and weaponItem and -85 or 0
 		local rotation
 		if weaponItem and not aiming and not additionals then
 			if proneFactor ~= 0 then
@@ -907,10 +870,10 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 	local neckC0 = neckData.lastC0
 	if opts["AllowHeadRotation"] then
 		local proneFactor =
-			allTheBlocks["Prone"]
+			walkState.BodyState == "Prone"
 			and weaponItem
 			and aiming
-			and allTheBlocks["ShoulderAimIntent"]
+			and _checker.HasBlock(rplayer, "ShoulderAimIntent")
 			and -90
 			or 0
 
@@ -935,7 +898,7 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 	limbData["LShoulder"].lastC0 = lastLShoulderTrans:Lerp(targetLeft, lerpAlpha)
 	limbData["RShoulder"].lastC0 = lastRShoulderTrans:Lerp(targetRight, lerpAlpha)
 
-	local moveDirection = humanoid.MoveDirection
+	local moveDirection = walkState.MoveModLastVec
 
 	local targetCf = hrp.CFrame
 
@@ -962,7 +925,7 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 
 		local hipTargetAngle = 0
 
-		if allTheBlocks["BodyAim"] then
+		if _checker.HasBlock(rplayer, "BodyAim") then
 			local angleFactor = math.clamp(angle / math.rad(70), 0.5, 3)
 			local rotAlpha = math.clamp(dt * TURN_BASE_RATE * angleFactor, 0, 1)
 			lerpHRPRotation(hrp, targetCf, rotAlpha)
@@ -1017,9 +980,9 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 		local turnSpeed = math.clamp(angle / math.rad(45), 0.5, 2)
 		local turnTrack: AnimationTrack? = turnAnimData.LatestTurnTrack
 
-		if angle > opts["AnimationTurningAngle"] and not allTheBlocks["Prone"] then
+		if angle > opts["AnimationTurningAngle"] and walkState.BodyState == "Prone" then
 			local right = hrpLook:Cross(camLook).Y < 0
-			local crouching = allTheBlocks["Crouching"] ~= nil
+			local crouching = walkState.BodyState == "Crouching"
 
 			if not turnTrack then
 				startTurnAnim(humanoid, turnAnimData, right, crouching, turnSpeed)
@@ -1137,7 +1100,7 @@ local function stepAnimations(player: Player, character: Model)
 	local tag = bodyState == "Crouched" and "C_" or (bodyState == "Prone" and "P_" or "")
 
 	local now = time()
-	local moveVector = hum.MoveDirection
+	local moveVector = walkData.MoveModLastVec
 	local walkSpeed = hum.WalkSpeed
 
 	if moveVector.Magnitude >= 0.9 then
@@ -1230,43 +1193,56 @@ local function stepAnimations(player: Player, character: Model)
 end
 
 local function newSpeedTweener(player: Player, id: string)
-	local value = 0
-	local target = 0
-	local ratePerSecond = 0
+	local function current(): number
+		local t = _walkState.SpeedDebuffs[player]
+		return t and t[id] or 0
+	end
+
+	local function apply(v: number)
+		if v == 0 then
+			_walkState.RemoveAdditionalSpeed(player, id)
+		else
+			_walkState.ChangeAdditionalSpeed(player, id, v)
+		end
+	end
 
 	local tweener = {}
 
-	local function apply()
-		if value == 0 then
-			_walkState.RemoveAdditionalSpeed(player, id)
-		else
-			_walkState.ChangeAdditionalSpeed(player, id, value)
-		end
-	end
-
 	function tweener.To(newTarget: number, duration: number, startFrom: number?)
-		if startFrom == nil and newTarget == target then return end
-		target = newTarget
+		local d = _walkState.GetWalkStateData(player)
+		if not d then return end
 
+		local target = d.TweenTargets[id] or 0
+		if startFrom == nil and newTarget == target then return end
+
+		d.TweenTargets[id] = newTarget
+
+		local value = current()
 		if startFrom ~= nil then
 			value = startFrom
-			apply()
+			apply(value)
 		end
 
-		ratePerSecond = math.abs(target - value) / math.max(duration, 1e-3)
+		d.TweenRates[id] = math.abs(newTarget - value) / math.max(duration, 1e-3)
 	end
 
 	function tweener.Step(dt: number)
+		local d = _walkState.GetWalkStateData(player)
+		if not d then return end
+
+		local target = d.TweenTargets[id]
+		if target == nil then return end
+
+		local value = current()
 		if value == target then return end
 
-		local step = ratePerSecond * dt
+		local step = (d.TweenRates[id] or 0) * dt
 		if math.abs(target - value) <= step then
 			value = target
 		else
 			value += math.sign(target - value) * step
 		end
-
-		apply()
+		apply(value)
 	end
 
 	function tweener.Destroy() end
@@ -1274,16 +1250,37 @@ local function newSpeedTweener(player: Player, id: string)
 	return tweener
 end
 
-local function cancelTask(thread: thread?)
-	if thread then pcall(task.cancel, thread) end
-end
+scheduler.register("BackRollReenable", function(player)
+	local char = player.Character
+	if not char then return end
+	char.HumanoidRootPart.Anchored = false
 
-local unragdollConnects = {}
-local currentlyVulnerableToRagdoll = {}
+	local opts = Simulation.CharacterOpts[char]
+	if opts then
+		opts.AllowCharacterMovement = true
+		opts.TurningAngle = 0.25
+	end
+end)
 
-local function finishUnragdoll(player: Player, character: Model)
-	task.wait(0.25)
-	if not character.Parent or player.Character ~= character then return end
+scheduler.register("PanicFallReenable", function(player)
+	local opts = player.Character and Simulation.CharacterOpts[player.Character]
+	if opts then
+		opts.AllowCharacterMovement = true
+		opts.TurningAngle = 0.25
+		opts.AnimationTurningAngle = 999
+	end
+end)
+
+scheduler.register("StartUnragdollWatch", function(player)
+	local ps = playerSim[player]
+	if not ps or ps.unragdollWatch then return end
+	ps.unragdollWatch = true
+	ps.unragdollStart = nil
+end)
+
+scheduler.register("FinishUnragdoll", function(player)
+	local character = player.Character
+	if not character or not character.Parent then return end
 
 	local torso = character:FindFirstChild("Torso")
 	local hrp = character:FindFirstChild("HumanoidRootPart")
@@ -1319,50 +1316,19 @@ local function finishUnragdoll(player: Player, character: Model)
 	end
 
 	_checker.AddBlock(player, "GettingUpFromRagdoll", 4, "Movement", true)
-	task.delay(1.4, function()
-		_checker.RemoveBlock(player, "GettingUpFromRagdoll")
-	end)
-end
+	_checker.ScheduleBlockRemoval(player, "GettingUpFromRagdoll", 1.4)
+end)
 
-local function unragdoll(player: Player)
-	if unragdollConnects[player] then return end
+scheduler.register("FreefallRagdoll", function(player)
+	local character, ps = player.Character, playerSim[player]
+	if not character or not ps then return end
 
-	local character = player.Character
-	if not character then return end
+	_walkState.Ragdoll(player, character, 0,
+		Vector3.new(safeRandom(character, -100, 100), -100, safeRandom(character, -100, 100)))
 
-	local unragdollStart
-	local connection
-
-	connection = rns:BindToSimulation(function()
-		local torso = character:FindFirstChild("Torso")
-		if not torso or not character.Parent then
-			connection:Disconnect()
-			unragdollConnects[player] = nil
-			return
-		end
-
-		movementRayParams.FilterDescendantsInstances = {workspace.DroppedItems, workspace.WeaponEffects, workspace.ActiveWeapons, character}
-
-		local raycast = workspace:Spherecast(torso.Position, 0.5, Vector3.new(0, -50, 0), movementRayParams)
-		if not raycast then return end
-
-		local distance = (raycast.Position - torso.Position).Magnitude
-		if distance < 1 then
-			if not unragdollStart then unragdollStart = time() end
-			if time() > unragdollStart + 0.2 then
-				connection:Disconnect()
-				unragdollConnects[player] = nil
-
-				_walkState.Unragdoll(player, 0.2)
-				task.spawn(finishUnragdoll, player, character)
-			end
-		else
-			unragdollStart = nil
-		end
-	end, Enum.StepFrequency.Hz60, 1500)
-
-	unragdollConnects[player] = connection
-end
+	ps.floorWatch = true
+	ps.floorStart = nil
+end)
 
 local function movementRagdoll(player: Player, ragdollTime: number, unragdollAfter: number, range: number)
 	local character = player.Character
@@ -1372,8 +1338,6 @@ local function movementRagdoll(player: Player, ragdollTime: number, unragdollAft
 	local pushForce = assumedPos.LookVector * range * 50
 
 	local fallPoint = assumedPos.Position + assumedPos.LookVector * range
-	currentlyVulnerableToRagdoll[player] = fallPoint
-
 	movementRayParams.FilterDescendantsInstances = {workspace.DroppedItems, workspace.WeaponEffects, workspace.ActiveWeapons, character}
 
 	local ragdolled = false
@@ -1385,26 +1349,53 @@ local function movementRagdoll(player: Player, ragdollTime: number, unragdollAft
 		ragdolled = true
 	end
 
-	if not ragdolled then
-		currentlyVulnerableToRagdoll[player] = nil
-		return
-	end
+	if not ragdolled then return end
 
 	_walkState.Ragdoll(player, character, ragdollTime, pushForce)
-	task.delay(unragdollAfter, unragdoll, player)
+	scheduler.schedule(player, "StartUnragdollWatch", unragdollAfter)
+end
+
+local function movementIgnore(player: Player): string
+	local playerData = player:FindFirstChild("PlayerData")
+	local item = playerData and require(playerData).CurrentItem
+	if item and item ~= "NONE" then return item.Name .. "Equipped" end
+	return ""
+end
+
+local function canStartSprint(player: Player, additionalCheckToIgnore: string): boolean
+	local exceptions = _checker.Exceptions(additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional")
+	if _checker.IsBlockedExceptBatch(player, 3, exceptions, false) then return false end
+
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not hrp then return false end
+
+	local moveDirection = humanoid.MoveDirection
+	return moveDirection.Magnitude > 0 and moveDirection:Dot(hrp.CFrame.LookVector) >= 0.7
+end
+
+local function retrySprint(player: Player, ps)
+	if not ps.holdingSprint then return end
+
+	local walkData = _walkState.GetWalkStateData(player)
+	if not walkData or walkData.IsRunning then return end
+
+	if not canStartSprint(player, movementIgnore(player)) then return end
+	_walkState.UpdateRunningState(player)
 end
 
 local actions = {
 	["CROUCH"] = function(player, state, additionalCheckToIgnore)
 		if _walkState.IsProne(player) then
-			if _checker.IsBlockedExceptBatch(player, 3,
-				{additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional"}) then return end
+			local exceptions = _checker.Exceptions(additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional")
+			if _checker.IsBlockedExceptBatch(player, 3, exceptions) then return end
 
 			Simulation.CharacterOpts[player.Character]["TurningAngle"] = 0.37
 			Simulation.CharacterOpts[player.Character]["AnimationTurningAngle"] = 1.4
 		else
-			if _checker.IsBlockedExceptBatch(player, 3,
-				{"Running", additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional", "AimingGun"}) then return end
+			local exceptions = _checker.Exceptions("Running", additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional", "AimingGun")
+			if _checker.IsBlockedExceptBatch(player, 3, exceptions) then return end
 		end
 
 		_binder.tellSomethingPredicted("InputHandled", player, 0, "CROUCH", "CROUCH")
@@ -1432,7 +1423,9 @@ local actions = {
 	end,
 	["PRONE"] = function(player, state, additionalCheckToIgnore)
 		if _checker.HasBlock(player, "RecentlyCrouched") then return end
-		if _checker.IsBlockedExceptBatch(player, 3, {"Prone", additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional"}) then return end
+
+		local exceptions = _checker.Exceptions("Prone", additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional")
+		if _checker.IsBlockedExceptBatch(player, 3, exceptions) then return end
 
 		_binder.tellSomethingPredicted("InputHandled", player, 0, "PRONE", "PRONE")
 		if _walkState.IsCrouching(player) then
@@ -1454,13 +1447,11 @@ local actions = {
 		end
 	end,
 	["SPRINT"] = function(player, state, additionalCheckToIgnore)
-		playersHoldingSprint[player] = state
-		if playersHoldingSprint[player] then
-            if _checker.IsBlockedExceptBatch(player, 3, {additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional"}, false) then return end
-			local humanoid = player.Character.Humanoid
+		local ps = playerSim[player]
+		if ps then ps.holdingSprint = state end
 
-			if humanoid.MoveDirection.Magnitude <= 0 or
-				humanoid.MoveDirection:Dot(player.Character.HumanoidRootPart.CFrame.LookVector) < 0.7 then return end
+		if state then
+			if not canStartSprint(player, additionalCheckToIgnore) then return end
 
 			_binder.tellSomethingPredicted("InputHandled", player, 0, "SPRINT", "SPRINT")
 			_walkState.UpdateRunningState(player)
@@ -1476,7 +1467,8 @@ local actions = {
 
 		local playerData = require(player.PlayerData)
 		if _checker.HasBlock(player, "Prone") then
-			if _checker.IsBlockedExceptBatch(player, 3, {"Prone", additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional"}, false) then return end
+			local exceptions = _checker.Exceptions("Prone", additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional")
+			if _checker.IsBlockedExceptBatch(player, 3, exceptions, false) then return end
 			local humanoid = player.Character.Humanoid
 
 			_binder.tellSomethingPredicted("InputHandled", player, 0, "PANIC", "PANIC")
@@ -1502,9 +1494,8 @@ local actions = {
 					_checker.RemoveBlock(player, "GettingUp")
 
 					_checker.AddBlock(player, "RecentlyProned", 3, "Movement", false)
-					task.delay(1.2, function()
-						_checker.RemoveBlock(player, "RecentlyProned")
-					end)
+					_checker.ScheduleBlockRemoval(player, "RecentlyProned", 1.2)
+
 					Simulation.CharacterOpts[player.Character]["AllowCharacterMovement"] = true
 					Simulation.CharacterOpts[player.Character]["TurningAngle"] = 0.37
 					Simulation.CharacterOpts[player.Character]["AnimationTurningAngle"] = 1.4
@@ -1551,15 +1542,8 @@ local actions = {
 					_checker.RemoveBlock(player, "PanicFalling")
 
 					_checker.AddBlock(player, "RecentlyProned", 3, "Movement", false)
-					task.delay(0.95, function()
-						_checker.RemoveBlock(player, "RecentlyProned")
-					end)
-
-					task.delay(0.4, function()
-						Simulation.CharacterOpts[player.Character]["AllowCharacterMovement"] = true
-						Simulation.CharacterOpts[player.Character]["TurningAngle"] = 0.25
-						Simulation.CharacterOpts[player.Character]["AnimationTurningAngle"] = 999
-					end)
+					_checker.ScheduleBlockRemoval(player, "RecentlyProned", 0.95)
+					scheduler.schedule(player, "PanicFallReenable", 0.4)
 				end,
 				priority = Enum.AnimationPriority.Action2,
 				speed = speed,
@@ -1586,6 +1570,23 @@ local actions = {
 
 local function track(player: Player)
     scuffTimeLimits[player] = time()
+
+	local ps = {
+		Scheduled = {},
+		unragdollWatch = false,
+		floorWatch = false,
+		sprinting = false
+	}
+	playerSim[player] = ps
+
+	if simState.Enabled then
+		ps.SimHandle = simState.track(ps, {
+			fields = { "lastBackSide", "unragdollWatch", "unragdollStart", "floorWatch", "floorStart", "sprinting" },
+		})
+	end
+
+	scheduler.removeOwner(player)
+
 	task.spawn(function()
 		repeat task.wait() until player:FindFirstChild("PlayerData") or not player.Parent
 		if not player.Parent then return end
@@ -1603,13 +1604,7 @@ local function track(player: Player)
 			table.insert(connections, v.StateChanged:Connect(function(state)
 				local handler = actions[v.Name]
 				if not handler then return end
-
-				local additionalCheckToIgnore = ""
-				local item = require(player.PlayerData).CurrentItem
-				if item ~= "NONE" then
-					additionalCheckToIgnore = item.Name.. "Equipped"
-				end
-				handler(player, state, additionalCheckToIgnore)
+				handler(player, state, movementIgnore(player))
 			end))
 		end
 	end)
@@ -1688,6 +1683,26 @@ local function track(player: Player)
 			playerToPlayerHitbox.Parent = character
 		end
 
+		local simHandles = {}
+		if simState.Enabled then
+			local limbData, legStates = Simulation.CharacterLimbData[character], Simulation.CharacterLegStates[character]
+
+			table.insert(simHandles, simState.track(characterTurnAnimData[character], {
+				fields = { "CurrentAngle", "LastFoot", "LastMoveTime", "LocoDir",
+					"StrafeDir", "RunAnimStand", "RunAnimCrouch", "LastAnimTime" },
+			}))
+			table.insert(simHandles, simState.track(Simulation.CharacterOpts[character], {
+				fields = { "AllowHeadRotation", "AllowCharacterMovement", "TurningAngle", "AnimationTurningAngle" },
+			}))
+
+			for _, name in { "Neck", "LShoulder", "RShoulder", "LHip", "RHip" } do
+				table.insert(simHandles, simState.track(limbData[name], { fields = { "lastC0" } }))
+			end
+			for _, side in { "Left", "Right" } do
+				table.insert(simHandles, simState.track(legStates[side], { fields = { "rot", "offset" } }))
+			end
+		end
+
 		if rns:IsClient() then
 			rns:SetPredictionMode(playerToPlayerHitbox, Enum.PredictionMode.On)
 			rns:SetPredictionMode(hum, Enum.PredictionMode.On)
@@ -1727,101 +1742,97 @@ local function track(player: Player)
 		local rapidTurnTweener = newSpeedTweener(player, "RapidTurn")
 		local fellDownTweener = newSpeedTweener(player, "FellDown")
 
-		local lastDir = 0
-		local lastMoveDirection = Vector3.zero
-
 		updateMovementModifiers = function(dt: number)
 			local moveDirection = hum.MoveDirection
 
-			if moveDirection ~= lastMoveDirection then
-				lastMoveDirection = moveDirection
+			local walkData = _walkState.GetWalkStateData(player)
+			if not walkData then return end
 
-				local walkData = _walkState.GetWalkStateData(player)
-				if walkData then
-					local localMove = hrp.CFrame:VectorToObjectSpace(moveDirection)
+			if moveDirection ~= walkData.MoveModLastVec then
+				walkData.MoveModLastVec = moveDirection
 
-					local movingAlongZ = false
-					local backwards = false
+				local localMove = hrp.CFrame:VectorToObjectSpace(moveDirection)
 
-					if localMove.Z > 0.1 then
-						_walkState.RemoveAdditionalSpeed(player, "RecentlyRunVaulted")
+				local movingAlongZ = false
+				local backwards = false
 
-						movingAlongZ = true
-						backwards = true
+				if localMove.Z > 0.1 then
+					_walkState.RemoveAdditionalSpeed(player, "RecentlyRunVaulted")
 
-						local debuff = -5
-						if walkData.BodyState == "Crouched" then
-							debuff = -2.5
-						elseif walkData.BodyState == "Prone" then
-							debuff = -3
-						end
+					movingAlongZ = true
+					backwards = true
 
-						backwardsTweener.To(debuff, 1.2)
-					else
-						if localMove.Z < -0.1 then movingAlongZ = true end
-
-						backwardsTweener.To(0, 2.4)
+					local debuff = -5
+					if walkData.BodyState == "Crouched" then
+						debuff = -2.5
+					elseif walkData.BodyState == "Prone" then
+						debuff = -3
 					end
 
-					local sideDebuff = -6
-					if walkData.BodyState == "Standing" then
-						if backwards then sideDebuff = -2 end
-					elseif walkData.BodyState == "Crouched" then
-						sideDebuff = -2.5
-					else
-						sideDebuff = -3
-					end
+					backwardsTweener.To(debuff, 0.6)
+				else
+					if localMove.Z < -0.1 then movingAlongZ = true end
 
-					local sideDir = moveDirection:Dot(hrp.CFrame.RightVector)
-					if sideDir > 0.1 or sideDir < -0.1 then
-						if walkData.BodyState == "Prone" and movingAlongZ then
-							_walkState.ChangeAdditionalSpeed(player, "CantDiagonalProne", -10)
-						else _walkState.RemoveAdditionalSpeed(player, "CantDiagonalProne") end
+					backwardsTweener.To(0, 0.9)
+				end
 
-						_walkState.RemoveAdditionalSpeed(player, "RecentlyRunVaulted")
+				local sideDebuff = -6
+				if walkData.BodyState == "Standing" then
+					if backwards then sideDebuff = -2 end
+				elseif walkData.BodyState == "Crouched" then
+					sideDebuff = -2.5
+				else
+					sideDebuff = -3
+				end
 
-						sideTweener.To(sideDebuff, 0.65)
-					else
-						_walkState.RemoveAdditionalSpeed(player, "CantDiagonalProne")
+				local sideDir = moveDirection:Dot(hrp.CFrame.RightVector)
+				if sideDir > 0.1 or sideDir < -0.1 then
+					if walkData.BodyState == "Prone" and movingAlongZ then
+						_walkState.ChangeAdditionalSpeed(player, "CantDiagonalProne", -10)
+					else _walkState.RemoveAdditionalSpeed(player, "CantDiagonalProne") end
 
-						sideTweener.To(0, 1.2)
-					end
+					_walkState.RemoveAdditionalSpeed(player, "RecentlyRunVaulted")
 
-					local dir = moveDirection:Dot(hrp.CFrame.LookVector)
-					local diff = lastDir - dir
+					sideTweener.To(sideDebuff, 0.45)
+				else
+					_walkState.RemoveAdditionalSpeed(player, "CantDiagonalProne")
 
-					lastDir = dir
-					if math.abs(diff) > 0.06 then
-						_walkState.RemoveAdditionalSpeed(player, "RecentlyRunVaulted")
+					sideTweener.To(0, 0.9)
+				end
 
-						local change = math.clamp(60 / hum.WalkSpeed, 2, 4)
+				local dir = moveDirection:Dot(hrp.CFrame.LookVector)
+				local diff = walkData.MoveModLastDir - dir
 
-						rapidTurnTweener.To(0, change / 2, -change)
+				walkData.MoveModLastDir = dir
+				if math.abs(diff) > 0.06 then
+					_walkState.RemoveAdditionalSpeed(player, "RecentlyRunVaulted")
 
-						if time() >= (scuffTimeLimits[player] or 0) then
-							-- TODO predict this too one day
-							if rns:IsServer() then
-								task.defer(function()
-									local loudnessMultiplier = 1
+					local change = math.clamp(60 / hum.WalkSpeed, 2, 4)
+					rapidTurnTweener.To(0, change / 2, -change)
 
-									if walkData.BodyState == "Crouched" then
-										loudnessMultiplier = 0.4
-									elseif walkData.BodyState == "Prone" then
-										loudnessMultiplier = 0.25
-									end
+					if time() >= (scuffTimeLimits[player] or 0) then
+						-- TODO predict this too one day
+						if rns:IsServer() then
+							task.defer(function()
+								local loudnessMultiplier = 1
 
-									local material = scuffsByMaterial[hum.FloorMaterial.Name]
-									if material then
-										_audio.playOnce(rs.Sounds.Movement.FootstepScuffs, material.. "Scuff", character.HumanoidRootPart, 0.12 * loudnessMultiplier)
-									end
-									_audio.playOnce(rs.Sounds.Movement, "RapidTurn", character.HumanoidRootPart, 0.27 * loudnessMultiplier)
-									_audio.playOnce(rs.Sounds.Movement, "EquipmentMovement", character.HumanoidRootPart, 0.13 * loudnessMultiplier)
+								if walkData.BodyState == "Crouched" then
+									loudnessMultiplier = 0.4
+								elseif walkData.BodyState == "Prone" then
+									loudnessMultiplier = 0.25
+								end
 
-									playItemHandlingSound(player, character.Torso, 0.35)
+								local material = scuffsByMaterial[hum.FloorMaterial.Name]
+								if material then
+									_audio.playOnce(rs.Sounds.Movement.FootstepScuffs, material.. "Scuff", character.HumanoidRootPart, 0.12 * loudnessMultiplier)
+								end
+								_audio.playOnce(rs.Sounds.Movement, "RapidTurn", character.HumanoidRootPart, 0.27 * loudnessMultiplier)
+								_audio.playOnce(rs.Sounds.Movement, "EquipmentMovement", character.HumanoidRootPart, 0.13 * loudnessMultiplier)
 
-									scuffTimeLimits[player] = time() + 0.4
-								end)
-							end
+								playItemHandlingSound(player, character.Torso, 0.35)
+
+								scuffTimeLimits[player] = time() + 0.4
+							end)
 						end
 					end
 				end
@@ -1834,62 +1845,14 @@ local function track(player: Player)
 		end
 
 		local lastPosition = hrp.Position
-		local lastFreeFallCF = hrp.CFrame
-
-		local ragdollTask: thread? = nil
-		local freeFallLimitTask: thread? = nil
-		local floorConnect: RBXScriptConnection? = nil
-
-		local floorParams = RaycastParams.new()
-		floorParams.RespectCanCollide = true
-		floorParams.FilterDescendantsInstances = {character}
-		floorParams.FilterType = Enum.RaycastFilterType.Exclude
 
 		local stateChangedConnect = hum.StateChanged:Connect(function(old, new)
 			if new == Enum.HumanoidStateType.Freefall then
-				lastFreeFallCF = hrp.CFrame
-
-				ragdollTask = task.spawn(function()
-					task.wait(0.8)
-
-					_walkState.Ragdoll(player, character, 0, Vector3.new(safeRandom(character, -100, 100), -100, safeRandom(character, -100, 100)))
-
-					if floorConnect then floorConnect:Disconnect() end
-
-					local checkStart
-					floorConnect = rns.Heartbeat:Connect(function()
-						local torso = character:FindFirstChild("Torso")
-						if not torso then return end
-
-						local raycast = workspace:Raycast(torso.Position, hrp.CFrame.UpVector * -5, floorParams)
-						if not raycast then return end
-
-						if (raycast.Position - torso.Position).Magnitude < 0.7 then
-							if not checkStart then checkStart = time() end
-							if time() > checkStart + 0.4 then
-								_walkState.Unragdoll(player, 0.2)
-								if floorConnect then
-									floorConnect:Disconnect()
-									floorConnect = nil
-								end
-							end
-						else
-							checkStart = nil
-						end
-					end)
-				end)
-
-				freeFallLimitTask = task.spawn(function()
-					task.wait(serverConfig.FreeFallTimeLimit)
-					character:PivotTo(lastFreeFallCF)
-				end)
+				scheduler.schedule(player, "FreefallRagdoll", 0.8)
 			end
 
 			if old == Enum.HumanoidStateType.Freefall then
-				cancelTask(freeFallLimitTask)
-				cancelTask(ragdollTask)
-				freeFallLimitTask = nil
-				ragdollTask = nil
+				scheduler.cancel(player, "FreefallRagdoll")
 
 				if _checker.HasBlock(player, "RAGDOLLED") then _walkState.Unragdoll(player, 0.4) end
 
@@ -1920,12 +1883,14 @@ local function track(player: Player)
 		end)
 
 		local cleanedUp = false
-		local charDestroyal: RBXScriptConnection? = nil
-		local theInevitable: RBXScriptConnection? = nil
+		local charDestroyal = nil
+		local theInevitable = nil
 
 		local function cleanup()
 			if cleanedUp then return end
 			cleanedUp = true
+
+			for _, h in simHandles do simState.untrack(h) end
 
 			local entry = activeCharacters[player]
 			if entry and entry.hitbox == playerToPlayerHitbox then
@@ -1965,9 +1930,9 @@ local function track(player: Player)
 			if charDestroyal then charDestroyal:Disconnect() end
 			if theInevitable then theInevitable:Disconnect() end
 
-			cancelTask(ragdollTask)
-			cancelTask(freeFallLimitTask)
-			if floorConnect then floorConnect:Disconnect() end
+			scheduler.cancel(player, "FreefallRagdoll")
+			ps.floorWatch = false
+			ps.floorStart = nil
 
 			backwardsTweener.Destroy()
 			sideTweener.Destroy()
@@ -1983,8 +1948,74 @@ local function track(player: Player)
 	player.CharacterAdded:Connect(onCharacter)
 end
 
+local floorParams = RaycastParams.new()
+floorParams.RespectCanCollide = true
+floorParams.FilterType = Enum.RaycastFilterType.Exclude
+
 function Simulation.Initialize()
+	rns:BindToSimulation(function() simState.beginFrame() end, Enum.StepFrequency.Hz60)
+	scheduler.start()
+
 	_walkState.Initialize()
+
+	local function stepUnragdollWatch(player, ps)
+		local character = player.Character
+		local torso = character and character:FindFirstChild("Torso")
+		if not torso or not character.Parent then
+			ps.unragdollWatch, ps.unragdollStart = false, nil
+			return
+		end
+
+		movementRayParams.FilterDescendantsInstances = {workspace.DroppedItems, workspace.WeaponEffects, workspace.ActiveWeapons, character}
+		local raycast = workspace:Spherecast(torso.Position, 0.5, Vector3.new(0, -50, 0), movementRayParams)
+		if not raycast then return end
+
+		if (raycast.Position - torso.Position).Magnitude < 1 then
+			local now = time()
+			if not ps.unragdollStart then ps.unragdollStart = now end
+			if now > ps.unragdollStart + 0.2 then
+				ps.unragdollWatch, ps.unragdollStart = false, nil
+				_walkState.Unragdoll(player, 0.2)
+				scheduler.schedule(player, "FinishUnragdoll", 0.25)
+			end
+		else
+			ps.unragdollStart = nil
+		end
+	end
+
+	local function stepFloorWatch(player, ps)
+		local character = player.Character
+		local torso = character and character:FindFirstChild("Torso")
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if not torso or not hrp then return end
+
+		floorParams.FilterDescendantsInstances = {character}
+		local raycast = workspace:Raycast(torso.Position, hrp.CFrame.UpVector * -5, floorParams)
+		if not raycast then return end
+
+		if (raycast.Position - torso.Position).Magnitude < 0.7 then
+			local now = time()
+			if not ps.floorStart then ps.floorStart = now end
+			if now > ps.floorStart + 0.4 then
+				ps.floorWatch, ps.floorStart = false, nil
+				_walkState.Unragdoll(player, 0.2)
+			end
+		else
+			ps.floorStart = nil
+		end
+	end
+
+	rns:BindToSimulation(function()
+		for player, ps in pairs(playerSim) do retrySprint(player, ps) end
+	end, Enum.StepFrequency.Hz60, 2500)
+
+	rns:BindToSimulation(function()
+		for player, ps in pairs(playerSim) do
+			if not _checker.HasBlock(player, "RAGDOLLED") then continue end
+			if ps.unragdollWatch then stepUnragdollWatch(player, ps) end
+			if ps.floorWatch then stepFloorWatch(player, ps) end
+		end
+	end, Enum.StepFrequency.Hz60, 1500)
 
 	for _, p in pls:GetPlayers() do track(p) end
 	pls.PlayerAdded:Connect(track)
@@ -1997,13 +2028,13 @@ function Simulation.Initialize()
 		end
 		playerInputs[p] = nil
 
-		local ragdollWatch = unragdollConnects[p]
-		if ragdollWatch then ragdollWatch:Disconnect() end
-		unragdollConnects[p] = nil
+		local ps = playerSim[p]
+		if ps then simState.untrack(ps.SimHandle) end
+		playerSim[p] = nil
+
+		scheduler.removeOwner(p)
 
         positionHistory[p] = nil
-		playersHoldingSprint[p] = nil
-		currentlyVulnerableToRagdoll[p] = nil
         scuffTimeLimits[p] = nil
 	end)
 

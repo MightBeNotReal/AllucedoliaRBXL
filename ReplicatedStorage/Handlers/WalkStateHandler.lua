@@ -9,6 +9,7 @@ local _checker = require(rs.ActionChecker)
 local _audio = require(rs.AudioHandler)
 
 local valueBinder = require(rs.ValueBinder)
+local simState = require(rs.SimState)
 
 export type WalkStateData = {
     Player: Player,
@@ -26,11 +27,25 @@ export type WalkStateData = {
 
     RunningDebounce: number,
 
-    AdRushRNSConnection: RBXScriptConnection,
-    RunningConnection: RBXScriptConnection,
-    RunDebConnection: RBXScriptConnection,
+    runStart: number,
+    runDuration: number,
+    targetRunSpeed: number,
+    CurrentState: number?,
+    lastMoveDir: Vector3?,
+    MoveCarryUntil: number?,
 
-    WalkSpeedTween: Tween,
+    TimedSpeeds: { [string]: number },
+    RagdollAt: number?,
+    UnragdollAt: number?,
+    GetupStart: number?,
+    GetupTransforms: { [Instance]: CFrame }?,
+
+    TweenTargets: { [string]: number },
+    TweenRates: { [string]: number },
+    MoveModLastDir: number,
+    MoveModLastVec: Vector3,
+
+    SimHandle: any,
 }
 
 local Manager = {}
@@ -137,12 +152,7 @@ end
 
 Manager.AddDebounce = function(character: Model, debounce: number): ()
     local data = Manager.GetWalkStateData(character)
-
     data.RunningDebounce += debounce
-    if data.RunDebConnection then data.RunDebConnection:Disconnect() end
-    data.RunDebConnection = rns.Heartbeat:Connect(function(deltaTime)
-        if data.RunningDebounce > 0 then data.RunningDebounce -= deltaTime end
-    end)
 end
 
 Manager.GetStaminaRegen = function(character: Model): number
@@ -209,24 +219,53 @@ Manager.newStateData = function(player: Player, rawWalkSpeed: number): WalkState
 
         RunningDebounce = 0,
 
-        AdRushRNSConnection = nil,
-        RunningConnection = nil,
-        RunDebConnection = nil,
-
         runStart = 0,
         runDuration = 1,
         targetRunSpeed = rawWalkSpeed or 16,
 
         TimedSpeeds = {},
 
-        WalkSpeedTween = nil,
-        TweenData = {},
+        TweenTargets = {},
+        TweenRates = {},
+        MoveModLastDir = 0,
+        MoveModLastVec = Vector3.zero,
     }, Manager)
 
     require(player.PlayerData).WalkStateData = self
 
+    if simState.Enabled then
+        self.SimHandle = simState.track(self, {
+            fields = {
+                "IsRunning", "CurrentState", "BodyState",
+                "RawWalkSpeed", "TargetWalkSpeed",
+                "MoveModLastDir", "MoveModLastVec",
+                "runStart", "runDuration", "targetRunSpeed",
+                "HardDamage", "AdrenalineRush", "RunningDebounce",
+                "lastMoveDir", "MoveCarryUntil",
+                "RagdollAt", "UnragdollAt", "GetupStart",
+                {
+                    key = "Stamina",
+                    get = function() return require(player.PlayerData).Stamina end,
+                    set = function(v) require(player.PlayerData).Stamina = v end,
+                },
+            },
+            maps = {
+                "TimedSpeeds",
+                "GetupTransforms",
+                "TweenTargets",
+                "TweenRates",
+                {
+                    key = "SpeedDebuffs",
+                    get = function() return Manager.SpeedDebuffs[player] end,
+                    set = function(v) Manager.SpeedDebuffs[player] = v end,
+                },
+            },
+        })
+    end
+
     for i = #Manager.CurrentStoredStates, 1, -1 do
         if Manager.CurrentStoredStates[i].Player == player then
+            simState.untrack(Manager.CurrentStoredStates[i].SimHandle)
             table.remove(Manager.CurrentStoredStates, i)
         end
     end
@@ -285,21 +324,14 @@ Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
     if data.CurrentState == Manager.SpeedState.Downed then return end
 
     data.AdrenalineRush += math.clamp(n, 4, 32)
-    rs.RemoteEvents.Injuries.AdrenalineRush:FireClient(player, true)
-
-    if data.AdRushRNSConnection then data.AdRushRNSConnection:Disconnect() end
-    data.AdRushRNSConnection = rns.Heartbeat:Connect(function(deltaTime)
-        _mobState.GetInjuriesMovementDebuff(player)
-
-        data.AdrenalineRush -= deltaTime
-        if data.AdrenalineRush <= 0 then rs.RemoteEvents.Injuries.AdrenalineRush:FireClient(player, false) end
-    end)
+    if rns:IsServer() then
+        rs.RemoteEvents.Injuries.AdrenalineRush:FireClient(player, true)
+    end
 end
 
 Manager.BuiltRagdolls = {}
 Manager.RagdollSoundConnects = {}
 
-local activeGetupBlends = {}
 local GETUP_BLEND_DURATION = 0.25
 
 Manager.PrepareRagdoll = function(char: Model): ()
@@ -360,20 +392,21 @@ Manager.PrepareRagdoll = function(char: Model): ()
     Manager.BuiltRagdolls[char] = motors
 end
 
-Manager.Ragdoll = function(player: Player, char: Model, timeToWait, pushForce): ()
+local function applyRagdoll(player: Player)
+    local char = player.Character
+    if not char then return end
+
     local hum = char:FindFirstChildOfClass("Humanoid")
-    if not hum then return end
+    local motors = Manager.BuiltRagdolls[char]
+    if not hum or not motors then return end
 
     if _checker.HasBlock(player, "RAGDOLLED") then return end
 
-    local motors = Manager.BuiltRagdolls[char]
-    if not motors then return end
+    for _, bodyPart in ipairs(char:GetChildren()) do
+        if not bodyPart:IsA("Part") then continue end
+        if bodyPart.Name == "HumanoidRootPart" then continue end
 
-    task.delay(timeToWait or 0, function()
-        for _, bodyPart in ipairs(char:GetChildren()) do
-            if not bodyPart:IsA("Part") then continue end
-            if bodyPart.Name == "HumanoidRootPart" then continue end
-
+        if not bodyPart:FindFirstChild("RagdollPart") then
             local ragdollPart = Instance.new("Part", bodyPart)
             ragdollPart.Size = bodyPart.Size / 1.65
             ragdollPart.CanCollide = true
@@ -453,44 +486,156 @@ Manager.Ragdoll = function(player: Player, char: Model, timeToWait, pushForce): 
             local weld = Instance.new("WeldConstraint", ragdollPart)
             weld.Part0 = bodyPart
             weld.Part1 = ragdollPart
-
-            bodyPart.CollisionGroup = "RagdolledCharacter"
         end
 
-        for _, v in ipairs(char:GetDescendants()) do
-            if not v:IsA("BasePart") then continue end
-            if not v.Parent:IsA("Accessory") then
-                v.Massless = true
-            else
-                v.CanCollide = true
-                v.CollisionGroup = "RagdolledCharacter"
+        bodyPart.CollisionGroup = "RagdolledCharacter"
+    end
+
+    for _, v in ipairs(char:GetDescendants()) do
+        if not v:IsA("BasePart") then continue end
+        if not v.Parent:IsA("Accessory") then
+            v.Massless = true
+        else
+            v.CanCollide = true
+            v.CollisionGroup = "RagdolledCharacter"
+        end
+    end
+
+    for _, motor in ipairs(motors) do
+        local part0, part1 = motor.Part0, motor.Part1
+        if part0 and part1 then
+            local a1 = part1:FindFirstChild("RagdollA1")
+            if a1 then
+                a1.CFrame = part1.CFrame:ToObjectSpace(part0.CFrame * motor.C0)
             end
         end
+
+        motor.Enabled = false
+        local socket = motor:FindFirstChild("RagdollConstraint")
+        if socket then socket.Enabled = true end
+    end
+
+    char.HumanoidRootPart.Massless = true
+    char.HumanoidRootPart.CanCollide = false
+    hum.PlatformStand = true
+
+    hum:ChangeState(Enum.HumanoidStateType.Ragdoll)
+    hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
+
+    Manager.ChangeAdditionalSpeed(player, "RAGDOLLED", -500)
+    _checker.AddBlock(player, "RAGDOLLED", 4, "RAGDOLL", true)
+end
+
+local function applyUnragdoll(player: Player)
+    local char = player.Character
+    if not char then return end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local motors = Manager.BuiltRagdolls[char]
+    local data = Manager.GetWalkStateData(player)
+    if not hum or not motors or not data then return end
+
+    for _, bodyPart in ipairs(char:GetDescendants()) do
+        if not bodyPart:IsA("Part") then continue end
+        if bodyPart.Name == "HumanoidRootPart" then continue end
+
+        if bodyPart.CollisionGroup == "RagdolledCharacter" then
+            bodyPart.CollisionGroup = "Default"
+
+            local ragdollPart = bodyPart:FindFirstChild("RagdollPart")
+            if ragdollPart then ragdollPart:Destroy() end
+        else
+            bodyPart.Massless = false
+        end
+    end
+
+    local startTransforms = {}
+    for _, motor in ipairs(motors) do
+        local part0, part1 = motor.Part0, motor.Part1
+        if part0 and part1 then
+            startTransforms[motor] = motor.C0:Inverse() * part0.CFrame:Inverse() * part1.CFrame * motor.C1
+        end
+    end
+
+    for _, motor in ipairs(motors) do
+        motor.Enabled = true
+        local socket = motor:FindFirstChild("RagdollConstraint")
+        if socket then socket.Enabled = false end
+
+        local startTransform = startTransforms[motor]
+        if startTransform then
+            motor.Transform = startTransform
+        end
+    end
+
+    data.GetupStart = time()
+    data.GetupTransforms = startTransforms
+
+    local soundConnects = Manager.RagdollSoundConnects[char]
+    for _, v in ipairs(soundConnects) do v:Disconnect() end
+    table.clear(soundConnects)
+
+    hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+    hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+    hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
+
+    hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+
+    char.HumanoidRootPart.Massless = false
+    char.HumanoidRootPart.CanCollide = true
+    hum.PlatformStand = false
+
+    local torso = char.Torso
+    local rootPart = char.HumanoidRootPart
+    local flatLook = Vector3.new(torso.CFrame.LookVector.X, 0, torso.CFrame.LookVector.Z)
+    if flatLook.Magnitude < 0.05 then
+        flatLook = Vector3.new(torso.CFrame.UpVector.X, 0, torso.CFrame.UpVector.Z)
+    end
+    if flatLook.Magnitude > 0.05 then
+        flatLook = flatLook.Unit
+        rootPart.CFrame = CFrame.lookAt(torso.Position, torso.Position + flatLook)
+        rootPart.AssemblyLinearVelocity = Vector3.zero
+        rootPart.AssemblyAngularVelocity = Vector3.zero
+    end
+
+    Manager.RemoveAdditionalSpeed(player, "RAGDOLLED")
+    _checker.RemoveBlock(player, "RAGDOLLED")
+end
+
+local function stepGetupBlends()
+    local now = time()
+
+    for _, v in ipairs(Manager.CurrentStoredStates) do
+        local start = v.GetupStart
+        local transforms = v.GetupTransforms
+        if not start or not transforms then continue end
+
+        local char = v.Player.Character
+        local motors = char and Manager.BuiltRagdolls[char]
+        if not motors then continue end
+
+        local alpha = math.clamp((now - start) / GETUP_BLEND_DURATION, 0, 1)
 
         for _, motor in ipairs(motors) do
-            local part0, part1 = motor.Part0, motor.Part1
-            if part0 and part1 then
-                local a1 = part1:FindFirstChild("RagdollA1")
-                if a1 then
-                    a1.CFrame = part1.CFrame:ToObjectSpace(part0.CFrame * motor.C0)
-                end
-            end
-
-            motor.Enabled = false
-            local socket = motor:FindFirstChild("RagdollConstraint")
-            if socket then socket.Enabled = true end
+            local startTransform = transforms[motor]
+            if not startTransform then continue end
+            motor.Transform = startTransform:Lerp(motor.Transform, alpha)
         end
+    end
+end
 
-        char.HumanoidRootPart.Massless = true
-        char.HumanoidRootPart.CanCollide = false
-        hum.PlatformStand = true
+Manager.Ragdoll = function(player: Player, char: Model, timeToWait, pushForce): ()
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
 
-        hum:ChangeState(Enum.HumanoidStateType.Ragdoll)
-		hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
+    if _checker.HasBlock(player, "RAGDOLLED") then return end
+    if not Manager.BuiltRagdolls[char] then return end
 
-        Manager.ChangeAdditionalSpeed(player, "RAGDOLLED", -500)
-        _checker.AddBlock(player, "RAGDOLLED", 4, "RAGDOLL", true)
-    end)
+    local data = Manager.GetWalkStateData(player)
+    if not data then return end
+
+    local at = time() + (timeToWait or 0)
+    data.RagdollAt = data.RagdollAt and math.min(data.RagdollAt, at) or at
 
     valueBinder.tellSomethingPredicted("Ragdolled", player, timeToWait or 0, true)
 end
@@ -502,94 +647,13 @@ Manager.Unragdoll = function(player: Player, timeToWait): ()
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum then return end
 
-    local motors = Manager.BuiltRagdolls[char]
-    if not motors then return end
+    if not Manager.BuiltRagdolls[char] then return end
 
-    task.delay(timeToWait or 0, function()
-        for _, bodyPart in ipairs(char:GetDescendants()) do
-            if not bodyPart:IsA("Part") then continue end
-            if bodyPart.Name == "HumanoidRootPart" then continue end
+    local data = Manager.GetWalkStateData(player)
+    if not data then return end
 
-            if bodyPart.CollisionGroup == "RagdolledCharacter" then
-                bodyPart.CollisionGroup = "Default"
-                bodyPart.RagdollPart:Destroy()
-            else
-                bodyPart.Massless = false
-            end
-        end
-
-        local startTransforms = {}
-        for _, motor in ipairs(motors) do
-            local part0, part1 = motor.Part0, motor.Part1
-            if part0 and part1 then
-                startTransforms[motor] = motor.C0:Inverse() * part0.CFrame:Inverse() * part1.CFrame * motor.C1
-            end
-        end
-
-        for _, motor in ipairs(motors) do
-            motor.Enabled = true
-            local socket = motor:FindFirstChild("RagdollConstraint")
-            if socket then socket.Enabled = false end
-
-            local startTransform = startTransforms[motor]
-            if startTransform then
-                motor.Transform = startTransform
-            end
-        end
-
-        if activeGetupBlends[char] then
-            activeGetupBlends[char]:Disconnect()
-            activeGetupBlends[char] = nil
-        end
-
-        local elapsed = 0
-        activeGetupBlends[char] = rns:BindToSimulation(function(dt)
-            elapsed += dt
-            local alpha = math.clamp(elapsed / GETUP_BLEND_DURATION, 0, 1)
-
-            for _, motor in ipairs(motors) do
-                local startTransform = startTransforms[motor]
-                if not startTransform then continue end
-                local liveTarget = motor.Transform
-                motor.Transform = startTransform:Lerp(liveTarget, alpha)
-            end
-
-            if alpha >= 1 and activeGetupBlends[char] then
-                activeGetupBlends[char]:Disconnect()
-                activeGetupBlends[char] = nil
-            end
-        end, Enum.StepFrequency.Hz60, 1500)
-
-        local soundConnects = Manager.RagdollSoundConnects[char]
-        for _, v in ipairs(soundConnects) do v:Disconnect() end
-        table.clear(soundConnects)
-
-        hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
-        hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-        hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
-
-        hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-
-        char.HumanoidRootPart.Massless = false
-        char.HumanoidRootPart.CanCollide = true
-        hum.PlatformStand = false
-
-        local torso = char.Torso
-        local rootPart = char.HumanoidRootPart
-        local flatLook = Vector3.new(torso.CFrame.LookVector.X, 0, torso.CFrame.LookVector.Z)
-        if flatLook.Magnitude < 0.05 then
-            flatLook = Vector3.new(torso.CFrame.UpVector.X, 0, torso.CFrame.UpVector.Z)
-        end
-        if flatLook.Magnitude > 0.05 then
-            flatLook = flatLook.Unit
-            rootPart.CFrame = CFrame.lookAt(torso.Position, torso.Position + flatLook)
-            rootPart.AssemblyLinearVelocity = Vector3.zero
-            rootPart.AssemblyAngularVelocity = Vector3.zero
-        end
-
-        Manager.RemoveAdditionalSpeed(player, "RAGDOLLED")
-        _checker.RemoveBlock(player, "RAGDOLLED")
-    end)
+    local at = time() + (timeToWait or 0)
+    data.UnragdollAt = data.UnragdollAt and math.min(data.UnragdollAt, at) or at
 
     valueBinder.tellSomethingPredicted("Ragdolled", player, timeToWait or 0, false)
 end
@@ -617,22 +681,11 @@ Manager.UpdateRunningState = function(player: Player): ()
         _checker.AddBlock(player, "Running", 3, "Movement")
         valueBinder.tellSomethingPredicted("IsRunning", player, 0, true)
 
-        if data.RunningConnection then data.RunningConnection:Disconnect() end
-        if hum then
-            data.RunningConnection = hum:GetPropertyChangedSignal("MoveDirection"):Connect(function()
-                if _mobState.Stamina(player) <= Manager.LOW_EXHAUSTION_THRESHOLD then
-                    if hum.MoveDirection:Dot(char.HumanoidRootPart.CFrame.LookVector) < 0.7 then Manager.UpdateRunningState(player) end
-                else
-                    if hum.MoveDirection:Dot(char.HumanoidRootPart.CFrame.LookVector) < 0.6 then Manager.UpdateRunningState(player) end
-                end
-            end)
-        end
+        data.lastMoveDir = hum and hum.MoveDirection or nil
 
         data.CurrentState = Manager.SpeedState.Running
         data.IsRunning = true
     else
-        if data.RunningConnection then data.RunningConnection:Disconnect() end
-
         data.runStart = time()
         data.runDuration = 0.7
         data.targetRunSpeed = hum and hum.WalkSpeed or data.RawWalkSpeed
@@ -641,13 +694,7 @@ Manager.UpdateRunningState = function(player: Player): ()
         valueBinder.tellSomethingPredicted("IsRunning", player, 0, false)
 
         if hum and hum.WalkSpeed > 20 then
-            task.defer(function()
-                local final = os.clock() + hum.WalkSpeed / 60
-                while os.clock() < final do
-                    hum:Move(char.HumanoidRootPart.CFrame.LookVector)
-                    task.wait()
-                end
-            end)
+            data.MoveCarryUntil = time() + hum.WalkSpeed / 60
         end
 
         data.CurrentState = Manager.SpeedState.Walking
@@ -673,9 +720,7 @@ Manager.UpdateBodyState = function(player: Player, newState: string): ()
         valueBinder.tellSomethingPredicted("IsStanding", player, 0, false)
     elseif oldState == "Crouched" then
         _checker.AddBlock(player, "RecentlyCrouched", 3)
-        task.delay(0.4, function()
-            _checker.RemoveBlock(player, "RecentlyCrouched")
-        end)
+        _checker.ScheduleBlockRemoval(player, "RecentlyCrouched", 0.4)
 
         _checker.RemoveBlock(player, "Crouching")
         Manager.RemoveAdditionalSpeed(player, "Crouching")
@@ -683,7 +728,7 @@ Manager.UpdateBodyState = function(player: Player, newState: string): ()
         valueBinder.tellSomethingPredicted("IsCrouched", player, 0, false)
     else
         _checker.AddBlock(player, "RecentlyProned", 3)
-        task.delay(0.8, function() _checker.RemoveBlock(player, "RecentlyProned") end)
+        _checker.ScheduleBlockRemoval(player, "RecentlyProned", 0.8)
 
         _checker.RemoveBlock(player, "Prone")
         Manager.RemoveAdditionalSpeed(player, "Prone")
@@ -702,10 +747,10 @@ Manager.UpdateBodyState = function(player: Player, newState: string): ()
     elseif data.BodyState == "Crouched" then
         if oldState == "Prone" then
             _checker.AddBlock(player, "RecentlyProned", 3)
-            task.delay(1.2, function() _checker.RemoveBlock(player, "RecentlyProned") end)
+            _checker.ScheduleBlockRemoval(player, "RecentlyProned", 1.2)
         else
             _checker.AddBlock(player, "RecentlyCrouched", 3)
-            task.delay(0.4, function() _checker.RemoveBlock(player, "RecentlyCrouched") end)
+            _checker.ScheduleBlockRemoval(player, "RecentlyCrouched", 0.4)
         end
 
         _checker.AddBlock(player, "Crouching", 2, "Movement")
@@ -715,7 +760,7 @@ Manager.UpdateBodyState = function(player: Player, newState: string): ()
     else
         if oldState == "Crouched" then
             _checker.AddBlock(player, "RecentlyProned", 3)
-            task.delay(1, function() _checker.RemoveBlock(player, "RecentlyProned") end)
+            _checker.ScheduleBlockRemoval(player, "RecentlyProned", 1)
         end
 
         _checker.AddBlock(player, "Prone", 3, "Movement")
@@ -737,6 +782,17 @@ function Manager.Initialize()
                 data.SpeedHumanoid = nil
                 data.TargetWalkSpeed = nil
                 data.RawWalkSpeed = Manager.SpeedValues[Manager.SpeedState.Walking]
+
+                data.RagdollAt = nil
+                data.UnragdollAt = nil
+                data.GetupStart = nil
+                data.GetupTransforms = nil
+                data.MoveCarryUntil = nil
+
+                table.clear(data.TweenTargets)
+                table.clear(data.TweenRates)
+                data.MoveModLastDir = 0
+                data.MoveModLastVec = Vector3.zero
             end
         end)
     end
@@ -747,14 +803,53 @@ function Manager.Initialize()
     pls.PlayerRemoving:Connect(function(player)
         local states = Manager.CurrentStoredStates
         for i = #states, 1, -1 do
-            if states[i].Player == player then table.remove(states, i) end
+            if states[i].Player == player then
+                simState.untrack(states[i].SimHandle)
+                table.remove(states, i)
+            end
         end
 
         Manager.SpeedDebuffs[player] = nil
     end)
+    rns:BindToSimulation(stepGetupBlends, Enum.StepFrequency.Hz60, 1500)
 
     rns:BindToSimulation(function(dt: number)
+        simState.beginFrame()
+
+        local now = time()
+
         for _, v in ipairs(Manager.CurrentStoredStates) do
+            if v.RagdollAt and now >= v.RagdollAt then
+                v.RagdollAt = nil
+                applyRagdoll(v.Player)
+            end
+
+            if v.UnragdollAt and now >= v.UnragdollAt then
+                v.UnragdollAt = nil
+                v.RagdollAt = nil
+                applyUnragdoll(v.Player)
+            end
+
+            if v.GetupStart and now - v.GetupStart >= GETUP_BLEND_DURATION then
+                v.GetupStart = nil
+                v.GetupTransforms = nil
+            end
+
+            if v.RunningDebounce > 0 then v.RunningDebounce -= dt end
+            if v.AdrenalineRush > 0 then
+                _mobState.GetInjuriesMovementDebuff(v.Player)
+
+                v.AdrenalineRush -= dt
+                if v.AdrenalineRush <= 0 then
+                    v.AdrenalineRush = 0
+                    _mobState.GetInjuriesMovementDebuff(v.Player)
+
+                    if rns:IsServer() then
+                        rs.RemoteEvents.Injuries.AdrenalineRush:FireClient(v.Player, false)
+                    end
+                end
+            end
+
             if v.TimedSpeeds then
                 for identifier, remaining in v.TimedSpeeds do
                     remaining -= dt
@@ -769,11 +864,41 @@ function Manager.Initialize()
 
             stepWalkSpeed(v, dt)
 
+            if v.MoveCarryUntil then
+                local char = v.Player.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+
+                if hum and root and now < v.MoveCarryUntil then
+                    hum:Move(root.CFrame.LookVector, false)
+                else
+                    v.MoveCarryUntil = nil
+                end
+            end
+
             local stamina = _mobState.Stamina(v.Player)
 
             local exhaustion = Manager.ExhaustionStage.None
             if stamina <= Manager.LOW_EXHAUSTION_THRESHOLD then exhaustion = Manager.ExhaustionStage.Low end
             if stamina <= Manager.LATE_EXHAUSTION_THRESHOLD then exhaustion = Manager.ExhaustionStage.Late end
+
+            if v.IsRunning then
+                local char = v.Player.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+
+                if hum and root then
+                    local moveDir = hum.MoveDirection
+                    if moveDir ~= v.lastMoveDir then
+                        v.lastMoveDir = moveDir
+
+                        local threshold = stamina <= Manager.LOW_EXHAUSTION_THRESHOLD and 0.7 or 0.6
+                        if moveDir:Dot(root.CFrame.LookVector) < threshold then
+                            Manager.UpdateRunningState(v.Player)
+                        end
+                    end
+                end
+            end
 
             if v.IsRunning then
                 require(v.Player.PlayerData).Stamina = math.clamp(stamina - Manager.GetStaminaCost(v.Player), 0, require(v.Player.PlayerData).MaxStamina)
@@ -790,7 +915,6 @@ function Manager.Initialize()
                     Manager.ChangeWalkSpeed(v.Player, lerpedSpeed)
                 end
 
-                if exhaustion ~= Manager.ExhaustionStage.None then Manager.ChangeWalkSpeed(v.Player, v.RawWalkSpeed) end
                 if stamina <= 0 then Manager.UpdateRunningState(v.Player) end
             else
                 if v.RunningDebounce > 0 then continue end
