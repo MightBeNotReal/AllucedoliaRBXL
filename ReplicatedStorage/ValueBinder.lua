@@ -1,8 +1,11 @@
+local pls = game:GetService("Players")
 local rns = game:GetService("RunService")
 local sss = game:GetService("ServerScriptService")
 local rs = game:GetService("ReplicatedStorage")
 
 local serverConfig = require(rs.ServerConfig)
+local SimState = require(rs.SimState)
+local scheduler = require(rs.ActionScheduler)
 
 local module = {}
 module.__index = module
@@ -36,27 +39,157 @@ export type ValueReplicator = {
     value: any,
 }
 
-module.ClientDelays = {}
+module.ClientDelays = setmetatable({}, {
+    __index = function(_, player)
+        return module.getClientDelay(player)
+    end,
+})
 
-task.spawn(function()
-    if rns:IsServer() then
-        local pingCheck = Instance.new("RemoteFunction", rs)
-        pingCheck.Name = "DebugRemote"
+if rns:IsServer() then
+    pls.PlayerRemoving:Connect(function(player)
+        module.ClientDelays[player] = nil
+        scheduler.removeOwner(player)
+    end)
+end
 
-        pingCheck.OnServerInvoke = function(player, timeSent)
-            local travelTime = tick() - timeSent
-            module.ClientDelays[player] = math.clamp(travelTime, 0, serverConfig.MaxPredictionBuffer)
-            return tick()
-        end
-    else
-        local pingCheck = rs:WaitForChild("DebugRemote")
-        rns.Heartbeat:Connect(function()
-            local currentTime = tick()
-            local arrivalTime = pingCheck:InvokeServer(currentTime)
-            local travelTime = tick() - arrivalTime
-            module.ClientDelays = travelTime
-        end)
+local emitted: { [number]: { [string]: number } } = {}
+local lastPrune = 0
+
+local occurrencePass = -1
+local occurrences: { [string]: number } = {}
+
+local function pruneEmitted(frame: number)
+    if frame - lastPrune < 64 then return end
+    lastPrune = frame
+
+    local cutoff = frame - SimState.CAPACITY
+    for f in emitted do
+        if f < cutoff then emitted[f] = nil end
     end
+end
+
+local function eventKey(identifier: string, args): string
+    local parts = table.create(args.n + 1)
+    parts[1] = identifier
+    for i = 1, args.n do parts[i + 1] = tostring(args[i]) end
+    return table.concat(parts, "\0")
+end
+
+local function alreadySent(identifier: string, args): boolean
+    if not SimState.Enabled then return false end
+
+    local frame = SimState.Frame
+    local bucket = emitted[frame]
+    if not bucket then
+        bucket = {}
+        emitted[frame] = bucket
+        pruneEmitted(frame)
+    end
+
+    if SimState.Pass ~= occurrencePass then
+        occurrencePass = SimState.Pass
+        table.clear(occurrences)
+    end
+
+    local key = eventKey(identifier, args)
+    local nth = (occurrences[key] or 0) + 1
+    occurrences[key] = nth
+
+    local recorded = bucket[key] or 0
+    if SimState.IsReplay and nth <= recorded then return true end
+
+    if nth > recorded then bucket[key] = nth end
+    return false
+end
+
+function module.IsReplay(): boolean
+    return SimState.IsReplay
+end
+
+local WAIT_HANDLER = "ValueBinder.PredictedWait"
+local SEND_HANDLER = "ValueBinder.PredictedSend"
+local WAIT_PREFIX = WAIT_HANDLER.. ":"
+local SEND_PREFIX = SEND_HANDLER.. ":"
+
+local nextPredictedId = 0
+
+local function maxBuffer(): number
+    return serverConfig.MaxPredictionBuffer / 1000
+end
+
+function module.getClientDelay(player: Player): number
+    local ok, ping = pcall(player.GetNetworkPing, player)
+    if not ok or type(ping) ~= "number" then return 0 end
+
+    return math.clamp(ping / 2, 0, maxBuffer())
+end
+
+local function getClientPing(player: Player): number
+    return module.getClientDelay(player)
+end
+
+local function sendPredicted(player: Player, payload)
+    local args = payload.args
+
+    print("Sending predicted message ".. payload.identifier.. ", predicted client tick: ".. tick() + getClientPing(player))
+    task.defer(function() replicationEvent:FireClient(player, payload.identifier, table.unpack(args, 1, args.n)) end)
+end
+
+local function nameFor(prefix: string, payload): string
+	if payload.group then return prefix .. payload.group .. "/" .. payload.id end
+	return prefix .. payload.id
+end
+
+local function advancePredicted(player: Player, payload)
+	local waitTime = math.clamp(payload.remaining - getClientPing(player), 0, maxBuffer())
+	if waitTime <= 0 then
+		sendPredicted(player, payload)
+	else
+		scheduler.schedule(player, nameFor(SEND_PREFIX, payload), waitTime, { payload = payload })
+	end
+end
+
+local function predicted(group: string?, identifier: string, player: Player, timeToWait, args)
+	if rns:IsClient() then
+		if alreadySent(identifier, args) then return end
+		module.tellSomethingBindable(identifier, table.unpack(args, 1, args.n))
+		return
+	end
+
+	timeToWait = math.max(timeToWait or 0, 0)
+	local firstWait = math.clamp(timeToWait - maxBuffer(), 0, timeToWait)
+
+	nextPredictedId += 1
+	local payload = table.freeze({
+		id = tostring(nextPredictedId),
+		group = group,
+		identifier = identifier,
+		args = table.freeze(args),
+		remaining = timeToWait - firstWait,
+	})
+
+	if firstWait <= 0 then
+		advancePredicted(player, payload)
+	else
+		scheduler.schedule(player, nameFor(WAIT_PREFIX, payload), firstWait, { payload = payload })
+	end
+	return payload.id
+end
+
+function module.tellSomethingPredicted(identifier, player, timeToWait, ...)
+	return predicted(nil, identifier, player, timeToWait, table.pack(...))
+end
+
+function module.tellSomethingPredictedIn(group: string, identifier, player, timeToWait, ...)
+	return predicted(group, identifier, player, timeToWait, table.pack(...))
+end
+
+scheduler.register(WAIT_HANDLER, function(player, payload)
+    advancePredicted(player, payload)
+end)
+
+scheduler.register(SEND_HANDLER, function(player, payload)
+    sendPredicted(player, payload)
 end)
 
 function module.new(identifier: string, players: {Player}): ValueReplicator
@@ -69,11 +202,12 @@ function module.new(identifier: string, players: {Player}): ValueReplicator
 end
 
 function module.tellSomething(identifier: string, player: Player, ...): ()
+    local args = table.pack(...)
+
     if rns:IsServer() then
-        local args = table.pack(...)
-        replicationEvent:FireClient(player, identifier, table.unpack(args, 1, args.n))
+        task.defer(function() replicationEvent:FireClient(player, identifier, table.unpack(args, 1, args.n)) end)
     else
-        local args = table.pack(...)
+        if alreadySent(identifier, args) then return end
         replicationEvent:FireServer(identifier, table.unpack(args, 1, args.n))
     end
 end
@@ -98,28 +232,9 @@ function module.askSomethingBindable(identifier: string, ...): ()
     return question:Invoke(table.unpack(args, 1, args.n))
 end
 
-function module.tellSomethingPredicted(identifier: string, player: Player, timeToWait, ...)
-    -- this works rather easy
-    -- let's say, we have time before an action occurs of 1.1 seconds
-    -- the max replication buffer is 0.4 seconds, so the waitTime is 0.7 seconds
-    -- then, when we reach the optimal time, out of 0.4 seconds, we get the time we actually wait to compensate
-    -- if the client's delay, say, is 250, then we wait for 150ms, send the remote and the travel time of 250ms is compensated
-    -- as simple as it is, but so effective
-
-    local args = table.pack(...)
-    if rns:IsClient() then
-        module.tellSomethingBindable(identifier, table.unpack(args, 1, args.n))
-    else
-        local waitTime = math.clamp(timeToWait - serverConfig.MaxPredictionBuffer / 1000, 0, timeToWait)
-        return task.delay(waitTime, function()
-            local remainingTime = timeToWait - waitTime
-            local clientPing = module.ClientDelays[player] / 1000
-
-            task.wait(math.clamp(remainingTime - clientPing, 0, serverConfig.MaxPredictionBuffer / 1000))
-            print("Sending predicted message ".. identifier.. ", predicted client tick: ".. tick() + clientPing)
-            replicationEvent:FireClient(player, identifier, table.unpack(args, 1, args.n))
-        end)
-    end
+function module.cancelPredicted(player: Player, id: string)
+    scheduler.cancel(player, WAIT_PREFIX.. id)
+    scheduler.cancel(player, SEND_PREFIX.. id)
 end
 
 function module.Subscribe(identifier: string, callback, bindable): RBXScriptConnection
@@ -184,20 +299,6 @@ function module.answer(identifier: string, callback, bindable): RBXScriptConnect
                 return callback(...)
             end
         end
-    end
-end
-
-function module:ChangeValue(value: any): ()
-    if self.value == value then return end
-
-    if rns:IsServer() then
-        self.value = value
-        if self.playerFilter then
-            for _, v in ipairs(self.playerFilter) do replicationEvent:FireClient(v, self.identifier, value) end
-        end
-        bindableEvent:Fire(self.identifier, value, self)
-    else
-        bindableEvent:Fire(self.identifier, value, self)
     end
 end
 

@@ -566,7 +566,7 @@ end
 
 local soundFolderNames = {"RadioSounds"}
 workspace.DescendantAdded:Connect(function(child)
-	if not child:IsA("Sound") then return end
+	if not child:IsA("Sound") or not child.Parent then return end
 	if table.find(soundFolderNames, child.Parent.Name) then return end
 
 	local dist = pl:DistanceFromCharacter(child.Parent.Position)

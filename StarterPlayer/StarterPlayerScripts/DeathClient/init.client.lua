@@ -14,10 +14,11 @@ local controlsManager = require(script.ControlsManager)
 local _static = require(rs.UIEffects.StaticModule)
 local _animList = require(rs.Animations)
 
+local _keyframes = require(rs.VisualEffects.KeyframeCache)
+
 local _binder = require(rs.ValueBinder)
 
 local pl = pls.LocalPlayer
-local char = nil
 
 sg:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 sg:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
@@ -32,23 +33,32 @@ repeat
 until disabled
 
 print("preloading animations")
-for i, v in pairs(_animList) do
-	if type(v) ~= "string" then continue end
-	if v == "rbxassetid://" then continue end
+task.spawn(function()
+	local total = 0
+	local loaded = 0
 
-	local anim = Instance.new("Animation")
-	anim.AnimationId = v
+	for i, v in pairs(_animList) do
+		if type(v) ~= "string" then continue end
+		task.spawn(function()
+			local anim = Instance.new("Animation")
+			anim.AnimationId = v
 
-	task.spawn(function()
-		local success, err = pcall(function()
-			cs:PreloadAsync({anim})
+			local success, err = pcall(function()
+				cs:PreloadAsync({anim})
+			end)
+
+			anim:Destroy()
+			if not success then error("Failed loading animation ".. i.. " with id: ".. v.. ". Stack trace: ".. err) end
+			loaded += 1
 		end)
-		anim:Destroy()
-		if not success then error("Failed loading animation ".. i.. " with id: ".. v.. ". Stack trace: ".. err) end
-	end)
-end
+		total += 1
+	end
 
-print("finished preloading animations")
+	repeat task.wait() until total == loaded
+
+	_keyframes.preloadDescendants(rs.PreloadedAnimations)
+	print("finished preloading animations")
+end)
 
 local currentGender = "Female"
 

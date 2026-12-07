@@ -8,6 +8,8 @@ local _mobState = require(script.Parent.MobStateHandler)
 local _checker = require(rs.ActionChecker)
 local _audio = require(rs.AudioHandler)
 
+local _anim = require(rs.VisualEffects.AnimatingModule)
+
 local valueBinder = require(rs.ValueBinder)
 local simState = require(rs.SimState)
 
@@ -16,6 +18,9 @@ export type WalkStateData = {
 
     RawWalkSpeed: number,
     TargetWalkSpeed: number?,
+
+    SpeedBase: number?,
+    SpeedFactor: number?,
 
     BodyState: string,
     IsRunning: boolean,
@@ -32,7 +37,10 @@ export type WalkStateData = {
     targetRunSpeed: number,
     CurrentState: number?,
     lastMoveDir: Vector3?,
-    MoveCarryUntil: number?,
+
+    FreeMove: any?,
+    FreeDriveDir: Vector3?,
+    FreeDriveSpeed: number?,
 
     TimedSpeeds: { [string]: number },
     RagdollAt: number?,
@@ -40,12 +48,22 @@ export type WalkStateData = {
     GetupStart: number?,
     GetupTransforms: { [Instance]: CFrame }?,
 
+    ScheduledSpeeds: { [string]: ScheduledSpeed },
+
     TweenTargets: { [string]: number },
     TweenRates: { [string]: number },
-    MoveModLastDir: number,
+    MoveModLastDir: Vector2,
     MoveModLastVec: Vector3,
 
     SimHandle: any,
+}
+
+export type ScheduledSpeed = {
+    identifier: string,
+    kind: string,
+    at: number,
+    amount: number?,
+    duration: number?,
 }
 
 local Manager = {}
@@ -95,6 +113,11 @@ Manager.BASE_STAMINA_REGEN = 1.2
 
 Manager.WALKSPEED_ACCEL = 35
 Manager.WALKSPEED_DECEL = 45
+
+Manager.FREE_MOVE_ARRIVE_RADIUS = 0.35
+Manager.FREE_MOVE_ARRIVE_GAIN = 25
+Manager.FREE_MOVE_DEFAULT_TURN_RATE = 14
+Manager.FREE_MOVE_END_SPEED = 0.5
 
 Manager.GetWalkStateData = function(owner: any): WalkStateData?
     local player = owner:IsA("Player") and owner or pls:GetPlayerFromCharacter(owner)
@@ -176,6 +199,91 @@ Manager.RemoveAdditionalSpeed = function(player: Player, identifier: string)
     Manager.ChangeWalkSpeed(player, data.RawWalkSpeed)
 end
 
+local APPLY_SUFFIX, REMOVE_SUFFIX = "#Apply", "#Remove"
+
+Manager.ScheduleAdditionalSpeed = function(player: Player, identifier: string, delay: number, amount: number, duration: number?)
+    local data = Manager.GetWalkStateData(player)
+    if not data then return end
+
+    local key = identifier .. APPLY_SUFFIX
+    if delay <= 0 then
+        data.ScheduledSpeeds[key] = nil
+        if duration then
+            Manager.AddTimedSpeed(player, identifier, amount, duration)
+        else
+            Manager.ChangeAdditionalSpeed(player, identifier, amount)
+        end
+        return
+    end
+
+    data.ScheduledSpeeds[key] = table.freeze({
+        identifier = identifier,
+        kind = "Apply",
+        at = time() + delay,
+        amount = amount,
+        duration = duration,
+    })
+end
+
+Manager.ScheduleRemoveAdditionalSpeed = function(player: Player, identifier: string, delay: number)
+    local data = Manager.GetWalkStateData(player)
+    if not data then return end
+
+    local key = identifier .. REMOVE_SUFFIX
+    if delay <= 0 then
+        data.ScheduledSpeeds[key] = nil
+        data.TimedSpeeds[identifier] = nil
+        Manager.RemoveAdditionalSpeed(player, identifier)
+        return
+    end
+
+    data.ScheduledSpeeds[key] = table.freeze({
+        identifier = identifier,
+        kind = "Remove",
+        at = time() + delay,
+    })
+end
+
+Manager.CancelScheduledSpeed = function(player: Player, identifier: string, alsoRemove: boolean?)
+    local data = Manager.GetWalkStateData(player)
+    if not data then return end
+
+    data.ScheduledSpeeds[identifier .. APPLY_SUFFIX] = nil
+    data.ScheduledSpeeds[identifier .. REMOVE_SUFFIX] = nil
+
+    if alsoRemove then
+        data.TimedSpeeds[identifier] = nil
+        Manager.RemoveAdditionalSpeed(player, identifier)
+    end
+end
+
+Manager.CancelScheduledSpeeds = function(player: Player, prefix: string?)
+    local data = Manager.GetWalkStateData(player)
+    if not data then return end
+
+    if not prefix then
+        table.clear(data.ScheduledSpeeds)
+        return
+    end
+
+    local scheduled = data.ScheduledSpeeds
+    local doomed = {}
+    for key, entry in scheduled do
+        if string.sub(entry.identifier, 1, #prefix) == prefix then
+            doomed[#doomed + 1] = key
+        end
+    end
+    for _, key in ipairs(doomed) do scheduled[key] = nil end
+end
+
+Manager.IsSpeedScheduled = function(player: Player, identifier: string): boolean
+    local data = Manager.GetWalkStateData(player)
+    if not data then return false end
+
+    return data.ScheduledSpeeds[identifier .. APPLY_SUFFIX] ~= nil
+        or data.ScheduledSpeeds[identifier .. REMOVE_SUFFIX] ~= nil
+end
+
 Manager.AddTimedSpeed = function(player: Player, identifier: string, amount: number, duration: number)
     local data = Manager.GetWalkStateData(player)
     data.TimedSpeeds[identifier] = duration
@@ -212,7 +320,7 @@ Manager.newStateData = function(player: Player, rawWalkSpeed: number): WalkState
         BodyState = "Standing",
         IsRunning = false,
 
-        ExhaustionStage = valueBinder.new("ExhaustionStage", {player}),
+        ExhaustionStage = 0,
 
         AdrenalineRush = 0,
         HardDamage = 0,
@@ -224,10 +332,11 @@ Manager.newStateData = function(player: Player, rawWalkSpeed: number): WalkState
         targetRunSpeed = rawWalkSpeed or 16,
 
         TimedSpeeds = {},
+        ScheduledSpeeds = {},
 
         TweenTargets = {},
         TweenRates = {},
-        MoveModLastDir = 0,
+        MoveModLastDir = Vector2.zero,
         MoveModLastVec = Vector3.zero,
     }, Manager)
 
@@ -238,11 +347,12 @@ Manager.newStateData = function(player: Player, rawWalkSpeed: number): WalkState
             fields = {
                 "IsRunning", "CurrentState", "BodyState",
                 "RawWalkSpeed", "TargetWalkSpeed",
+                "SpeedBase", "SpeedFactor", "ExhaustionStage",
                 "MoveModLastDir", "MoveModLastVec",
                 "runStart", "runDuration", "targetRunSpeed",
-                "HardDamage", "AdrenalineRush", "RunningDebounce",
-                "lastMoveDir", "MoveCarryUntil",
+                "HardDamage", "AdrenalineRush", "RunningDebounce", "lastMoveDir",
                 "RagdollAt", "UnragdollAt", "GetupStart",
+                "FreeMove", "FreeDriveDir", "FreeDriveSpeed",
                 {
                     key = "Stamina",
                     get = function() return require(player.PlayerData).Stamina end,
@@ -251,6 +361,7 @@ Manager.newStateData = function(player: Player, rawWalkSpeed: number): WalkState
             },
             maps = {
                 "TimedSpeeds",
+                "ScheduledSpeeds",
                 "GetupTransforms",
                 "TweenTargets",
                 "TweenRates",
@@ -303,19 +414,180 @@ local function stepWalkSpeed(data: WalkStateData, dt: number)
     end
 
     if target <= 0.001 then
+        data.SpeedBase = 0
         if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
         return
     end
 
-    local current = hum.WalkSpeed
-    if current == target then return end
+    local factor = data.SpeedFactor
+    local base = data.SpeedBase or hum.WalkSpeed
+    if base ~= target then
+        local maxDelta = (target > base and Manager.WALKSPEED_ACCEL or Manager.WALKSPEED_DECEL) * dt
+        base += math.clamp(target - base, -maxDelta, maxDelta)
+    end
+    data.SpeedBase = base
 
-    local maxDelta = (target > current and Manager.WALKSPEED_ACCEL or Manager.WALKSPEED_DECEL) * dt
-    hum.WalkSpeed = current + math.clamp(target - current, -maxDelta, maxDelta)
+    local final = base * factor
+    if hum.WalkSpeed ~= final then hum.WalkSpeed = final end
 end
 
 local function runAlpha(data: WalkStateData): number
     return math.clamp((time() - data.runStart) / data.runDuration, 0, 1)
+end
+
+local function flatYaw(v: Vector3): number return math.atan2(-v.X, -v.Z) end
+local function wrapPi(a: number): number return (a + math.pi) % (2 * math.pi) - math.pi end
+
+local freeMoveEndHandlers: { [string]: (Player, string) -> () } = {}
+Manager.OnFreeMovementEnd = function(tag: string, fn: (Player, string) -> ()) freeMoveEndHandlers[tag] = fn end
+
+Manager.IsFreeMoving = function(player: Player, tag: string?): boolean
+	local data = Manager.GetWalkStateData(player)
+	local fm = data and data.FreeMove
+	return fm ~= nil and (tag == nil or fm.Tag == tag)
+end
+
+local function endFreeMovement(player: Player, data, reason: string)
+	local fm = data.FreeMove
+	if not fm then return end
+	data.FreeMove = nil
+    data.FreeDriveDir, data.FreeDriveSpeed = nil, nil
+
+	if fm.BlockPriority then _checker.RemoveBlock(player, "FreeMovement") end
+
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then hum:Move(Vector3.zero, false) end
+
+	Manager.ChangeWalkSpeed(player, data.RawWalkSpeed)
+
+	local handler = fm.Tag and freeMoveEndHandlers[fm.Tag]
+	if handler then handler(player, reason) end
+end
+
+Manager.StopFreeMovement = function(player: Player, reason: string?)
+	local data = Manager.GetWalkStateData(player)
+	if data then endFreeMovement(player, data, reason or "Stopped") end
+end
+
+Manager.StartFreeMovement = function(player: Player, opts: { [string]: any })
+	local data = Manager.GetWalkStateData(player)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not data or not hrp then return end
+
+	local mode = opts.Mode or (opts.Target and "Point" or "Velocity")
+
+	local fm = {
+		Mode = mode,
+		Tag = opts.Tag,
+		Start = time(),
+		Turn = opts.Turn or "Auto",
+		FacePoint = opts.FacePoint,
+		FaceDir = opts.FaceDirection,
+		TurnRate = opts.TurnRate or Manager.FREE_MOVE_DEFAULT_TURN_RATE,
+		BlockPriority = opts.BlockPriority,
+	}
+
+	if mode == "Point" then
+		local target = opts.Target
+		assert(typeof(target) == "Vector3", "StartFreeMovement: point needs a Vector3 bro")
+
+		local speed = opts.Speed or 24
+		local dist = Vector3.new(target.X - hrp.Position.X, 0, target.Z - hrp.Position.Z).Magnitude
+
+		fm.Target = target
+		fm.Speed = speed
+		fm.Duration = opts.Duration or (dist / speed * 2 + 0.25)
+	else
+		local velocity = opts.Velocity
+		if not velocity or velocity == "Current" then velocity = hrp.AssemblyLinearVelocity end
+		velocity = Vector3.new(velocity.X, 0, velocity.Z)
+
+		local speed = velocity.Magnitude
+		local duration = opts.Duration
+		local friction = opts.Friction
+		if not friction then friction = (duration and duration > 0) and speed / duration or 40 end
+		if not duration then duration = friction > 0 and speed / friction or 0 end
+
+		fm.Speed = speed
+		fm.Dir = speed > 1e-3 and velocity / speed or Vector3.zero
+		fm.Friction = friction
+		fm.Duration = duration
+	end
+
+	if data.FreeMove then endFreeMovement(player, data, "Interrupted") end
+	data.FreeMove = table.freeze(fm)
+
+	if opts.StopRunning ~= false and data.IsRunning then Manager.UpdateRunningState(player) end
+	if fm.BlockPriority then _checker.AddBlock(player, "FreeMovement", fm.BlockPriority, "Movement", false) end
+end
+
+local function stepFreeTurn(fm, hrp: BasePart, moveDir: Vector3, dt: number)
+	local want
+	if fm.Turn == "Movement" then
+		want = moveDir
+	elseif fm.Turn == "Face" then
+		want = fm.FacePoint and (fm.FacePoint - hrp.Position) or fm.FaceDir
+	end
+	if not want then return end
+
+	local flat = Vector3.new(want.X, 0, want.Z)
+	if flat.Magnitude < 1e-3 then return end
+
+	local current = flatYaw(hrp.CFrame.LookVector)
+	local maxStep = fm.TurnRate * dt
+	local step = math.clamp(wrapPi(flatYaw(flat) - current), -maxStep, maxStep)
+
+	hrp.CFrame = CFrame.new(hrp.Position) * CFrame.Angles(0, current + step, 0)
+end
+
+local function stepFreeMovement(data: WalkStateData, dt: number, now: number): boolean
+	local fm = data.FreeMove
+	if not fm then return false end
+
+	local player = data.Player
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or not hrp then
+		endFreeMovement(player, data, "HardInterrupt")
+		return false
+	end
+
+	local elapsed = now - fm.Start
+	local finished = elapsed >= fm.Duration
+	local dir, speed = Vector3.zero, 0
+
+	if fm.Mode == "Point" then
+		local pos = hrp.Position
+		local toTarget = Vector3.new(fm.Target.X - pos.X, 0, fm.Target.Z - pos.Z)
+		local dist = toTarget.Magnitude
+
+		if dist <= Manager.FREE_MOVE_ARRIVE_RADIUS then
+			finished = true
+		else
+			dir = toTarget / dist
+			speed = math.min(fm.Speed, dist * Manager.FREE_MOVE_ARRIVE_GAIN, dist / dt)
+		end
+	else
+		speed = math.max(fm.Speed - fm.Friction * elapsed, 0)
+		dir = fm.Dir
+		if fm.Speed > 0 and speed <= Manager.FREE_MOVE_END_SPEED then finished = true end
+	end
+
+	if finished then
+		endFreeMovement(player, data, "Finished")
+		return false
+	end
+
+	hum.WalkSpeed = speed
+	hum:Move(dir, false)
+
+    data.FreeDriveDir, data.FreeDriveSpeed = dir, speed
+
+	if fm.Turn ~= "Auto" and fm.Turn ~= "Lock" then stepFreeTurn(fm, hrp, dir, dt) end
+	return true
 end
 
 Manager.UpdateAdrenalineRush = function(player: Player, n: number): ()
@@ -452,8 +724,11 @@ local function applyRagdoll(player: Player)
                         task.delay(10, function() soundBrick:Destroy() end)
                     end
 
-                    _audio.playOnce(rs.Sounds.Movement, "BodyFall", soundPos, 0.67)
-                    _audio.playOnce(rs.Sounds.Movement, "FallDown", soundPos, 0.34)
+                    task.defer(function()
+                        if simState.IsReplay then return end
+                        _audio.playOnce(rs.Sounds.Movement, "BodyFall", soundPos, 0.67)
+                        _audio.playOnce(rs.Sounds.Movement, "FallDown", soundPos, 0.34)
+                    end)
                 end)
             else
                 local lastHit = 0
@@ -479,7 +754,10 @@ local function applyRagdoll(player: Player)
                         task.delay(10, function() soundBrick:Destroy() end)
                     end
 
-                    _audio.playOnce(rs.Sounds.Movement, "LimbImpact", soundPos, 0.14)
+                    task.defer(function()
+                        if simState.IsReplay then return end
+                        _audio.playOnce(rs.Sounds.Movement, "LimbImpact", soundPos, 0.14)
+                    end)
                 end)
             end
 
@@ -658,6 +936,50 @@ Manager.Unragdoll = function(player: Player, timeToWait): ()
     valueBinder.tellSomethingPredicted("Ragdolled", player, timeToWait or 0, false)
 end
 
+local dueScratch: { string } = {}
+
+local function stepScheduledSpeeds(data: WalkStateData, now: number)
+    local scheduled = data.ScheduledSpeeds
+    if not scheduled or next(scheduled) == nil then return end
+
+    local k = 0
+    for key, entry in scheduled do
+        if now >= entry.at then
+            k += 1
+            dueScratch[k] = key
+        end
+    end
+    if k == 0 then return end
+
+    if k > 1 then
+        table.sort(dueScratch, function(a, b)
+            local ea, eb = scheduled[a], scheduled[b]
+            if ea.at ~= eb.at then return ea.at < eb.at end
+            return a < b
+        end)
+    end
+
+    for i = 1, k do
+        local key = dueScratch[i]
+        dueScratch[i] = nil
+
+        local entry = scheduled[key]
+        if not entry then continue end
+        scheduled[key] = nil
+
+        if entry.kind == "Apply" then
+            if entry.duration then
+                Manager.AddTimedSpeed(data.Player, entry.identifier, entry.amount, entry.duration)
+            else
+                Manager.ChangeAdditionalSpeed(data.Player, entry.identifier, entry.amount)
+            end
+        else
+            data.TimedSpeeds[entry.identifier] = nil
+            Manager.RemoveAdditionalSpeed(data.Player, entry.identifier)
+        end
+    end
+end
+
 Manager.UpdateRunningState = function(player: Player): ()
     local data = Manager.GetWalkStateData(player)
     if not data then return end
@@ -690,12 +1012,22 @@ Manager.UpdateRunningState = function(player: Player): ()
         data.runDuration = 0.7
         data.targetRunSpeed = hum and hum.WalkSpeed or data.RawWalkSpeed
 
+        if data.lastMoveDir.Magnitude <= 0.1 then
+            local duration = hum.WalkSpeed / 50
+            Manager.StartFreeMovement(player, {
+				Tag = "Overrun",
+				Mode = "Velocity",
+				Velocity = char.HumanoidRootPart.CFrame.LookVector * hum.WalkSpeed * duration,
+				Friction = hum.WalkSpeed * 0.3 / duration,
+				Duration = duration,
+				Turn = "Auto",
+				StopRunning = false,
+				BlockPriority = 0,
+			})
+        end
+
         _checker.RemoveBlock(player, "Running")
         valueBinder.tellSomethingPredicted("IsRunning", player, 0, false)
-
-        if hum and hum.WalkSpeed > 20 then
-            data.MoveCarryUntil = time() + hum.WalkSpeed / 60
-        end
 
         data.CurrentState = Manager.SpeedState.Walking
         data.IsRunning = false
@@ -710,6 +1042,7 @@ Manager.UpdateBodyState = function(player: Player, newState: string): ()
     if not hum then return end
 
     local data = Manager.GetWalkStateData(player)
+    if data.BodyState == newState then return end
 
     local oldState = data.BodyState
     data.BodyState = newState
@@ -779,19 +1112,29 @@ function Manager.Initialize()
             local data = playerData and require(playerData).WalkStateData
             if data then
                 table.clear(data.TimedSpeeds)
+                table.clear(data.ScheduledSpeeds)
+
                 data.SpeedHumanoid = nil
                 data.TargetWalkSpeed = nil
                 data.RawWalkSpeed = Manager.SpeedValues[Manager.SpeedState.Walking]
+
+                data.ExhaustionStage = 0
+
+                data.SpeedBase = nil
+                data.SpeedFactor = 1
 
                 data.RagdollAt = nil
                 data.UnragdollAt = nil
                 data.GetupStart = nil
                 data.GetupTransforms = nil
-                data.MoveCarryUntil = nil
+
+                data.FreeMove = nil
+                data.FreeDriveDir = nil
+                data.FreeDriveSpeed = nil
 
                 table.clear(data.TweenTargets)
                 table.clear(data.TweenRates)
-                data.MoveModLastDir = 0
+                data.MoveModLastDir = Vector2.zero
                 data.MoveModLastVec = Vector3.zero
             end
         end)
@@ -811,11 +1154,9 @@ function Manager.Initialize()
 
         Manager.SpeedDebuffs[player] = nil
     end)
-    rns:BindToSimulation(stepGetupBlends, Enum.StepFrequency.Hz60, 1500)
+    rns:BindToSimulation(stepGetupBlends, Enum.StepFrequency.Hz60, 2500)
 
     rns:BindToSimulation(function(dt: number)
-        simState.beginFrame()
-
         local now = time()
 
         for _, v in ipairs(Manager.CurrentStoredStates) do
@@ -850,8 +1191,10 @@ function Manager.Initialize()
                 end
             end
 
+            stepScheduledSpeeds(v, now)
+
             if v.TimedSpeeds then
-                for identifier, remaining in v.TimedSpeeds do
+                for identifier, remaining in pairs(v.TimedSpeeds) do
                     remaining -= dt
                     if remaining <= 0 then
                         v.TimedSpeeds[identifier] = nil
@@ -862,25 +1205,19 @@ function Manager.Initialize()
                 end
             end
 
-            stepWalkSpeed(v, dt)
-
-            if v.MoveCarryUntil then
-                local char = v.Player.Character
-                local hum = char and char:FindFirstChildOfClass("Humanoid")
-                local root = char and char:FindFirstChild("HumanoidRootPart")
-
-                if hum and root and now < v.MoveCarryUntil then
-                    hum:Move(root.CFrame.LookVector, false)
-                else
-                    v.MoveCarryUntil = nil
-                end
-            end
+            local freeMoving = stepFreeMovement(v, dt, now)
+            if not freeMoving then stepWalkSpeed(v, dt) end
 
             local stamina = _mobState.Stamina(v.Player)
 
             local exhaustion = Manager.ExhaustionStage.None
             if stamina <= Manager.LOW_EXHAUSTION_THRESHOLD then exhaustion = Manager.ExhaustionStage.Low end
             if stamina <= Manager.LATE_EXHAUSTION_THRESHOLD then exhaustion = Manager.ExhaustionStage.Late end
+
+            if v.ExhaustionStage ~= exhaustion then
+                valueBinder.tellSomethingPredicted("ExhaustionStage", v.Player, 0, exhaustion)
+                v.ExhaustionStage = exhaustion
+            end
 
             if v.IsRunning then
                 local char = v.Player.Character
@@ -892,9 +1229,32 @@ function Manager.Initialize()
                     if moveDir ~= v.lastMoveDir then
                         v.lastMoveDir = moveDir
 
-                        local threshold = stamina <= Manager.LOW_EXHAUSTION_THRESHOLD and 0.7 or 0.6
-                        if moveDir:Dot(root.CFrame.LookVector) < threshold then
+                        local dotProduct = moveDir:Dot(root.CFrame.LookVector)
+                        if dotProduct < 0.64 then
+                            if dotProduct > 0.1 and hum.WalkSpeed > 21 then
+                                require(v.Player.PlayerData).Stamina =
+                                    math.clamp(stamina - 150, 0, require(v.Player.PlayerData).MaxStamina)
+
+                                local side = moveDir:Dot(root.CFrame.RightVector) > 0 and "Right" or "Left"
+                                _anim.new("Highstop".. side, hum.Animator, { priority = Enum.AnimationPriority.Action }):play(0.08)
+
+                                Manager.AddTimedSpeed(v.Player, "OverrunSlide", -14, 0.7)
+                                Manager.StartFreeMovement(v.Player, {
+                                    Tag = "OverrunSlide",
+                                    Mode = "Velocity",
+                                    Velocity = moveDir * hum.WalkSpeed * 0.07,
+                                    Friction = hum.WalkSpeed * 7,
+                                    Duration = 0.2,
+                                    Turn = "Auto",
+                                    StopRunning = false,
+                                    BlockPriority = 0,
+                                })
+
+                                _audio.playOnce(rs.Sounds.Movement.SpecialMovement, "OverrunSlide", char[side.. " Leg"], 0.6)
+                                Manager.AddDebounce(v.Player.Character, 1.3)
+                            end
                             Manager.UpdateRunningState(v.Player)
+                            Manager.AddDebounce(v.Player.Character, 0.7)
                         end
                     end
                 end
@@ -930,7 +1290,7 @@ function Manager.Initialize()
                 if stamina >= Manager.LATE_EXHAUSTION_THRESHOLD then v.HardDamage = math.clamp(v.HardDamage - 0.005, 0, 2) end
             end
         end
-    end, Enum.StepFrequency.Hz60)
+    end, Enum.StepFrequency.Hz60, 2100)
 end
 
 return Manager

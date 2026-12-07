@@ -23,6 +23,7 @@ local bound = false
 local dueOwners: { any } = {}
 local dueNames: { string } = {}
 local scratch: { string } = {}
+local groupScratch: { string } = {}
 
 local function getState(owner: any): OwnerState
 	local state = owners[owner]
@@ -88,6 +89,25 @@ function Scheduler.cancelAll(owner: any)
 
 	table.clear(state.Scheduled)
 	table.clear(state.Payloads)
+end
+
+function Scheduler.cancelGroup(group: string)
+	local needle = ":" .. group .. "/"
+	for _, state in owners do
+		local k = 0
+		for name in state.Scheduled do
+			if string.find(name, needle, 1, true) then
+				k += 1
+				groupScratch[k] = name
+			end
+		end
+		for i = 1, k do
+			local name = groupScratch[i]
+			state.Scheduled[name] = nil
+			state.Payloads[name] = nil
+			groupScratch[i] = nil
+		end
+	end
 end
 
 function Scheduler.isScheduled(owner: any, name: string): boolean

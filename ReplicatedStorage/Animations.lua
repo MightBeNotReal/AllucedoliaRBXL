@@ -27,6 +27,8 @@ module["WalkLeft"] = "rbxassetid://70490128336469"
 module["WalkRight"] = "rbxassetid://73500459367229"
 module["RunLeft"] = "rbxassetid://116122578218823"
 module["RunRight"] = "rbxassetid://122949348435860"
+module["HighstopLeft"] = "rbxassetid://88296528287985"
+module["HighstopRight"] = "rbxassetid://125392462609920"
 module["WalkFrontwardsRight"] = "rbxassetid://86357524393713"
 module["WalkFrontwardsLeft"] = "rbxassetid://124045472562448"
 module["WalkBackwardsRight"] = "rbxassetid://130377494444340"
@@ -41,12 +43,12 @@ module["WalkFrontwardsLeftCrouched"] = "rbxassetid://131242819930268"
 module["WalkBackwardsRightCrouched"] = "rbxassetid://120362954207835"
 module["WalkBackwardsLeftCrouched"] = "rbxassetid://123970373375077"
 
-module["CrawlFrontwardsRight"] = "rbxassetid://82202632998000"
-module["CrawlFrontwardsLeft"] = "rbxassetid://139100616984462"
-module["CrawlSidewaysRight"] = "rbxassetid://75112516476374"
-module["CrawlSidewaysLeft"] = "rbxassetid://89012073048390"
-module["CrawlBackwardsRight"] = "rbxassetid://125228202153259"
-module["CrawlBackwardsLeft"] = "rbxassetid://93754812969363"
+module["CrawlFrontwardsRight"] = "rbxassetid://103298166007995"
+module["CrawlFrontwardsLeft"] = "rbxassetid://112993765833808"
+module["CrawlSidewaysRight"] = "rbxassetid://126696428388107"
+module["CrawlSidewaysLeft"] = "rbxassetid://113400940380870"
+module["CrawlBackwardsRight"] = "rbxassetid://95005634733373"
+module["CrawlBackwardsLeft"] = "rbxassetid://95005634733373"
 
 module["IdleStanding"] = "rbxassetid://78239163756288"
 module["IdleStandingArms"] = "rbxassetid://81999450651427"
@@ -259,9 +261,7 @@ end
 module.GetAnimationInstance = function(name: string): Animation
     local potentialAnimation = rs.PreloadedAnimations:FindFirstChild(name)
     if not potentialAnimation then
-        potentialAnimation = Instance.new("Animation", rs.PreloadedAnimations)
-        potentialAnimation.Name = name
-        potentialAnimation.AnimationId = module.GetAnimation(name)
+        repeat task.wait() potentialAnimation = rs.PreloadedAnimations:FindFirstChild(name) until potentialAnimation
     end
     return potentialAnimation
 end

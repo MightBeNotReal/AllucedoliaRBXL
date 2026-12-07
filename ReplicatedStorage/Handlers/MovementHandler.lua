@@ -4,6 +4,7 @@ local Simulation = {}
 local rns = game:GetService("RunService")
 local pls = game:GetService("Players")
 local rs = game:GetService("ReplicatedStorage")
+local ds = game:GetService("Debris")
 
 local _walkState = require(rs.Handlers.WalkStateHandler)
 
@@ -12,6 +13,7 @@ local _checker = require(rs.ActionChecker)
 local _binder = require(rs.ValueBinder)
 local _animList = require(rs.Animations)
 local _animations = require(rs.VisualEffects.AnimatingModule)
+local _keyframes = require(rs.VisualEffects.KeyframeCache)
 
 local netHelpers = require(rs.NetworkingHelpers)
 local simState = require(rs.SimState)
@@ -29,15 +31,22 @@ local ANIM_SPEED_SMOOTH_RATE = 10
 
 local FORWARD = Vector3.new(0, 0, -1)
 
+local ACTIVE_START, ACTIVE_END = "activeStart", "activeEnd"
+local PRONE_ENVELOPE = {
+	attack = 0.2,
+	release = 0.2,
+	releaseFraction = 0.75
+}
+
 local playerSim: { [Player]: any } = {}
 
-local activeCharacters: { [Player]: { hitbox: Part, logic: any, anim: any } } = {}
+local activeCharacters: { [Player]: Part } = {}
 
 local characterTurnAnimData = {}
 local activeIdleAnims = {}
 
-local playerInputs: { [Player]: { RBXScriptConnection } } = {}
-local roots: { [Player]: BasePart } = {}
+local gaits: { [Model]: any } = {}
+local movementInputs: { [Player]: any } = {}
 
 local movementRayParams = RaycastParams.new()
 movementRayParams.RespectCanCollide = true
@@ -281,6 +290,10 @@ local CROUCH_LOCO = {
 	strafeT = 0.6,
 }
 
+local LOCO_ENTER = 0.5
+local LOCO_EXIT = 0.35
+local ANIM_SLOTS = { "main", "idle", "strafe", "tool" }
+
 local Angles = CFrame.Angles
 
 local function safeAsin(x: number): number
@@ -367,134 +380,18 @@ local function playItemHandlingSound(player: Player, torso: BasePart, volume: nu
 	end
 end
 
-local function maybeScuff(character, material: string, chancePercent: number, part: BasePart, volume: number)
-	if safeRandom(character, 0, 100) > chancePercent then return end
-
-	task.delay(safeRandom(character, 50, 150) / 1000,
-		_audio.playOnce, rs.Sounds.Movement.FootstepScuffs, (scuffsByMaterial[material] or "Metal") .. "Scuff", part, volume)
+local function slotOf(character, id)
+	local animations = Simulation.CharacterAnimations[character]
+	return animations and animations[id]
 end
 
-local function getAnimationTrack(character, id)
-	local animations = Simulation.CharacterAnimations[character]
-	local anim = animations and animations[id]
-	if not anim then return end
-
-	if anim.track then return anim.track end
-	if anim.anim then
-		return character.Humanoid.Animator:GetTrackByAnimationId(anim.anim.AnimationId)
-	end
+local function animatorOf(character: Model): Animator?
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	return hum and hum:FindFirstChildOfClass("Animator")
 end
 
-local function connectFootsteps(character, newTrack: AnimationTrack, prone: boolean)
-	local animations = Simulation.CharacterAnimations[character]
-	if not animations then return end
-
-	local connects = animations["FootstepConnects"]
-	if not connects then
-		connects = {}
-		animations["FootstepConnects"] = connects
-	end
-
-	local previous = table.clone(connects)
-	table.clear(connects)
-	task.delay(0.4, function()
-		for _, connection in previous do connection:Disconnect() end
-	end)
-
-	local player = pls:GetPlayerFromCharacter(character)
-
-	if prone then
-		local function onDown(side: string)
-			return function()
-				if rns:IsServer() then
-					local material = character.Humanoid.FloorMaterial.Name
-					local leg = character[side .. " Leg"]
-					local buffer = animations["FootstepBuffer"]
-					if buffer then buffer:play(leg, 0.005) end
-					maybeScuff(character, material, 24, leg, 0.02)
-				end
-
-				local data = characterTurnAnimData[character]
-				if data then data["LastFoot"] = side end
-			end
-		end
-
-		local function onShrug(side: string)
-			return function()
-				if rns:IsServer() then
-					_audio.playOnce(rs.Sounds.Movement, "Crawling", character[side .. " Leg"], 0.14)
-					if player then playItemHandlingSound(player, character.Torso, 0.35) end
-				end
-			end
-		end
-
-		connects[1] = newTrack:GetMarkerReachedSignal("leftDown"):Connect(onDown("Left"))
-		connects[2] = newTrack:GetMarkerReachedSignal("leftShrug"):Connect(onShrug("Left"))
-		connects[3] = newTrack:GetMarkerReachedSignal("rightDown"):Connect(onDown("Right"))
-		connects[4] = newTrack:GetMarkerReachedSignal("rightShrug"):Connect(onShrug("Right"))
-	else
-		local function onStep(side: string)
-			return function(loudness)
-				local material = character.Humanoid.FloorMaterial.Name
-				local materialVolume = normalVolumeValues[material] or 0.6
-
-				if rns:IsServer() then
-					local leg = character[side .. " Leg"]
-					local buffer = animations["FootstepBuffer"]
-					-- marker parameters arrive as strings; tonumber() keeps an empty parameter from erroring
-					if buffer then buffer:play(leg, materialVolume * (tonumber(loudness) or 1)) end
-					maybeScuff(character, material, 9, leg, 0.07)
-				end
-
-				local data = characterTurnAnimData[character]
-				if data then data["LastFoot"] = side end
-			end
-		end
-
-		connects[1] = newTrack:GetMarkerReachedSignal("leftStep"):Connect(onStep("Left"))
-		connects[2] = newTrack:GetMarkerReachedSignal("rightStep"):Connect(onStep("Right"))
-	end
-end
-
-local function playAnimation(character, id, name, animName, transitionTime, weight)
-	local animations = Simulation.CharacterAnimations[character]
-	if not animations then return end
-
-	local anim = animations[id]
-	if not anim then
-		anim = {}
-		animations[id] = anim
-	end
-
-	if name == anim.name then return end
-
-	if anim.anim then
-		local track = getAnimationTrack(character, id)
-		if track then
-			track:Stop(transitionTime)
-			task.delay(transitionTime, function() track:Destroy() end)
-
-			if id == "main" then
-				local data = characterTurnAnimData[character]
-				if data then
-					data["LastFoot"] = data["LastFoot"] == "Right" and "Left" or "Right"
-				end
-			end
-		end
-	end
-
-	if animName["speed"] then
-		anim.baseSpeed = id == "main" and animName.speed or animName.speed - 2.5
-	else
-		anim.baseSpeed = nil
-	end
-	anim.speedScale = nil
-
-	anim.name = name
-	anim.anim = animName.anim
-
-	local newTrack: AnimationTrack = character.Humanoid.Animator:LoadAnimation(anim.anim)
-	anim.track = newTrack
+local function startTrack(character, animator: Animator, slot, id: string, transitionTime, weight)
+	local track = animator:LoadAnimation(slot.anim)
 
 	local priority = Enum.AnimationPriority.Idle
 	if id == "tool" then
@@ -503,44 +400,292 @@ local function playAnimation(character, id, name, animName, transitionTime, weig
 		priority = Enum.AnimationPriority.Movement
 	end
 
-	newTrack.Priority = priority
-	newTrack.Looped = true
-	newTrack:Play(transitionTime, weight or 1)
+	track.Priority = priority
+	track.Looped = true
+	track:Play(transitionTime, weight or 1)
 
-	if id == "main" and animName.producesFootsteps then
-		local prone = _walkState.IsProne(character)
-		task.defer(connectFootsteps, character, newTrack, prone)
+	local gait = gaits[character]
+	if id == "main" and gait and gait.name == slot.name and gait.phase > 0 then
+		track.TimePosition = gait.phase
 	end
 end
 
-local function playVariant(character, id, name, list, transitionTime, weight)
-	local animations = Simulation.CharacterAnimations[character]
-	if not animations then return end
+local function ensureTrack(character, animator: Animator, slot, id: string, transitionTime, weight)
+	local track = animator:GetTrackByAnimationId(slot.id)
+	if track and track.IsPlaying then return end
+	startTrack(character, animator, slot, id, transitionTime, weight)
+end
 
-	local current = animations[id]
-	if current and current.name == name then return end
+local function idUsedByOtherSlot(character, slotId: string, animId: string): boolean
+	for _, other in ANIM_SLOTS do
+		if other ~= slotId then
+			local s = slotOf(character, other)
+			if s and s.id == animId then return true end
+		end
+	end
+	return false
+end
+
+local function playAnimation(character, id, name, entry, transitionTime, weight)
+	local slot, animator = slotOf(character, id), animatorOf(character)
+	if not slot or not animator then return end
+
+	if slot.name ~= name then
+		local newId = entry.anim.AnimationId
+
+		if slot.id then
+			if not idUsedByOtherSlot(character, id, slot.id) and slot.id ~= newId then
+				local old = animator:GetTrackByAnimationId(slot.id)
+				if old then
+					old:Stop(transitionTime)
+					task.defer(function() ds:AddItem(old, transitionTime) end)
+				end
+			end
+
+			if id == "main" then
+				local data = characterTurnAnimData[character]
+				if data then data["LastFoot"] = data["LastFoot"] == "Right" and "Left" or "Right" end
+			end
+		end
+
+		slot.name = name
+		slot.id = newId
+		slot.anim = entry.anim
+		slot.baseSpeed = entry.speed and (id == "main" and entry.speed or entry.speed - 2.5) or nil
+		slot.speedScale = nil
+	end
+
+	ensureTrack(character, animator, slot, id, transitionTime, weight)
+end
+
+local function killAnim(character, id, transitionTime)
+	local slot, animator = slotOf(character, id), animatorOf(character)
+	if not slot or not slot.id or not animator then return end
+
+	if not idUsedByOtherSlot(character, id, slot.id) then
+		local track = animator:GetTrackByAnimationId(slot.id)
+		if track then
+			track:Stop(transitionTime)
+			task.defer(function() ds:AddItem(track, transitionTime) end)
+		end
+	end
+
+	slot.id, slot.name, slot.anim, slot.baseSpeed, slot.speedScale = nil, nil, nil, nil, nil
+end
+
+local function playVariant(character, id, name, list, transitionTime, weight)
+	local slot, animator = slotOf(character, id), animatorOf(character)
+	if not slot or not animator then return end
+
+	if slot.id and slot.name == name then
+		ensureTrack(character, animator, slot, id, transitionTime, weight)
+		return
+	end
 
 	playAnimation(character, id, name, list[safeRandom(character, 1, #list)], transitionTime, weight)
 end
 
-local function killAnim(character, id, transitionTime)
-	local animations = Simulation.CharacterAnimations[character]
-	if not animations then return end
+local CARRY_MIN_TIME = 0.06
+local CARRY_MAX_TIME = 0.6
+local CARRY_DECAY = 0.3
+local CARRY_INTENT = 0.1
+local CARRY_BODY_STATES = { Standing = true, Crouched = true }
 
-	local anim = animations[id]
-	if not anim then return end
+local crossed = {}
 
-	local track = getAnimationTrack(character, id)
-	if track then
-		track:Stop(transitionTime)
-		task.delay(transitionTime, function() track:Destroy() end)
+local function setGait(character, name: string?, entry)
+	local gait = gaits[character]
+	if not gait or gait.name == name then return end
+
+	gait.name = name
+	gait.phase = 0
+	gait.scale = nil
+
+	if not entry then gait.key, gait.baseSpeed = nil, nil return end
+	gait.key, gait.baseSpeed = entry.anim.AnimationId, entry.speed or 1
+end
+
+local function playMain(character, name, entry, transitionTime)
+	setGait(character, name, entry)
+	playAnimation(character, "main", name, entry, transitionTime)
+end
+
+local function playMainVariant(character, name, list, transitionTime)
+	setGait(character, name, nil)
+	playVariant(character, "main", name, list, transitionTime)
+end
+
+local footstepSides = {
+	leftStep = "Left", rightStep = "Right",
+	leftDown = "Left", rightDown = "Right",
+	leftShrug = "Left", rightShrug = "Right",
+}
+
+local footstepIsPlanted = {
+	leftStep = true, rightStep = true,
+	leftDown = true, rightDown = true,
+}
+
+export type Marker = _keyframes.Marker
+export type Entry = _keyframes.Entry
+
+local function advance(entry: Entry, phase: number, delta: number, out: { Marker }): (number, number)
+	local newPhase, count = _keyframes.advance(entry, phase, delta, true, out, footstepSides)
+	return newPhase, count
+end
+
+local function timeToNextStep(entry: Entry, phase: number, scale: number): number?
+	return _keyframes.timeUntil(entry, phase, footstepIsPlanted, true, scale)
+end
+
+local function emitFootEvent(player: Player, character: Model, hum: Humanoid, marker)
+	local name = marker.name
+	local side = footstepSides[name]
+	local leg = character:FindFirstChild(side.. " Leg")
+
+	if footstepIsPlanted[name] then
+		local turnData = characterTurnAnimData[character]
+		if turnData then turnData.LastFoot = side end
 	end
 
-	animations[id] = nil
+	local material = hum.FloorMaterial.Name
+	if not normalVolumeValues[material] then material = "Metal" end
+
+	if name == "leftStep" or name == "rightStep" then
+		local volume = normalVolumeValues[material] * (tonumber(marker.value) or 1)
+		local scuff = safeRandom(character, 0, 100) <= 9
+		local delayT = safeRandom(character, 50, 150) / 1000
+
+		if leg then _audio.playOnce(rs.Sounds.Movement.Footsteps, material, leg, volume) end
+		if scuff then
+			scheduler.schedule(player, "FootstepScuff:" .. side, delayT,
+				{ payload = table.freeze({ material = material, volume = 0.07 }) })
+		end
+	elseif name == "leftDown" or name == "rightDown" then
+		local scuff = safeRandom(character, 0, 100) <= 24
+		local delayT = safeRandom(character, 50, 150) / 1000
+
+		if leg then _audio.playOnce(rs.Sounds.Movement.Footsteps, material, leg, 0.005) end
+		if scuff then
+			scheduler.schedule(player, "FootstepScuff:" .. side, delayT,
+				{ payload = table.freeze({ material = material, volume = 0.02 }) })
+		end
+	elseif leg then
+		_audio.playOnce(rs.Sounds.Movement, "Crawling", leg, 0.14)
+		playItemHandlingSound(player, character.Torso, 0.35)
+	end
+end
+
+scheduler.register("FootstepScuff", function(player, payload, name)
+	if not payload then return end
+
+	local character = player.Character
+	local leg = character and character:FindFirstChild(string.sub(name, #"FootstepScuff:" + 1) .. " Leg")
+	if not leg then return end
+
+	_audio.playOnce(rs.Sounds.Movement.FootstepScuffs,
+		(scuffsByMaterial[payload.material] or "Metal") .. "Scuff", leg, payload.volume)
+end)
+
+local function readMoveIntent(player: Player, hum: Humanoid, carrying: boolean): Vector3
+	local action = player.InputContexts.CharacterContext.MoveAction
+	if action then
+		local state = action:GetState()
+		if typeof(state) ~= "Vector2" or state.Magnitude < 1e-3 then return Vector3.zero end
+
+		local world = player:GetCameraState().CFrame:VectorToWorldSpace(Vector3.new(state.X, 0, -state.Y))
+		local flat = Vector3.new(world.X, 0, world.Z)
+		if flat.Magnitude < 1e-3 then return Vector3.zero end
+		return flat.Unit * math.min(state.Magnitude, 1)
+	end
+
+	if carrying then return Vector3.zero end
+	return hum.MoveDirection
+end
+
+local function stepFootsteps(player: Player, character: Model, dt: number)
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	local gait = gaits[character]
+	if not hum or not gait then return end
+
+	local walkData = _walkState.GetWalkStateData(player)
+	if not walkData then return end
+
+	local entry = gait.key and _keyframes.get(gait.key)
+	if entry and gait.baseSpeed then
+		local speed = hum.WalkSpeed
+		if walkData.SpeedBase and not walkData.FreeMove then speed = walkData.SpeedBase end
+		local target = speed / gait.baseSpeed
+
+		if gait.scale == nil then
+			gait.scale = target
+		else
+			gait.scale += (target - gait.scale) * math.clamp(dt * ANIM_SPEED_SMOOTH_RATE, 0, 1)
+		end
+
+		local phase, count = advance(entry, gait.phase, math.min(dt, 0.1) * gait.scale, crossed)
+		gait.phase = phase
+
+		for i = 1, count do emitFootEvent(player, character, hum, crossed[i]) end
+	end
+
+	local freeMove = walkData.FreeMove
+	local carrying = freeMove and freeMove.Tag == "Momentum"
+
+	local intent = readMoveIntent(player, hum, carrying)
+	local moving = intent.Magnitude >= CARRY_INTENT
+
+	if carrying and moving then
+		_walkState.StopFreeMovement(player, "Input")
+		carrying, freeMove = false, nil
+	end
+
+	if moving then
+		local flat = Vector3.new(intent.X, 0, intent.Z)
+		if flat.Magnitude > 1e-3 then gait.carryDir = flat.Unit end
+	elseif gait.prevMoving and freeMove == nil and entry and gait.scale
+		and CARRY_BODY_STATES[walkData.BodyState]
+		and not _checker.HasBlock(player, "RAGDOLLED")
+		and gait.carryDir.Magnitude > 0.5 then
+
+		local untilStep = timeToNextStep(entry, gait.phase, gait.scale)
+		if untilStep and untilStep >= CARRY_MIN_TIME and untilStep <= CARRY_MAX_TIME then
+			local speed = hum.WalkSpeed
+			_walkState.StartFreeMovement(player, {
+				Tag = "Momentum",
+				Mode = "Velocity",
+				Velocity = gait.carryDir * speed,
+				Friction = speed * CARRY_DECAY / untilStep,
+				Duration = untilStep,
+				Turn = "Auto",
+				StopRunning = false,
+				BlockPriority = 0,
+			})
+		end
+	end
+
+	gait.prevMoving = moving
+end
+
+local function stepActiveMovement(player: Player, character: Model)
+	local walkData = _walkState.GetWalkStateData(player)
+	local gait = gaits[character]
+	if not walkData or not gait then return end
+
+	local factor = 1
+
+	-- in the future this will be probably used for something else mechanically
+	if walkData.BodyState == "Prone" and gait.key then
+		local entry = _keyframes.get(gait.key)
+		if entry then
+			factor = _keyframes.windowEnvelope(entry, gait.phase, ACTIVE_START, ACTIVE_END, PRONE_ENVELOPE)
+		end
+	end
+
+	walkData.SpeedFactor = factor
 end
 
 local HISTORY_SECONDS = 1
-local MAX_REWIND = 0.25
 
 local positionHistory: { [Player]: { { t: number, cf: CFrame } } } = {}
 local function recordHistory(rplayer: Player, t: number, cf: CFrame)
@@ -576,35 +721,6 @@ local function getRewindTime(player: Player): number
 	local delays = _binder.ClientDelays
 	local delayT = type(delays) == "number" and delays or (delays and delays[player]) or 0
 	return time() - delayT
-end
-
-local function withRewoundParts(shooter: Player, shotTime: number, callback: () -> any): any
-	local now = time()
-	local rewindTo = math.clamp(shotTime, now - MAX_REWIND, now)
-
-	local saved: { [Part]: CFrame } = {}
-	for rplayer, entry in pairs(activeCharacters) do
-		if rplayer ~= shooter then
-			local cf = getRewoundCFrame(rplayer, rewindTo)
-			local part = entry.hitbox
-			if cf and part then
-				saved[part] = part.CFrame
-				part.CFrame = cf
-			end
-		end
-	end
-
-	local ok, result = pcall(callback)
-
-	for part, cf in pairs(saved) do
-		part.CFrame = cf
-	end
-
-	if not ok then
-		warn(result)
-		return nil
-	end
-	return result
 end
 
 local function lerpHRPRotation(hrp: BasePart, targetCf: CFrame, alpha: number)
@@ -706,21 +822,19 @@ local function backRoll(player, side)
 		if rns:IsServer() then task.defer(function() _binder.tellSomething("RollingOntoTheBack", player, false) end) end
 
 		local oldSide = playerSim[player].lastBackSide
-		task.defer(function()
-			_animations.new("GetOffBack".. oldSide.. side, hum.Animator, {
-				eventCallback = _animations.AnimationEvents.Stopped,
-				responseCallback = function()
-					_checker.ScheduleBlockRemoval(player, "RollingOntoTheBack", 0.8)
-					_checker.RemoveBlock(player, "OnTheBack")
-					_walkState.RemoveAdditionalSpeed(player, "OnTheBack")
-					if activeIdleAnims[player] then activeIdleAnims[player]:Stop(0.2) activeIdleAnims[player] = nil end
-					scheduler.schedule(player, "BackRollReenable", 0.5)
-				end,
-				speed = 0.75,
-				priority = Enum.AnimationPriority.Action2,
-				preserveCFrame = true,
-			}):Play(0.2)
-		end)
+		_animations.new("GetOffBack".. oldSide.. side, hum.Animator, {
+			eventCallback = _animations.AnimationEvents.Stopped,
+			responseCallback = function()
+				_checker.ScheduleBlockRemoval(player, "RollingOntoTheBack", 0.8)
+				_checker.RemoveBlock(player, "OnTheBack")
+				_walkState.RemoveAdditionalSpeed(player, "OnTheBack")
+				if activeIdleAnims[player] then activeIdleAnims[player]:Stop(0.2) activeIdleAnims[player] = nil end
+				scheduler.schedule(player, "BackRollReenable", 0.5)
+			end,
+			speed = 0.75,
+			priority = Enum.AnimationPriority.Action2,
+			preserveCFrame = true,
+		}):play(0.2)
 	else
 		_walkState.ChangeAdditionalSpeed(player, "OnTheBack", -500)
 
@@ -738,24 +852,22 @@ local function backRoll(player, side)
 		Simulation.CharacterOpts[player.Character]["TurningAngle"] = 999
 
 		if activeIdleAnims[player] then activeIdleAnims[player]:Stop(0) activeIdleAnims[player] = nil end
-		task.defer(function()
-			_animations.new("GetOnBack".. side, hum.Animator, {
-				eventCallback = _animations.AnimationEvents.Stopped,
-				responseCallback = function()
-					_checker.ScheduleBlockRemoval(player, "RollingOntoTheBack", 0.8)
+		_animations.new("GetOnBack".. side, hum.Animator, {
+			eventCallback = _animations.AnimationEvents.Stopped,
+			responseCallback = function()
+				_checker.ScheduleBlockRemoval(player, "RollingOntoTheBack", 0.8)
 
-					local idle = _animations.new("OnBackIdle".. side, hum.Animator, {
-						priority = Enum.AnimationPriority.Action,
-						looped = true
-					})
+				local idle = _animations.new("OnBackIdle".. side, hum.Animator, {
+					priority = Enum.AnimationPriority.Action,
+					looped = true
+				})
 
-					activeIdleAnims[player] = idle
-					idle:Play(0)
-				end,
-				priority = Enum.AnimationPriority.Action2,
-				preserveCFrame = true,
-			}):Play(0.2)
-		end)
+				activeIdleAnims[player] = idle
+				idle:play(0)
+			end,
+			priority = Enum.AnimationPriority.Action2,
+			preserveCFrame = true,
+		}):play(0.2)
 		playerSim[player].lastBackSide = side
 	end
 end
@@ -773,6 +885,10 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 	if not (limbData and animations and opts and legStates and turnAnimData and torso) then return end
 
 	local walkState = _walkState.GetWalkStateData(rplayer)
+	if not walkState then return end
+
+	local freeMove = walkState.FreeMove
+	local freeTurn = freeMove and freeMove.Turn ~= "Auto"
 
 	local cameraData = rplayer:GetCameraState()
 	local cameraCFrame = cameraData.CFrame
@@ -817,7 +933,7 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 		lastLimbCFrames[name] = { sampleTime, part.CFrame }
 
 		if difference >= 12 then
-			task.defer(function() _audio.playOnce(rs.Sounds.Movement, "SmallMovement", part, difference / 96) end)
+			_audio.playOnce(rs.Sounds.Movement, "SmallMovement", part, difference / 96)
 		end
 	end
 
@@ -928,7 +1044,7 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 		if _checker.HasBlock(rplayer, "BodyAim") then
 			local angleFactor = math.clamp(angle / math.rad(70), 0.5, 3)
 			local rotAlpha = math.clamp(dt * TURN_BASE_RATE * angleFactor, 0, 1)
-			lerpHRPRotation(hrp, targetCf, rotAlpha)
+			if not freeTurn then lerpHRPRotation(hrp, targetCf, rotAlpha) end
 
 			local hrpForwardFlat = flatUnit(hrp.CFrame.LookVector, hrpLook)
 			local camDot = hrpForwardFlat:Dot(camLook)
@@ -938,7 +1054,7 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 		elseif moveDirection.Magnitude > 0 then
 			local angleFactor = math.clamp(angle / math.rad(70), 0.5, 3)
 			local rotAlpha = math.clamp(dt * TURN_BASE_RATE * angleFactor, 0, 1)
-			lerpHRPRotation(hrp, targetCf, rotAlpha)
+			if not freeTurn then lerpHRPRotation(hrp, targetCf, rotAlpha) end
 
 			local hrpForwardFlat = flatUnit(hrp.CFrame.LookVector, hrpLook)
 			local moveDirFlat = flatUnit(moveDirection, hrpForwardFlat)
@@ -952,7 +1068,7 @@ local function stepCharacter(rplayer: Player, character: Model, hrp: BasePart, d
 
 			hipTargetAngle = math.clamp(math.atan2(cross, moveDirDot), -yawLimit, yawLimit)
 		else
-			if angle > opts["TurningAngle"] or aimingRight or aimingLeft then
+			if (angle > opts["TurningAngle"] or aimingRight or aimingLeft) and not freeTurn then
 				local angleFactor = math.clamp(math.min(angle, 0.4) / math.rad(45), 0.5, 3)
 				local rotAlpha = math.clamp(dt * TURN_BASE_RATE * angleFactor, 0, 1)
 				lerpHRPRotation(hrp, targetCf, rotAlpha)
@@ -1020,12 +1136,12 @@ local function resolveLocoDir(data, lookDot: number)
 	local current = data.LocoDir
 
 	if current == "front" then
-		if lookDot < -0.05 then current = lookDot <= -0.45 and "back" or "side" end
+		if lookDot < LOCO_EXIT then current = lookDot <= -LOCO_ENTER and "back" or "side" end
 	elseif current == "back" then
-		if lookDot > 0.05 then current = lookDot >= 0.45 and "front" or "side" end
+		if lookDot > -LOCO_EXIT then current = lookDot >= LOCO_ENTER and "front" or "side" end
 	else
-		if lookDot >= 0.45 then current = "front"
-		elseif lookDot <= -0.45 then current = "back"
+		if lookDot >= LOCO_ENTER then current = "front"
+		elseif lookDot <= -LOCO_ENTER then current = "back"
 		else current = "side" end
 	end
 
@@ -1084,7 +1200,7 @@ local function wantsRunAnim(player: Player, bodyState: string, data, cfg, walkSp
 	return atLeastWithHysteresis(data, cfg.runKey, walkSpeed, cfg.runEnter, cfg.runExit)
 end
 
-local function stepAnimations(player: Player, character: Model)
+local function stepAnimations(player: Player, character: Model, dt: number?)
 	local hrp = character:FindFirstChild("HumanoidRootPart")
 	local hum = character:FindFirstChildOfClass("Humanoid")
 	local animations = Simulation.CharacterAnimations[character]
@@ -1114,14 +1230,14 @@ local function stepAnimations(player: Player, character: Model)
 
 		if bodyState == "Prone" then
 			if dir == "front" then
-				playAnimation(character, "main", tag.. "crawlFrontwards", proneAnims["crawlFrontwards" .. lastFoot], 0.5)
+				playMain(character, tag.. "crawlFrontwards", proneAnims["crawlFrontwards" .. lastFoot], 0.5)
 			elseif dir == "back" then
-				playAnimation(character, "main", tag.. "crawlBackwards", proneAnims["crawlBackwards" .. lastFoot], 0.3)
+				playMain(character, tag.. "crawlBackwards", proneAnims["crawlBackwards" .. lastFoot], 0.3)
 			else
 				if moveDir.X >= 0.1 then
-					playAnimation(character, "main", tag.. "crawlRight", proneAnims["crawlSidewaysRight"], 0.4)
+					playMain(character, tag.. "crawlRight", proneAnims["crawlSidewaysRight"], 0.4)
 				elseif moveDir.X <= -0.1 then
-					playAnimation(character, "main", tag.. "crawlLeft", proneAnims["crawlSidewaysLeft"], 0.4)
+					playMain(character, tag.. "crawlLeft", proneAnims["crawlSidewaysLeft"], 0.4)
 				end
 			end
 
@@ -1134,61 +1250,63 @@ local function stepAnimations(player: Player, character: Model)
 			if dir == "front" then
 				if wantsRunAnim(player, bodyState, data, cfg, walkSpeed) then
 					killAnim(character, "strafe", cfg.strafeT)
-					playAnimation(character, "main", tag.. "run", legs["run" .. lastFoot], cfg.runMainT)
+					playMain(character, tag.. "run", legs["run" .. lastFoot], cfg.runMainT)
 					playVariant(character, "idle", tag.. "running", cfg.runIdle, cfg.runIdleT)
 				else
-					playAnimation(character, "main", tag.. "walkFront", legs["walkFront" .. lastFoot], cfg.walkMainT)
+					playMain(character, tag.. "walkFront", legs["walkFront" .. lastFoot], cfg.walkMainT)
 					playVariant(character, "idle", tag.. "walking", cfg.walkIdle, cfg.walkIdleT)
 					updateStrafe(character, data, legs, tag, moveDir.X, cfg.strafeT)
 				end
 			elseif dir == "back" then
-				playAnimation(character, "main", tag.. "walkBack", legs["walkBack" .. lastFoot], cfg.backMainT)
+				playMain(character, tag.. "walkBack", legs["walkBack" .. lastFoot], cfg.backMainT)
 				playVariant(character, "idle", tag.. "backtrack", cfg.backIdle, cfg.backIdleT)
 				updateStrafe(character, data, legs, tag, moveDir.X, cfg.strafeT)
 			else
 				playVariant(character, "idle", tag.. "sidestep", cfg.sideIdle, cfg.sideIdleT)
 
 				if moveDir.X >= 0.1 then
-					playAnimation(character, "main", tag.. "walkRight", legs["walkRight"], cfg.sideMainT)
+					playMain(character, tag.. "walkRight", legs["walkRight"], cfg.sideMainT)
 				elseif moveDir.X <= -0.1 then
-					playAnimation(character, "main", tag.. "walkLeft", legs["walkLeft"], cfg.sideMainT)
+					playMain(character, tag.. "walkLeft", legs["walkLeft"], cfg.sideMainT)
 				end
 
 				killAnim(character, "strafe", cfg.strafeT)
 			end
 		end
 	elseif now - (data.LastMoveTime or 0) < IDLE_GRACE then
-		-- Input briefly dropped to zero (switching keys, analog dip) hold the current animations instead of
+		-- input briefly dropped to zero (switching keys, analog dip): keep the current animations
 	else
 		if bodyState == "Crouched" then
-			playVariant(character, "main", tag .. "crouching", crouchAnims["crouching"], 0.7)
+			playMainVariant(character, tag .. "crouching", crouchAnims["crouching"], 0.7)
 		elseif bodyState == "Prone" then
-			playVariant(character, "main", tag .. "prone", idleAnims["prone"], 0.7)
+			playMainVariant(character, tag .. "prone", idleAnims["prone"], 0.7)
 		elseif bodyState == "Standing" then
-			playVariant(character, "main", tag .. "standing", idleAnims["standing"], 0.7)
+			playMainVariant(character, tag .. "standing", idleAnims["standing"], 0.7)
 		end
 
 		killAnim(character, "idle", 0.7)
 		killAnim(character, "strafe", 0.4)
 	end
 
-	local dt = math.clamp(now - (data.LastAnimTime or now), 0, 0.1)
-	data.LastAnimTime = now
-	local smoothAlpha = math.clamp(dt * ANIM_SPEED_SMOOTH_RATE, 0, 1)
+	local gait = gaits[character]
+	local smoothAlpha = math.clamp((dt or 0) * ANIM_SPEED_SMOOTH_RATE, 0, 1)
 
-	for _, v in pairs(animations) do
-		if type(v) ~= "table" or not v.baseSpeed or not v.track then continue end
+	for _, id in ipairs(ANIM_SLOTS) do
+		local slot = animations[id]
+		if not slot or not slot.id or not slot.baseSpeed then continue end
 
-		local target = walkSpeed / v.baseSpeed
-		local scale = v.speedScale
-		if scale then
-			scale += (target - scale) * smoothAlpha
+		local scale
+		if id == "main" and gait and gait.scale then
+			scale = gait.scale
 		else
-			scale = target
+			local target = walkSpeed / slot.baseSpeed
+			scale = slot.speedScale
+			if scale then scale += (target - scale) * smoothAlpha else scale = target end
+			slot.speedScale = scale
 		end
 
-		v.speedScale = scale
-		v.track:AdjustSpeed(scale)
+		local track = hum.Animator:GetTrackByAnimationId(slot.id)
+		if track and track.Speed ~= scale then track:AdjustSpeed(scale) end
 	end
 end
 
@@ -1310,7 +1428,7 @@ scheduler.register("FinishUnragdoll", function(player)
 			end,
 			speed = 0.75,
 			priority = Enum.AnimationPriority.Action2
-		}):Play(0.2)
+		}):play(0.2)
 	else
 		print("Getting up while facing down")
 	end
@@ -1363,6 +1481,8 @@ local function movementIgnore(player: Player): string
 end
 
 local function canStartSprint(player: Player, additionalCheckToIgnore: string): boolean
+	if _checker.HasBlock(player, "FreeMovement") then return false end
+
 	local exceptions = _checker.Exceptions(additionalCheckToIgnore, "FlashlightAdditional", "RadioAdditional")
 	if _checker.IsBlockedExceptBatch(player, 3, exceptions, false) then return false end
 
@@ -1402,7 +1522,7 @@ local actions = {
 		if _walkState.IsCrouching(player) then
 			_walkState.UpdateBodyState(player, "Standing")
 			_animations.new("CrouchUp", player.Character.Humanoid.Animator, {
-				priority = Enum.AnimationPriority.Action }):Play(0.4)
+				priority = Enum.AnimationPriority.Action }):play(0.4)
 			stepAnimations(player, player.Character)
 		else
 			_walkState.UpdateBodyState(player, "Crouched")
@@ -1417,7 +1537,7 @@ local actions = {
 			_animations.new(animId, player.Character.Humanoid.Animator, {
 				priority = Enum.AnimationPriority.Action,
 				speed = speed
-			}):Play(0.4)
+			}):play(0.4)
 			stepAnimations(player, player.Character)
 		end
 	end,
@@ -1431,7 +1551,7 @@ local actions = {
 		if _walkState.IsCrouching(player) then
 			_walkState.UpdateBodyState(player, "Prone")
 			_animations.new("GoProne", player.Character.Humanoid.Animator, {
-				priority = Enum.AnimationPriority.Action }):Play(0.4)
+				priority = Enum.AnimationPriority.Action }):play(0.4)
 			stepAnimations(player, player.Character)
 
 			Simulation.CharacterOpts[player.Character]["TurningAngle"] = 0.25
@@ -1439,7 +1559,7 @@ local actions = {
 		else
 			_walkState.UpdateBodyState(player, "Crouched")
 			_animations.new("GetUpProne", player.Character.Humanoid.Animator, {
-				priority = Enum.AnimationPriority.Action }):Play(0.6)
+				priority = Enum.AnimationPriority.Action }):play(0.6)
 			stepAnimations(player, player.Character)
 
 			Simulation.CharacterOpts[player.Character]["TurningAngle"] = 0.37
@@ -1502,7 +1622,7 @@ local actions = {
 				end,
 				priority = Enum.AnimationPriority.Action2,
 				preserveCFrame = true,
-			}):Play(0.35)
+			}):play(0.35)
 
 			_walkState.UpdateBodyState(player, "Standing")
 			_binder.tellSomethingPredicted("GettingUp", player, 0)
@@ -1552,11 +1672,10 @@ local actions = {
 
 			if playerData.CurrentItem ~= "NONE" then
 				_animations.new(_animList.GetAnimationInstance(playerData.CurrentItem.Name.. "PanicFallIdle"),
-				humanoid.Animator, { speed = speed, priority = Enum.AnimationPriority.Action3 }):Play(0.25)
+				humanoid.Animator, { speed = speed, priority = Enum.AnimationPriority.Action3 }):play(0.25)
 			end
 
-			movementRagdoll(player, (anim.animTrack.Length - 0.6) / speed, 0.7, 5.5)
-
+			movementRagdoll(player, (anim:getLength() - 0.6) / speed, 0.7, 5.5)
 			anim:Play(0.25)
 
 			_binder.tellSomethingPredicted("PanicFalling", player, 0)
@@ -1567,6 +1686,30 @@ local actions = {
 
 	end,
 }
+
+local function pollMovementInputs()
+	for player, entry in pairs(movementInputs) do
+		local prev = entry.prev
+
+		for _, input in entry.list do
+			local name = input.name
+			local state = input.action:GetState()
+
+			if state ~= prev[name] then
+				prev[name] = state
+
+				local handler = actions[name]
+				if handler then
+					local additionalCheckToIgnore = ""
+					local equipped = require(player.PlayerData).CurrentItem
+					if equipped ~= "NONE" then additionalCheckToIgnore = equipped.Name .. "Equipped" end
+
+					handler(player, state, additionalCheckToIgnore)
+				end
+			end
+		end
+	end
+end
 
 local function track(player: Player)
     scuffTimeLimits[player] = time()
@@ -1597,23 +1740,32 @@ local function track(player: Player)
 		local movementContext = player:WaitForChild("Inputs"):WaitForChild("Movement")
 		if not player.Parent then return end
 
-		local connections = {}
-		playerInputs[player] = connections
-
-		for _, v in ipairs(movementContext:GetChildren()) do
-			table.insert(connections, v.StateChanged:Connect(function(state)
-				local handler = actions[v.Name]
-				if not handler then return end
-				handler(player, state, movementIgnore(player))
-			end))
+		local list, prev = {}, {}
+		for _, action in ipairs(movementContext:GetChildren()) do
+			if action:IsA("InputAction") then
+				table.insert(list, { name = action.Name, action = action })
+				prev[action.Name] = action:GetState()
+			end
 		end
+
+		table.sort(list, function(a, b) return a.name < b.name end)
+
+		local entry = { list = list, prev = prev }
+		if simState.Enabled then
+			entry.SimHandle = simState.track(entry, { maps = { "prev" } })
+		end
+
+		movementInputs[player] = entry
 	end)
 
 	local function onCharacter(character: Model)
 		local hum = character:WaitForChild("Humanoid") :: Humanoid
         local hrp: BasePart = character:WaitForChild("HumanoidRootPart")
 
-		if rns:IsClient() then rns:SetPredictionMode(hum.Animator, Enum.PredictionMode.On) end
+		if rns:IsClient() then
+			rns:SetPredictionMode(hum, Enum.PredictionMode.On)
+			rns:SetPredictionMode(hum.Animator, Enum.PredictionMode.On)
+		end
 
 		task.spawn(function()
 			_walkState.PrepareRagdoll(character)
@@ -1651,19 +1803,23 @@ local function track(player: Player)
 			["Right"] = { rot = CFrame.identity, offset = Vector3.zero, leg = character["Right Leg"], joint = rHip },
 		}
 
+		gaits[character] = { name = nil, key = nil, phase = 0, scale = nil, baseSpeed = nil,
+			prevMoving = false, carryDir = Vector3.zero }
+
 		Simulation.CharacterAnimations[character] = {}
 		Simulation.CharacterAnimations[character]["LastLimbCFrames"] = {}
+		for _, id in ipairs(ANIM_SLOTS) do
+			Simulation.CharacterAnimations[character][id] = {}
+		end
+
 		for _, v in ipairs(character:GetChildren()) do
 			if not v:IsA("BasePart") or v.Name == "HumanoidRootPart" or v.Name == "Torso" then continue end
 			Simulation.CharacterAnimations[character]["LastLimbCFrames"][v.Name] = {time(), v.CFrame}
 		end
 
-		if not hrp:GetAttribute("AnimationSeed") then
-			hrp:SetAttribute("AnimationSeed", math.random(1, 10000000))
-		end
+		if rns:IsServer() then hrp:SetAttribute("AnimationSeed", math.random(1, 10000000)) end
 
 		hum.AutoRotate = false
-		roots[player] = hrp
 
 		hrp.CanQuery = false
 		hrp.CanCollide = false
@@ -1687,12 +1843,20 @@ local function track(player: Player)
 		if simState.Enabled then
 			local limbData, legStates = Simulation.CharacterLimbData[character], Simulation.CharacterLegStates[character]
 
+			for _, id in ipairs(ANIM_SLOTS) do
+				table.insert(simHandles, simState.track(Simulation.CharacterAnimations[character][id], {
+					fields = { "id", "name", "anim", "baseSpeed", "speedScale" },
+				}))
+			end
 			table.insert(simHandles, simState.track(characterTurnAnimData[character], {
 				fields = { "CurrentAngle", "LastFoot", "LastMoveTime", "LocoDir",
 					"StrafeDir", "RunAnimStand", "RunAnimCrouch", "LastAnimTime" },
 			}))
 			table.insert(simHandles, simState.track(Simulation.CharacterOpts[character], {
 				fields = { "AllowHeadRotation", "AllowCharacterMovement", "TurningAngle", "AnimationTurningAngle" },
+			}))
+			table.insert(simHandles, simState.track(gaits[character], {
+				fields = { "name", "key", "phase", "scale", "baseSpeed", "prevMoving", "carryDir" },
 			}))
 
 			for _, name in { "Neck", "LShoulder", "RShoulder", "LHip", "RHip" } do
@@ -1709,17 +1873,15 @@ local function track(player: Player)
 		end
 
 		local updateMovementModifiers = nil
-
 		local logicConnect = rns:BindToSimulation(function(dt: number)
 			stepCharacter(player, character, hrp, dt, playerToPlayerHitbox)
 			if updateMovementModifiers then updateMovementModifiers(dt) end
-		end, Enum.StepFrequency.Hz60)
+			stepAnimations(player, character, dt)
+			stepFootsteps(player, character, dt)
+			stepActiveMovement(player, character)
+		end, Enum.StepFrequency.Hz60, 2200)
 
-		local animConnect = rns:BindToAnimation(function(_)
-			stepAnimations(player, character)
-		end, Enum.StepFrequency.Hz60)
-
-		activeCharacters[player] = { hitbox = playerToPlayerHitbox, logic = logicConnect, anim = animConnect }
+		activeCharacters[player] = playerToPlayerHitbox
 
 		local function updateFootsteps()
 			local animations = Simulation.CharacterAnimations[character]
@@ -1800,40 +1962,38 @@ local function track(player: Player)
 					sideTweener.To(0, 0.9)
 				end
 
-				local dir = moveDirection:Dot(hrp.CFrame.LookVector)
-				local diff = walkData.MoveModLastDir - dir
+				local forward = moveDirection:Dot(hrp.CFrame.LookVector)
+				local dir = Vector2.new(sideDir, forward)
+
+				local last = walkData.MoveModLastDir or Vector2.zero
+				local diff = dir - last
 
 				walkData.MoveModLastDir = dir
-				if math.abs(diff) > 0.06 then
+				if diff.Magnitude > 0.06 then
 					_walkState.RemoveAdditionalSpeed(player, "RecentlyRunVaulted")
 
-					local change = math.clamp(60 / hum.WalkSpeed, 2, 4)
+					local change = math.clamp(diff.Magnitude * 9, 1, 5)
 					rapidTurnTweener.To(0, change / 2, -change)
 
 					if time() >= (scuffTimeLimits[player] or 0) then
-						-- TODO predict this too one day
-						if rns:IsServer() then
-							task.defer(function()
-								local loudnessMultiplier = 1
+						local loudnessMultiplier = 1
 
-								if walkData.BodyState == "Crouched" then
-									loudnessMultiplier = 0.4
-								elseif walkData.BodyState == "Prone" then
-									loudnessMultiplier = 0.25
-								end
-
-								local material = scuffsByMaterial[hum.FloorMaterial.Name]
-								if material then
-									_audio.playOnce(rs.Sounds.Movement.FootstepScuffs, material.. "Scuff", character.HumanoidRootPart, 0.12 * loudnessMultiplier)
-								end
-								_audio.playOnce(rs.Sounds.Movement, "RapidTurn", character.HumanoidRootPart, 0.27 * loudnessMultiplier)
-								_audio.playOnce(rs.Sounds.Movement, "EquipmentMovement", character.HumanoidRootPart, 0.13 * loudnessMultiplier)
-
-								playItemHandlingSound(player, character.Torso, 0.35)
-
-								scuffTimeLimits[player] = time() + 0.4
-							end)
+						if walkData.BodyState == "Crouched" then
+							loudnessMultiplier = 0.4
+						elseif walkData.BodyState == "Prone" then
+							loudnessMultiplier = 0.25
 						end
+
+						local material = scuffsByMaterial[hum.FloorMaterial.Name]
+						if material then
+							_audio.playOnce(rs.Sounds.Movement.FootstepScuffs, material.. "Scuff", character.HumanoidRootPart, 0.12 * loudnessMultiplier)
+						end
+						_audio.playOnce(rs.Sounds.Movement, "RapidTurn", character.HumanoidRootPart, 0.27 * loudnessMultiplier)
+						_audio.playOnce(rs.Sounds.Movement, "EquipmentMovement", character.HumanoidRootPart, 0.13 * loudnessMultiplier)
+
+						playItemHandlingSound(player, character.Torso, 0.35)
+
+						scuffTimeLimits[player] = time() + 0.4
 					end
 				end
 			end
@@ -1892,16 +2052,13 @@ local function track(player: Player)
 
 			for _, h in simHandles do simState.untrack(h) end
 
-			local entry = activeCharacters[player]
-			if entry and entry.hitbox == playerToPlayerHitbox then
-				activeCharacters[player] = nil
-				positionHistory[player] = nil
-			end
-			if roots[player] == hrp then roots[player] = nil end
+			activeCharacters[player] = nil
+			positionHistory[player] = nil
 
 			logicConnect:Disconnect()
-			animConnect:Disconnect()
 			playerToPlayerHitbox:Destroy()
+
+			gaits[character] = nil
 
 			local animations = Simulation.CharacterAnimations[character]
 			if animations then
@@ -1953,9 +2110,11 @@ floorParams.RespectCanCollide = true
 floorParams.FilterType = Enum.RaycastFilterType.Exclude
 
 function Simulation.Initialize()
-	rns:BindToSimulation(function() simState.beginFrame() end, Enum.StepFrequency.Hz60)
-	scheduler.start()
+	-- I'm lazy to create a separate file now but this has to be within idk CLIENT GAME MANAGER NOT THE MOVEMENT SCRIPT!!!!!!!!!!
+	rns:BindToSimulation(function() simState.beginFrame() end, Enum.StepFrequency.Hz60, 500)
+	scheduler.start(500)
 
+	simState.onFrameStart(pollMovementInputs)
 	_walkState.Initialize()
 
 	local function stepUnragdollWatch(player, ps)
@@ -2015,18 +2174,15 @@ function Simulation.Initialize()
 			if ps.unragdollWatch then stepUnragdollWatch(player, ps) end
 			if ps.floorWatch then stepFloorWatch(player, ps) end
 		end
-	end, Enum.StepFrequency.Hz60, 1500)
+	end, Enum.StepFrequency.Hz60, 2100)
 
-	for _, p in pls:GetPlayers() do track(p) end
+	for _, p in ipairs(pls:GetPlayers()) do track(p) end
 	pls.PlayerAdded:Connect(track)
-	pls.PlayerRemoving:Connect(function(p)
-		roots[p] = nil
 
-		local connections = playerInputs[p]
-		if connections then
-			for _, v in connections do v:Disconnect() end
-		end
-		playerInputs[p] = nil
+	pls.PlayerRemoving:Connect(function(p)
+		local entry = movementInputs[p]
+		if entry then simState.untrack(entry.SimHandle) end
+		movementInputs[p] = nil
 
 		local ps = playerSim[p]
 		if ps then simState.untrack(ps.SimHandle) end

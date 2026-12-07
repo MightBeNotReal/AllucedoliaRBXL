@@ -132,7 +132,7 @@ local function clampPitchToHrp(camCFrame, hrpCFrame)
     return CFrame.lookAt(camCFrame.Position, camCFrame.Position + newLook)
 end
 
-_binder.SubscribePredictable("IsStanding", function(value)
+_binder.SubscribePredictable("IsStanding", function(predicted, value)
 	if value and bodyState ~= "Standing" then
 		oldBodyState = bodyState
 		bodyState = "Standing"
@@ -160,7 +160,7 @@ _binder.SubscribePredictable("IsStanding", function(value)
 	end
 end)
 
-_binder.SubscribePredictable("IsCrouched", function(value)
+_binder.SubscribePredictable("IsCrouched", function(predicted, value)
 	crouched = value
 	if crouched and bodyState ~= "Crouched" then
 		task.delay(0.15, function()
@@ -258,7 +258,7 @@ _binder.SubscribePredictable("IsCrouched", function(value)
 	end
 end)
 
-_binder.SubscribePredictable("IsProne", function(value)
+_binder.SubscribePredictable("IsProne", function(predicted, value)
 	if value and bodyState ~= "Prone" then
 		oldBodyState = bodyState
 		bodyState = "Prone"
@@ -940,8 +940,8 @@ rns:BindToRenderStep("BaseCameraUpdate", Enum.RenderPriority.Camera.Value, Updat
 local handler = require(rs.Handlers.MovementHandler)
 handler.Initialize()
 
-_binder.SubscribePredictable("Ragdolled", function(state)
-	if _camera.CURRENT_OWNER ~= "RAGDOLL" then return end
+_binder.SubscribePredictable("Ragdolled", function(predicted, state)
+	if _camera.CURRENT_OWNER == "RAGDOLL" then return end
 	if state then
 		_camera.AllowBaseCameraMovement = false
 		_camera.TakeOwnership("RAGDOLL")
@@ -978,7 +978,9 @@ local soundsConnect = nil
 
 local affectedSounds = {}
 
-_binder.Subscribe("ExhaustionStage", function(stage)
+_binder.SubscribePredictable("ExhaustionStage", function(predicted, stage)
+	if exhaustionStage == stage then return end
+
 	exhaustionStage = stage
 	if stage == 1 then -- low exhaustion
 		if soundsConnect then soundsConnect:Disconnect() end

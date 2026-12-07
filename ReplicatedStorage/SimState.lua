@@ -1,16 +1,21 @@
 --!native
-local RunService = game:GetService("RunService")
+local rns = game:GetService("RunService")
 
 local SimState = {}
 
-SimState.CAPACITY = 600      -- time it takes to disconnect
-SimState.FRAME_RATE = 60     -- must match the fixed simulation rate
-SimState.Enabled = RunService:IsClient()
+SimState.CAPACITY = 300
+SimState.FRAME_RATE = 60
+SimState.Enabled = rns:IsClient()
+
+SimState.Frame = 0
+SimState.IsReplay = false
+SimState.Pass = 0
 
 SimState.Stats = {
     Replays = 0,
     LastReplayDepth = 0,
     LastReplayFrame = 0,
+    DuplicateCalls = 0,
 }
 
 local NIL = table.freeze({})
@@ -33,6 +38,24 @@ type Tracker = {
 
 local trackers: { [Tracker]: boolean } = {}
 local lastFrame: number? = nil
+local highFrame: number? = nil
+local lastCallClock = -math.huge
+local warnedDuplicate = false
+
+local frameHooks: { () -> () } = {}
+
+local function runFrameHooks()
+	for i = 1, #frameHooks do frameHooks[i]() end
+end
+
+function SimState.onFrameStart(fn: () -> ()): () -> ()
+	table.insert(frameHooks, fn)
+
+	return function()
+		local i = table.find(frameHooks, fn)
+		if i then table.remove(frameHooks, i) end
+	end
+end
 
 local function currentFrame(): number
     return math.floor(time() * SimState.FRAME_RATE + 0.5)
@@ -146,10 +169,29 @@ local function restore(tracker: Tracker, frame: number): boolean
     return true
 end
 
-
 function SimState.beginFrame()
-    if not SimState.Enabled then return end
+    if not SimState.Enabled then
+        runFrameHooks()
+        return
+    end
+
     local frame = currentFrame()
+
+    local clock = os.clock()
+    if lastFrame ~= nil and frame == lastFrame and clock - lastCallClock < 0.002 then
+        SimState.Stats.DuplicateCalls += 1
+        if not warnedDuplicate then
+            warnedDuplicate = true
+            error("SimState.beginFrame() was called more than once in the same simulation step; "
+                .. "call it from a single place. Extra calls are ignored.")
+        end
+        return
+    end
+    lastCallClock = clock
+
+    SimState.Frame = frame
+    SimState.IsReplay = highFrame ~= nil and frame <= highFrame
+    SimState.Pass += 1
 
     if lastFrame ~= nil and frame <= lastFrame then
         for tracker in trackers do
@@ -167,10 +209,15 @@ function SimState.beginFrame()
     end
 
     lastFrame = frame
+    if highFrame == nil or frame > highFrame then highFrame = frame end
+
+    runFrameHooks()
 end
 
 function SimState.reset()
     lastFrame = nil
+    highFrame = nil
+    SimState.IsReplay = false
     for tracker in trackers do
         table.clear(tracker.tags)
         for i = 1, tracker.capacity do tracker.tags[i] = -1 end

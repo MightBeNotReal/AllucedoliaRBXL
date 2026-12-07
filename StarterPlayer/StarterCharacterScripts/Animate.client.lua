@@ -262,8 +262,7 @@ end)
 
 local exhaustionOverlayAnim: Animation
 local exhaustionOverlayAnimTrack: AnimationTrack
-_binder.Subscribe("ExhaustionStage", function(value)
-	if true then return end
+_binder.SubscribePredictable("ExhaustionStage", function(value)
 	if value > 1 then
 		if not exhaustionOverlayAnim then
 			local animId = _animations.GetAnimation("ExhaustedOverlay")

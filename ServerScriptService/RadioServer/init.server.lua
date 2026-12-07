@@ -647,7 +647,7 @@ local actions = {
 	["USE_ITEM"] = function(player, state)
 		if _checker.HasBlock(player, "TurningRadio") then return end
 		if _checker.HasBlock(player, "RadioBeingPulledOut") and checkForPullOutAnim(player) then
-			local oldPullOut = _animation.GetAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("RadioPullOut"))
+			local oldPullOut = _animation.getAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("RadioPullOut"))
 			if not oldPullOut then return end
 
 			cleanUpOldActionTasks(player)
@@ -918,7 +918,7 @@ local actions = {
 _binder.Subscribe("PullBackFlashlightPullOutRadio", function(player)
 	_checker.AddBlock(player, "RadioBeingPulledOut", 3, "RADIO", true)
 
-	local anim = _animation.GetAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("PutBackFlashPullOutRadio"))
+	local anim = _animation.getAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("PutBackFlashPullOutRadio"))
 	if not anim then
 		_checker.RemoveBlock(player, "RadioBeingPulledOut")
 		return
@@ -954,10 +954,10 @@ local function pullBackRadioPullOutFlash(player)
 	local oldAnim
 	local timeLim
 
-	oldAnim = _animation.GetAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("RadioPullBack"))
+	oldAnim = _animation.getAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("RadioPullBack"))
 	timeLim = 0.85
 	if not oldAnim then
-		oldAnim = _animation.GetAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("RadioTurnOffPullBack"))
+		oldAnim = _animation.getAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("RadioTurnOffPullBack"))
 		timeLim = 0.9
 
 		if not oldAnim or oldAnim.animTrack.TimePosition < 0.5 then return end
@@ -966,7 +966,7 @@ local function pullBackRadioPullOutFlash(player)
 	local timePos = oldAnim.animTrack.TimePosition
 	if timePos > timeLim then return end
 
-	if _animation.GetAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("PutBackRadioPullOutFlash")) then return end
+	if _animation.getAnimInstById(player.Character.Humanoid.Animator, _animlist.GetAnimation("PutBackRadioPullOutFlash")) then return end
 
 	cleanUpOldActionTasks(player)
 	_binder.tellSomething("InputHandled", player, "FLASHLIGHT", "FLASHLIGHT")

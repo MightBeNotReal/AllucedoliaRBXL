@@ -5,7 +5,7 @@ local rs = game:GetService("ReplicatedStorage")
 
 local _binder = require(rs.ValueBinder)
 local SimState = require(rs.SimState)
-local Scheduler = require(rs.SimScheduler)
+local Scheduler = require(rs.ActionScheduler)
 
 local IS_SERVER = rns:IsServer()
 

@@ -107,7 +107,7 @@ uis.InputBegan:Connect(function(input, gameProcessedEvent)
 	end
 
 	local connect = ManagerItself.CurrentConnects[keyName]
-	if connect == nil or #connect == 0 then return end
+	if not connect or #connect == 0 then return end
 
 	for _, v in ipairs(connect) do
 		if v.inputType == ManagerItself.InputTypes.Hold and v.heldDown then
@@ -118,7 +118,7 @@ uis.InputBegan:Connect(function(input, gameProcessedEvent)
 
 			if not v.lastConnectTriggered then continue end
 
-			v:TriggerConnect("Released")
+			v:TriggerConnect("Released", false)
 			v.lastConnectTriggered = true
 		else
 			v.heldDown = true
@@ -128,7 +128,7 @@ uis.InputBegan:Connect(function(input, gameProcessedEvent)
 
 			if v.sameKeyPresent or not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
 
-			v:TriggerConnect("Held")
+			v:TriggerConnect("Held", true)
 			v.lastConnectTriggered = true
 		end
 
@@ -160,7 +160,7 @@ uis.InputEnded:Connect(function(input, gameProcessedEvent)
 
 				v.heldDown = false
 
-				v:TriggerConnect("Released")
+				v:TriggerConnect("Released", false)
 				v.lastConnectTriggered = true
 			end
 		else
@@ -172,7 +172,7 @@ uis.InputEnded:Connect(function(input, gameProcessedEvent)
 			if not (v.sameKeyPresent and table.find(ManagerItself.BeganInputs, v.inputType))
 			and not table.find(ManagerItself.EndedInputs, v.inputType) then continue end
 
-			v:TriggerConnect("Released")
+			v:TriggerConnect("Released", false)
 			v.lastConnectTriggered = true
 		end
 
@@ -192,7 +192,7 @@ mouse.Button1Down:Connect(function()
 		v.heldDown = true
 
 		if v.sameKeyPresent or not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
-		v:TriggerConnect("Held")
+		v:TriggerConnect("Held", true)
 	end
 end)
 
@@ -208,7 +208,7 @@ mouse.Button1Up:Connect(function()
 
 		if not (v.sameKeyPresent and table.find(ManagerItself.BeganInputs, v.inputType))
 		and not table.find(ManagerItself.EndedInputs, v.inputType) then continue end
-		v:TriggerConnect("Released")
+		v:TriggerConnect("Released", false)
 	end
 end)
 
@@ -223,7 +223,7 @@ mouse.Button2Down:Connect(function()
 		v.heldDown = true
 
 		if v.sameKeyPresent or not table.find(ManagerItself.BeganInputs, v.inputType) then continue end
-		v:TriggerConnect("Held")
+		v:TriggerConnect("Held", true)
 	end
 end)
 
@@ -239,7 +239,7 @@ mouse.Button2Up:Connect(function()
 
 		if not (v.sameKeyPresent and table.find(ManagerItself.BeganInputs, v.inputType))
 		and not table.find(ManagerItself.EndedInputs, v.inputType) then continue end
-		v:TriggerConnect("Released")
+		v:TriggerConnect("Released", false)
 	end
 end)
 
@@ -254,24 +254,13 @@ uis.WindowFocusReleased:Connect(function()
 			if not vv.lastConnectTriggered then continue end
 
 			if not table.find(ManagerItself.EndedInputs, vv.inputType) then continue end
-			vv:TriggerConnect("Released")
+			vv:TriggerConnect("Released", false)
 		end
 	end
 end)
 
 local function tryResolveDebt()
-	for i, v in ipairs(ManagerItself.TriggerDebt) do
-		if not v.awaitingHandling then continue end
-		if v.deadlineThreshold and os.clock() < v.handlingRequested + v.deadlineThreshold then continue end
-
-		if os.clock() > v.handlingDeadline then
-			v.awaitingHandling = false
-			table.remove(ManagerItself.TriggerDebt, i)
-
-			print("Indebted trigger ".. v.action.. " under owner ".. v.owner.. " dropped via deadline")
-			continue
-		end
-
+	for _, v in ipairs(ManagerItself.TriggerDebt) do
 		rs.RemoteEvents.Controls.ControlsRelay:FireServer(v.lastMessage, v)
 	end
 end
@@ -292,8 +281,24 @@ rns.Heartbeat:Connect(function(deltaTime)
 				if thingToCall then thingToCall() end
 
 				vv.silenced = vv.killAfterTrigger
-				vv:TriggerConnect("Triggered")
+				vv:TriggerConnect("Triggered", false)
 			end
+		end
+	end
+
+	for i, v in ipairs(ManagerItself.TriggerDebt) do
+		if not v.awaitingHandling then table.remove(ManagerItself.TriggerDebt, i) continue end
+		if v.deadlineThreshold and os.clock() < v.handlingRequested + v.deadlineThreshold then
+			v.awaitingHandling = false
+			table.remove(ManagerItself.TriggerDebt, i)
+			continue
+		end
+
+		if os.clock() > v.handlingDeadline then
+			v.awaitingHandling = false
+			table.remove(ManagerItself.TriggerDebt, i)
+
+			print("Indebted trigger ".. v.action.. " under owner ".. v.owner.. " dropped via deadline")
 		end
 	end
 end)
@@ -343,18 +348,16 @@ function ManagerItself.CreateConnection(action, owner, inputType, holdDuration, 
 	return self
 end
 
-function ManagerItself:TriggerConnect(msg: string)
+function ManagerItself:TriggerConnect(msg: string, state)
 	if self.silenced then return end
-	rs.RemoteEvents.Controls.ControlsRelay:FireServer(msg, self)
+	if self.awaitingHandling then return end
 
-	if self.awaitingHandling then
-		repeat task.wait() until not self.awaitingHandling
-	end
+	rs.RemoteEvents.Controls.ControlsRelay:FireServer(msg, self)
 
 	self.awaitingHandling = true
 	self.handlingRequested = os.clock()
-	self.handlingDeadline = os.clock() + 0.5 + _binder.ClientDelays / 1000
-	self.actionInstance.InputBinding:Fire(not self.actionInstance:GetState())
+	self.handlingDeadline = os.clock() + 0.4 + _binder.ClientDelays[game.Players.LocalPlayer]
+	self.actionInstance.InputBinding:Fire(state)
 
 	self.lastMessage = msg
 	table.insert(ManagerItself.TriggerDebt, self)
@@ -421,13 +424,9 @@ function ManagerItself.ClearUpConnections()
 end
 
 local latestHandles = {}
-_binder.SubscribePredictable("InputHandled", function(predicted, action, owner)
-	if not predicted then
-		if time() > time() + _binder.ClientDelays * 2.2 then return end
-	end
-
+_binder.Subscribe("InputHandled", function(action, owner)
 	if not latestHandles[owner] then latestHandles[owner] = {} end
-	latestHandles[owner][action] = time()
+	latestHandles[owner][action] = os.clock()
 
 	local connect = ManagerItself.FindConnect(owner, action)
 	if not connect then
@@ -447,7 +446,7 @@ _binder.SubscribePredictable("InputHandled", function(predicted, action, owner)
 		local handlingRequest = connect.handlingRequested
 		local handlingTime = os.clock() - handlingRequest
 
-		print("Connect ".. action.. " under owner ".. owner.. " handled within ".. handlingTime.. " (".. _binder.ClientDelays.. "ms DELAY)")
+		print("Connect ".. action.. " under owner ".. owner.. " handled within ".. handlingTime.. " (".. _binder.ClientDelays[game.Players.LocalPlayer].. "ms DELAY)")
 	end
 end)
 
